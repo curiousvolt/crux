@@ -63,6 +63,7 @@ Each `tests/sNN.py` defines `def run(ctx) -> None` and raises `Fail` on the firs
 
 | Command | Does |
 |---|---|
+| `python cli/crux.py start compression [DIR]` | Begin or continue: sets up the solution folder (default `solutions/compression`, or the recorded one), starts the local site and opens the course in the browser |
 | `python cli/crux.py init compression DIR` | Copies `starter/` to DIR (refuses a non-empty DIR) and records DIR as the solution folder |
 | `python cli/crux.py test [--stage ID]` | Runs all earlier passed stages, then the current stage. Solution folder is the current folder if it has `crux.json`, else the recorded one |
 | `python cli/crux.py validate compression` | Reference passes all stages; each broken solution passes the stages before `fails_stage` and fails there. Exit 0 only if all hold |
@@ -95,6 +96,7 @@ JSON, served with the UI from the same origin. Reject any request whose `Host` i
 | `GET /api/courses/{slug}/stages/{id}` | `{"n","id","title","summary","status","attempts","lesson","reading":[{"title","url","where"}],"command","hint_available","hint_after":7,"solution_available","solution_after":10,"last_result"}`. `lesson` is Markdown, or null if not written. A locked stage returns 403. |
 | `GET /api/courses/{slug}/stages/{id}/hint` | `{"hint": "Markdown"}` or 403 |
 | `GET /api/courses/{slug}/stages/{id}/solution` | `{"files":[{"name","content"}]}` or 403 |
+| `POST /api/courses/{slug}/start` body `{}` | Sets up the solution folder if there is none (`solutions/{slug}` in the Crux folder, or the recorded one), then returns the course object above |
 | `POST /api/courses/{slug}/test` body `{"stage": "id"}` | `{"results":[result, ...],"regression":false,"unlocked":"next-id or null","stage": the stage object above}` |
 
 `solution` returns the reference files listed for that stage in `course.json` (`solution_files`).

@@ -24,9 +24,11 @@ def write(path, data):
 
 
 def build(out):
-    if out.exists():
-        shutil.rmtree(out)
-    shutil.copytree(ROOT / "ui", out)
+    # Empty the folder rather than delete it, so a preview server running inside it does not block the build.
+    out.mkdir(exist_ok=True)
+    for child in out.iterdir():
+        shutil.rmtree(child) if child.is_dir() else child.unlink()
+    shutil.copytree(ROOT / "ui", out, dirs_exist_ok=True)
 
     index = out / "index.html"
     html = index.read_text(encoding="utf-8")

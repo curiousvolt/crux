@@ -55,7 +55,7 @@ a.course:hover{border-color:var(--accent-line);text-decoration:none}
 .btn[disabled]:hover{border-color:var(--accent-line)}
 
 /* Course page: the stage list, with progress and setup in a panel that stays put. */
-.course-page{display:grid;grid-template-columns:minmax(0,1fr) 304px;gap:56px;align-items:start}
+.course-page{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:48px;align-items:start}
 .course-main{padding-top:32px}
 .crumb{color:var(--dim);font-size:13px}
 .course-main h1{font-size:40px;border:0;padding:0;margin:16px 0 8px}
@@ -75,7 +75,7 @@ a.stage:hover{background:var(--card);text-decoration:none}
 .course-side h2{font-size:14px}
 .course-side h2 .dim{font-weight:400}
 .course-side .btn{display:block;text-align:center;padding:11px 14px;font-size:14px}
-.course-side pre{white-space:pre-wrap;margin:0 0 12px;padding:10px 12px;font-size:12px}
+.course-side pre{margin:0;padding:10px 12px;font-size:12px}
 .course-side p{font-size:13px;margin:0 0 8px}
 
 .n{font:13px var(--mono);color:var(--dim);width:30px;flex:none}
@@ -85,7 +85,7 @@ a.stage:hover{background:var(--card);text-decoration:none}
 .row{display:flex;justify-content:space-between;gap:12px}
 
 /* Stage page: stage list, lesson, work panel. The two sides stay put; only the lesson scrolls. */
-.work{display:grid;grid-template-columns:248px minmax(0,1fr) 328px;align-items:start}
+.work{display:grid;grid-template-columns:248px minmax(0,1fr) 380px;align-items:start}
 #railbox,.side{position:sticky;top:56px;height:calc(100vh - 56px);overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
 #railbox{border-right:1px solid var(--line)}
 .side{border-left:1px solid var(--line);padding:0 20px 24px}
@@ -113,6 +113,7 @@ a.stage:hover{background:var(--card);text-decoration:none}
 .side textarea{margin:0;font-size:13px}
 .side textarea+p{margin:8px 0 0}
 .side pre{max-height:200px;white-space:pre-wrap;overflow:auto;padding:10px;font-size:12px}
+.side .cmd pre{white-space:pre;max-height:none}
 .side .md{font-size:13px}
 .side .result{padding:10px 12px}
 #nextbox:not(:empty){margin-top:14px}
@@ -222,3 +223,20 @@ main h1,main .lead,main .intro,.doc .part,.grid .card,.notice{animation:rise .28
 }
 
 .result p.msg{white-space:pre-wrap}
+
+/* A command with a Copy button: one line per command, scrolling sideways rather than wrapping. */
+.cmd{margin:8px 0 12px;display:flex;flex-direction:column}
+.cmd pre{margin:0;white-space:pre;overflow-x:auto;border-top-right-radius:0}
+.copy{order:-1;align-self:flex-end;background:var(--card);border:1px solid var(--line);border-bottom:0;color:var(--dim);border-radius:3px 3px 0 0;padding:2px 10px;font:12px var(--sans);cursor:pointer}
+.copy:hover{color:var(--text);border-color:var(--accent-line)}
+.side .notice .btn.s{margin:4px 0 0}
+.course-side .btn.s{margin:4px 0 10px}
+
+/* Home page: how it works, in three steps under the courses. */
+.how{margin-top:32px;padding:24px}
+.how h2{margin-bottom:16px}
+.how ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:24px;counter-reset:step}
+.how li{counter-increment:step;display:flex;flex-direction:column;gap:4px}
+.how li::before{content:counter(step);font:600 13px var(--mono);color:var(--accent);border:1px solid var(--accent-line);border-radius:50%;width:26px;height:26px;display:grid;place-items:center;margin-bottom:6px}
+.how li span{color:var(--dim);font-size:13px}
+@media (max-width:760px){.how ol{grid-template-columns:1fr;gap:16px}}

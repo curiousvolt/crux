@@ -77,6 +77,52 @@ def test(stage, course_arg):
     return 0 if last["passed"] else 1
 
 
+def ensure_folder(slug, folder=None):
+    """Make sure the course has a solution folder, and return it. Reuses the recorded folder if it still exists;
+    otherwise copies the starter into FOLDER, or into solutions/<course> here when no folder is given."""
+    course = progress.load_course(slug)
+    with progress.LOCK:
+        known = progress.course_entry(progress.load_progress(), slug).get("solution_dir")
+    if folder is None and known and Path(known).is_dir():
+        print(f"Continuing {course['title']}. Your code is in {known}")
+        return Path(known)
+    target = Path(folder) if folder else progress.ROOT / "solutions" / slug
+    if folder is None and target.is_dir() and any(target.iterdir()):
+        with progress.LOCK:
+            data = progress.load_progress()
+            progress.course_entry(data, slug)["solution_dir"] = str(target.resolve())
+            progress.save_progress(data)
+        print(f"Continuing {course['title']}. Your code is in {target.resolve()}")
+    else:
+        init(slug, target)
+    return target.resolve()
+
+
+def start(slug, folder=None, port=8787, open_browser=True):
+    """One command to begin or continue a course: set up its folder, start the local site, open the course."""
+    ensure_folder(slug, folder)
+    url = f"http://127.0.0.1:{port}/#/c/{slug}"
+    import server
+    try:
+        httpd = server.make_server(port)
+    except OSError:
+        print(f"Crux already seems to be running. Open {url}")
+        if open_browser:
+            import webbrowser
+            webbrowser.open(url)
+        return
+    print(f"Crux is running at {url}  (Ctrl+C to stop)")
+    if open_browser:
+        import webbrowser
+        threading.Timer(0.5, webbrowser.open, args=(url,)).start()
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        print("\nStopped.")
+    finally:
+        httpd.server_close()
+
+
 def validate(slug):
     """Reference must pass every stage; each broken solution must fail exactly where it says."""
     course = progress.load_course(slug)
@@ -190,6 +236,11 @@ def main(argv=None):
     runner.utf8_console()
     parser = argparse.ArgumentParser(prog="crux.py", description="Crux: learn by building.")
     sub = parser.add_subparsers(dest="command", required=True)
+    p = sub.add_parser("start", help="begin or continue a course: set up its folder, start the site, open it")
+    p.add_argument("course")
+    p.add_argument("dir", nargs="?", help="where your code goes (default: solutions/COURSE)")
+    p.add_argument("--port", type=int, default=8787)
+    p.add_argument("--no-browser", action="store_true")
     p = sub.add_parser("init", help="copy a course's starter into a new folder")
     p.add_argument("course")
     p.add_argument("dir")
@@ -203,7 +254,9 @@ def main(argv=None):
     sub.add_parser("status", help="show progress")
     args = parser.parse_args(argv)
     try:
-        if args.command == "init":
+        if args.command == "start":
+            start(args.course, args.dir, args.port, not args.no_browser)
+        elif args.command == "init":
             init(args.course, args.dir)
         elif args.command == "test":
             return test(args.stage, args.course)

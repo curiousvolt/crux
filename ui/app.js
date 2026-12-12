@@ -6,11 +6,15 @@ const app = document.getElementById('app');
    files, and running tests, hints and solutions need Crux installed on the learner's own computer. */
 const STATIC = document.documentElement.dataset.mode === 'static';
 const REPO = 'https://github.com/curiousvolt/crux';
+/* A command with a Copy button. The click is handled once, for the whole page, further down. */
+const cmdHtml = text =>
+  '<div class="cmd"><pre><code>' + esc(text) + '</code></pre>' +
+  '<button type="button" class="copy" data-copy="' + esc(text) + '">Copy</button></div>';
 const installHtml = slug =>
-  '<p>Tests run on your own computer, not on this website. You need Python 3.14' +
-  (slug === 'msg-bus' ? ' and g++ (on Windows, from MSYS2)' : '') + '. Then:</p>' +
-  '<pre><code>git clone ' + REPO + '.git\ncd crux\npython cli/crux.py init ' + esc(slug || 'COURSE') + ' my-solution\npython cli/crux.py serve</code></pre>' +
-  '<p class="dim">Then open <code>http://127.0.0.1:8787</code>. Your progress, hints and solutions live on your computer only.</p>';
+  '<p>Paste this into a terminal. It downloads Crux, sets up your code folder and opens the course in your browser:</p>' +
+  cmdHtml('git clone ' + REPO + '\ncd crux\npython cli/crux.py start ' + slug) +
+  '<p class="dim">Needs Python 3.14' + (slug === 'msg-bus' ? ' and g++ (on Windows, from MSYS2)' : '') +
+  '. Next time, from the crux folder, only the last line. Tests, hints and your progress stay on your computer.</p>';
 
 /* ---------- small helpers ---------- */
 
@@ -220,7 +224,11 @@ async function catalogue() {
       ? '<p class="intro">Each course is one real project that you build yourself, stage by stage. The tests run on your own computer and check your work against real tools such as zlib, SQLite and nats-server. You can read every lesson here.</p>'
       : '<p class="intro">Each course is one project that you build stage by stage. A stage opens when the test for the stage before it passes.</p>') +
     (list.length ? '<div class="grid">' + cards + '</div>' : '<p class="dim">The server has no courses.</p>') +
-    (STATIC ? '<section class="part"><h2>Start a course</h2>' + installHtml('') + '</section>' : '') + '</div>');
+    (STATIC ? '<section class="card how"><h2>How it works</h2><ol>' +
+      '<li><b>Pick a course</b><span>Read any lesson here first. Nothing to install to look around.</span></li>' +
+      '<li><b>Paste one command</b><span>Each course page has it. It sets everything up and opens the course.</span></li>' +
+      '<li><b>Build and test</b><span>Write the code in your own editor. The tests run on your computer.</span></li>' +
+      '</ol></section>' : '') + '</div>');
 }
 
 /* ---------- course page ---------- */
@@ -230,14 +238,13 @@ function setupHtml(c) {
   if (STATIC) return '<h2>Build it yourself</h2>' + installHtml(c.slug);
   if (c.solution_dir) {
     return '<h2>Your code</h2><p class="dim">The tests run the program in this folder.</p>' +
-      '<pre><code>' + esc(c.solution_dir) + '</code></pre>' +
+      cmdHtml(c.solution_dir) +
       '<p class="dim">You can also test from a terminal in the Crux folder:</p>' +
-      '<pre><code>python cli/crux.py test --course ' + esc(c.slug) + '</code></pre>';
+      cmdHtml('python cli/crux.py test --course ' + c.slug);
   }
-  return '<h2>Set up once</h2><p>Open a terminal in the Crux folder and run:</p>' +
-    '<pre><code>python cli/crux.py init ' + esc(c.slug) + ' my-solution</code></pre>' +
-    '<p class="dim">This makes a new folder with the starter files. Change <code>my-solution</code> to any name or path.</p>' +
-    '<p>Write your code there, then press Run tests on the stage page.</p>';
+  return '<h2>Start</h2><p>One click makes your code folder with the starter files.</p>' +
+    '<button type="button" class="btn s" data-start="' + esc(c.slug) + '">Start this course</button>' +
+    '<p class="dim">The folder is <code>solutions/' + esc(c.slug) + '</code> inside the Crux folder.</p><div class="starterr" role="alert"></div>';
 }
 
 async function coursePage(slug) {
@@ -268,6 +275,7 @@ async function coursePage(slug) {
     const state = s.status === 'passed'
       ? '<small class="ok"><span aria-hidden="true">&#10003;</span><span class="vh">Passed</span></small>'
       : s.status === 'locked' ? '<small class="vh">Locked</small>'
+      : s.status === 'open' ? ''
       : '<small class="pill warn">' + statusOf(s.status) + (s.attempts ? ', ' + plural(s.attempts, 'failed try', 'failed tries') : '') + '</small>';
     const body = '<span class="n">' + s.n + '</span><span class="what"><b>' + esc(s.title) + '</b><span class="meta">' +
       esc(s.summary) + '</span></span>' + state;
@@ -414,8 +422,8 @@ async function stagePage(slug, id) {
     pill.textContent = statusOf(st.status);
     pill.className = 'pill ' + (st.status === 'passed' ? 'ok' : st.status === 'current' ? 'warn' : '');
     $('#nodir').innerHTML = course.solution_dir ? '' :
-      '<div class="notice"><p><strong>No solution folder is set.</strong> The server does not know where your code is yet. Run this first, from the Crux folder:</p>' +
-      '<pre><code>python cli/crux.py init ' + esc(slug) + ' my-solution</code></pre></div>';
+      '<div class="notice"><p><strong>No code folder yet.</strong> Start the course first.</p>' +
+      '<button type="button" class="btn s" data-start="' + esc(slug) + '">Start this course</button><div class="starterr" role="alert"></div></div>';
     if (st.status === 'passed' && !$('#nextbox').innerHTML) drawNext(null);
   }
 
@@ -528,7 +536,7 @@ async function stagePage(slug, id) {
       const msg = e.status === 0
         ? '<h3>Cannot reach the Crux server</h3><p>The tests did not run. Check that <code>python cli/crux.py serve</code> is still running, then try again.</p>'
         : '<h3>The tests did not run</h3><p>' + esc(e.message) + '</p>' +
-          (!course.solution_dir ? '<p>Set a solution folder first with <code>python cli/crux.py init ' + esc(slug) + ' my-solution</code>.</p>' : '');
+          (!course.solution_dir ? '<p>Start the course first with the Start this course button.</p>' : '');
       $('#result').innerHTML = '<div class="result fault" role="alert">' + msg + '</div>';
     } finally {
       if (!stale()) {
@@ -553,6 +561,33 @@ async function stagePage(slug, id) {
 window.matchMedia('(max-width:760px)').addEventListener('change', e => {
   const r = app.querySelector('details.rail');
   if (r) r.open = !e.matches;
+});
+
+/* Copy buttons and Start buttons, for every page. */
+app.addEventListener('click', async e => {
+  const copy = e.target.closest('[data-copy]');
+  if (copy) {
+    try {
+      await navigator.clipboard.writeText(copy.dataset.copy);
+      copy.textContent = 'Copied';
+    } catch (err) {
+      copy.textContent = 'Select and copy';
+    }
+    setTimeout(() => { copy.textContent = 'Copy'; }, 1600);
+    return;
+  }
+  const start = e.target.closest('[data-start]');
+  if (start) {
+    start.disabled = true;
+    try {
+      await api('/courses/' + enc(start.dataset.start) + '/start', {});
+      route();
+    } catch (err) {
+      start.disabled = false;
+      const box = start.parentElement.querySelector('.starterr');
+      if (box) box.innerHTML = '<p class="bad">' + esc(err.status === 0 ? 'The Crux server cannot be reached.' : err.message) + '</p>';
+    }
+  }
 });
 
 /* ---------- router ---------- */

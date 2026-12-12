@@ -82,6 +82,13 @@ def api_solution(slug, stage_id):
     return {"files": files}
 
 
+def api_start(slug):
+    """Set up the course's solution folder (solutions/<course> by default) so the learner can begin at once."""
+    import crux
+    crux.ensure_folder(slug)
+    return api_course(slug)
+
+
 def api_test(slug, body):
     stage_id = body.get("stage")
     if stage_id is not None and not isinstance(stage_id, str):
@@ -177,6 +184,11 @@ class Handler(BaseHTTPRequestHandler):
             if method != "POST":
                 raise CruxError("Method not allowed.", 405)
             return api_test(slug, self.read_json_body())
+        if parts[2] == "start" and len(parts) == 3:
+            if method != "POST":
+                raise CruxError("Method not allowed.", 405)
+            self.read_json_body()
+            return api_start(slug)
         if parts[2] == "stages" and len(parts) == 4:
             return self.only("GET", method, api_stage, slug, parts[3])
         if parts[2] == "stages" and len(parts) == 5 and parts[4] in ("hint", "solution"):
@@ -219,8 +231,14 @@ class Handler(BaseHTTPRequestHandler):
         self.send(200, target.read_bytes(), kind)
 
 
+class Server(ThreadingHTTPServer):
+    # On Windows, address reuse lets a second server bind a port that is already in use, and requests then
+    # go to either one. Refuse instead, so a second `crux serve` fails clearly.
+    allow_reuse_address = os.name != "nt"
+
+
 def make_server(port=8787):
-    return ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    return Server(("127.0.0.1", port), Handler)
 
 
 def serve(port=8787):
