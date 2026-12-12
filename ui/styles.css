@@ -1,4 +1,4 @@
-/* Crux. Serif for the logo and the big page titles only, which give Crux its character; sans-serif for all
+/* Crux. Serif for the logo, the big page titles and the course names on cards, which give Crux its character; sans-serif for all
    other text, which keeps lessons easy to read; monospace only for code. No web fonts are loaded: each stack
    ends in a system font. Cambria and Charter come before Georgia because they draw 0 as a zero, not an o.
    Layout: 56px header; 1112px column for catalogue and course pages; stage page = 264px rail, lesson, 360px panel. */
@@ -157,7 +157,7 @@ a.course:hover{border-color:#333b4b;background:var(--surface-2);color:var(--text
 .course-top{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:18px}
 .course .go{color:var(--faint);transition:color .15s,transform .15s}
 a.course:hover .go{color:var(--accent);transform:translateX(3px)}
-.course h2{font-size:19px;margin:0 0 6px}
+.course h2{font:500 22px/1.25 var(--serif);letter-spacing:-.005em;font-variant-numeric:lining-nums;margin:0 0 8px}
 .course p{color:var(--dim);margin:0;max-width:440px}
 .course footer{margin-top:auto;padding-top:20px;display:flex;align-items:center;gap:14px;font-size:13px;color:var(--dim)}
 .course footer>:last-child:not(:first-child):not(:nth-child(2)){margin-left:auto}
