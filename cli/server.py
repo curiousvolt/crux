@@ -23,6 +23,12 @@ def ui_dir():
 
 # ---------- API logic (no HTTP in here) ----------
 
+def api_guide():
+    """The getting-started guide, GUIDE.md at the top of the Crux folder."""
+    path = progress.ROOT / "GUIDE.md"
+    return {"guide": path.read_text(encoding="utf-8") if path.is_file() else ""}
+
+
 def api_courses():
     data = progress.load_progress()
     out = []
@@ -173,6 +179,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def route(self, method, path):
         parts = path.strip("/").split("/")[1:]  # drop "api"
+        if parts == ["guide"]:
+            return self.only("GET", method, api_guide)
         if parts == ["courses"]:
             return self.only("GET", method, api_courses)
         if parts[:1] != ["courses"] or len(parts) < 2:

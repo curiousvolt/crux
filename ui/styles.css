@@ -55,7 +55,7 @@ a.course:hover{border-color:var(--accent-line);text-decoration:none}
 .btn[disabled]:hover{border-color:var(--accent-line)}
 
 /* Course page: the stage list, with progress and setup in a panel that stays put. */
-.course-page{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:48px;align-items:start}
+.course-page{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:48px;align-items:start}
 .course-main{padding-top:32px}
 .crumb{color:var(--dim);font-size:13px}
 .course-main h1{font-size:40px;border:0;padding:0;margin:16px 0 8px}
@@ -240,3 +240,23 @@ main h1,main .lead,main .intro,.doc .part,.grid .card,.notice{animation:rise .28
 .how li::before{content:counter(step);font:600 13px var(--mono);color:var(--accent);border:1px solid var(--accent-line);border-radius:50%;width:26px;height:26px;display:grid;place-items:center;margin-bottom:6px}
 .how li span{color:var(--dim);font-size:13px}
 @media (max-width:760px){.how ol{grid-template-columns:1fr;gap:16px}}
+
+/* Guide: the sections on the left, the text in a readable column. */
+.guide{display:grid;grid-template-columns:200px minmax(0,1fr);gap:48px;align-items:start;max-width:1040px}
+.guide-toc{position:sticky;top:56px;padding-top:44px;display:flex;flex-direction:column;gap:2px}
+.guide-toc .label{margin:0 0 8px}
+.guide-toc a{color:var(--dim);font-size:13px;padding:4px 0}
+.guide-toc a:hover{color:var(--text);text-decoration:none}
+.guide-main{max-width:720px}
+.guide-main h1{margin:36px 0 8px;padding:0;border:0}
+.guide-main .lead{color:var(--dim);font-size:16px;margin:0 0 32px}
+.guide-main .md{font-size:15px;line-height:1.7}
+.guide-main .md h2{margin-top:40px;padding-top:24px;border-top:1px solid var(--line);scroll-margin-top:70px}
+.guide-main .md h2:first-child{margin-top:0;padding-top:0;border:0}
+.how-more{margin:20px 0 0;font-size:13px}
+@media (max-width:760px){.guide{grid-template-columns:minmax(0,1fr);gap:0}.guide-toc{display:none}}
+.setup{margin:-12px 0 36px;padding:20px}
+.setup pre{font-size:12px;padding:12px}
+.setup h2{margin-bottom:8px}
+.setup .cmd{margin:12px 0}
+.setup>:last-child{margin-bottom:0}

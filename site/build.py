@@ -56,6 +56,7 @@ def build(out):
             detail.update(hint_available=False, solution_available=False, last_result=None)
             write(api / "courses" / slug / "stages" / f"{stage['id']}.json", detail)
     write(api / "courses.json", {"courses": courses})
+    write(api / "guide.json", {"guide": (ROOT / "GUIDE.md").read_text(encoding="utf-8")})
     return len(courses)
 
 

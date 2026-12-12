@@ -96,6 +96,7 @@ JSON, served with the UI from the same origin. Reject any request whose `Host` i
 | `GET /api/courses/{slug}/stages/{id}` | `{"n","id","title","summary","status","attempts","lesson","reading":[{"title","url","where"}],"command","hint_available","hint_after":7,"solution_available","solution_after":10,"last_result"}`. `lesson` is Markdown, or null if not written. A locked stage returns 403. |
 | `GET /api/courses/{slug}/stages/{id}/hint` | `{"hint": "Markdown"}` or 403 |
 | `GET /api/courses/{slug}/stages/{id}/solution` | `{"files":[{"name","content"}]}` or 403 |
+| `GET /api/guide` | `{"guide": "Markdown"}`, the contents of `GUIDE.md` |
 | `POST /api/courses/{slug}/start` body `{}` | Sets up the solution folder if there is none (`solutions/{slug}` in the Crux folder, or the recorded one), then returns the course object above |
 | `POST /api/courses/{slug}/test` body `{"stage": "id"}` | `{"results":[result, ...],"regression":false,"unlocked":"next-id or null","stage": the stage object above}` |
 

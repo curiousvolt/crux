@@ -98,8 +98,33 @@ def ensure_folder(slug, folder=None):
     return target.resolve()
 
 
+def fetch_course(slug):
+    """In a one-course download (a git sparse checkout), add another course's folder. Returns True if it did."""
+    import subprocess
+    if not progress.NAME_RE.match(slug) or not (progress.ROOT / ".git").exists():
+        return False
+    listed = subprocess.run(["git", "-C", str(progress.ROOT), "sparse-checkout", "list"],
+                            capture_output=True, text=True)
+    if listed.returncode != 0:
+        return False
+    exists = subprocess.run(["git", "-C", str(progress.ROOT), "ls-tree", "-d", "HEAD", f"courses/{slug}"],
+                            capture_output=True, text=True)
+    if not exists.stdout.strip():
+        return False
+    print(f"Downloading the {slug} course...")
+    added = subprocess.run(["git", "-C", str(progress.ROOT), "sparse-checkout", "add", f"courses/{slug}"])
+    return added.returncode == 0 and (progress.courses_dir() / slug / "course.json").is_file()
+
+
 def start(slug, folder=None, port=8787, open_browser=True):
-    """One command to begin or continue a course: set up its folder, start the local site, open the course."""
+    """One command to begin or continue a course: set up its folder, start the local site, open the course.
+    If the course is not here yet and Crux was downloaded one course at a time, it is downloaded first."""
+    try:
+        progress.load_course(slug)
+    except CruxError:
+        if not fetch_course(slug):
+            have = ", ".join(progress.list_slugs()) or "none"
+            raise CruxError(f"There is no course called {slug!r} here. Courses here: {have}.") from None
     ensure_folder(slug, folder)
     url = f"http://127.0.0.1:{port}/#/c/{slug}"
     import server

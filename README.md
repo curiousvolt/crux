@@ -15,17 +15,23 @@ deliberately broken solutions must each fail at exactly the stage that should ca
 
 ## Start
 
-You need Python 3.14. For `msg-bus` you also need g++ (on Windows, from [MSYS2](https://www.msys2.org)).
+**New here? Read [GUIDE.md](GUIDE.md)**: what to install, how a stage works, the folder layout, testing from
+a terminal and what to do when something goes wrong. The same guide is on the
+[website](https://crux.curiousvolt.workers.dev/#/guide).
+
+You need Python 3.14 and Git. For `msg-bus` you also need g++ (on Windows, from [MSYS2](https://www.msys2.org)).
+To download only the course you want (here `compression`):
 
 ```
-git clone https://github.com/curiousvolt/crux
+git clone --filter=blob:none --sparse https://github.com/curiousvolt/crux
 cd crux
+git sparse-checkout set cli ui courses/compression
 python cli/crux.py start compression
 ```
 
 This sets up your code folder (`solutions/compression`), starts the local site and opens the course in your
-browser. Next time, run only the last line. Write your code in that folder and press Run tests. You can also
-test from a terminal with `python cli/crux.py test --course compression`.
+browser. Next time, run only the last line. `python cli/crux.py start crash-db` downloads and starts another
+course.
 
 Progress, hints and solutions stay on your computer. Nothing is sent anywhere, except that some tests download
 the third-party tools they compare against from GitHub once, at pinned versions with checked SHA-256 hashes.

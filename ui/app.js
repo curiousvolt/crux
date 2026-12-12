@@ -11,10 +11,11 @@ const cmdHtml = text =>
   '<div class="cmd"><pre><code>' + esc(text) + '</code></pre>' +
   '<button type="button" class="copy" data-copy="' + esc(text) + '">Copy</button></div>';
 const installHtml = slug =>
-  '<p>Paste this into a terminal. It downloads Crux, sets up your code folder and opens the course in your browser:</p>' +
-  cmdHtml('git clone ' + REPO + '\ncd crux\npython cli/crux.py start ' + slug) +
-  '<p class="dim">Needs Python 3.14' + (slug === 'msg-bus' ? ' and g++ (on Windows, from MSYS2)' : '') +
-  '. Next time, from the crux folder, only the last line. Tests, hints and your progress stay on your computer.</p>';
+  '<p>Paste this into a terminal. It downloads only this course, sets up your code folder and opens the course in your browser:</p>' +
+  cmdHtml('git clone --filter=blob:none --sparse ' + REPO + '\ncd crux\ngit sparse-checkout set cli ui courses/' + slug +
+    '\npython cli/crux.py start ' + slug) +
+  '<p class="dim">Needs Python 3.14 and Git' + (slug === 'msg-bus' ? ', and g++ (on Windows, from MSYS2)' : '') +
+  '. Next time, from the crux folder, only the last line. New here? Read the <a href="#/guide">guide</a>.</p>';
 
 /* ---------- small helpers ---------- */
 
@@ -176,6 +177,7 @@ function setTitle(text) { document.title = text ? text + ' - Crux' : 'Crux'; }
 
 function setNav(on) {
   document.getElementById('nav-courses').classList.toggle('on', on);
+  document.getElementById('nav-guide').classList.toggle('on', !on);
 }
 
 function show(html, focus) {
@@ -226,16 +228,56 @@ async function catalogue() {
     (list.length ? '<div class="grid">' + cards + '</div>' : '<p class="dim">The server has no courses.</p>') +
     (STATIC ? '<section class="card how"><h2>How it works</h2><ol>' +
       '<li><b>Pick a course</b><span>Read any lesson here first. Nothing to install to look around.</span></li>' +
-      '<li><b>Paste one command</b><span>Each course page has it. It sets everything up and opens the course.</span></li>' +
+      '<li><b>Paste four lines</b><span>Each course page has them. They download that course only and open it.</span></li>' +
       '<li><b>Build and test</b><span>Write the code in your own editor. The tests run on your computer.</span></li>' +
-      '</ol></section>' : '') + '</div>');
+      '</ol><p class="dim how-more">Everything else, from what to install to what to do when you finish: <a href="#/guide">read the guide</a>.</p></section>' : '') + '</div>');
+}
+
+/* ---------- guide ---------- */
+
+/* GUIDE.md, with a list of its sections that stays beside it on wide screens. */
+async function guidePage() {
+  const my = navId;
+  setTitle('Guide');
+  setNav(false);
+  let data;
+  try { data = await api('/guide'); } catch (e) { if (my === navId) handleError(e); return; }
+  if (my !== navId) return;
+  const md = data.guide || '';
+  const heads = [];
+  let fence = false;
+  md.split('\n').forEach(l => {
+    if (/^```/.test(l)) fence = !fence;
+    else if (!fence && /^##\s/.test(l)) heads.push(l.replace(/^##\s+/, '').trim());
+  });
+  const slugOf = t => 'g-' + t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const toc = heads.map(h => '<a href="#/guide" data-to="' + esc(slugOf(h)) + '">' + esc(h) + '</a>').join('');
+  show('<div class="wrap guide"><aside class="guide-toc" aria-label="On this page"><p class="label">On this page</p>' + toc + '</aside>' +
+    '<div class="guide-main"><h1>How Crux works</h1><p class="lead">Everything from what to install to what to do when you finish a course.</p>' +
+    '<div class="md">' + (md ? markdown(md) : '<p class="dim">The guide is not written yet.</p>') + '</div></div></div>');
+  app.querySelectorAll('.guide-main .md h2').forEach(h => { h.id = slugOf(h.textContent); });
+  app.querySelectorAll('.guide-main .md pre').forEach(pre => {
+    const text = pre.textContent;
+    if (/^(git|python|cd) /m.test(text) && !/^crux\//.test(text)) pre.outerHTML = cmdHtml(text);
+  });
+  app.querySelectorAll('.guide-toc a').forEach(a => a.addEventListener('click', e => {
+    e.preventDefault();
+    const target = document.getElementById(a.dataset.to);
+    if (target) target.scrollIntoView({behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
+  }));
 }
 
 /* ---------- course page ---------- */
 
 /* Before setup: how to create the solution folder. After: where it is. */
+/* On the website: the short reminder for the side panels. The full set-up sits on the course page. */
+const againHtml = slug =>
+  '<p>Tests run on your own computer. Set up once with the four lines on the <a href="#/c/' + enc(slug) + '">course page</a>. After that, from the crux folder:</p>' +
+  cmdHtml('python cli/crux.py start ' + slug) + '<p class="dim">New here? Read the <a href="#/guide">guide</a>.</p>';
+
 function setupHtml(c) {
-  if (STATIC) return '<h2>Build it yourself</h2>' + installHtml(c.slug);
+  if (STATIC) return '<h2>Already set up?</h2><p>From the crux folder:</p>' + cmdHtml('python cli/crux.py start ' + c.slug) +
+    '<p class="dim">New here? Read the <a href="#/guide">guide</a>.</p>';
   if (c.solution_dir) {
     return '<h2>Your code</h2><p class="dim">The tests run the program in this folder.</p>' +
       cmdHtml(c.solution_dir) +
@@ -286,6 +328,7 @@ async function coursePage(slug) {
   show('<div class="wrap course-page"><div class="course-main">' +
     '<a class="crumb" href="#/">&larr; All courses</a>' +
     '<h1>' + esc(c.title) + '</h1><p class="lead">' + esc(c.summary) + '</p>' +
+    (STATIC ? '<section class="card setup"><h2>Start this course</h2>' + installHtml(c.slug) + '</section>' : '') +
     '<h2>Stages</h2><p class="dim">' + (STATIC ? 'On your own computer, each stage opens when you pass the one before it.' : 'Each stage opens when you pass the one before it.') + '</p>' +
     '<ol class="stages">' + stageHtml + '</ol></div>' +
     '<aside class="course-side" aria-label="Progress and setup"><section>' +
@@ -383,7 +426,7 @@ async function stagePage(slug, id) {
     lessonTop + readingCard + lessonBottom +
     '<section class="part" id="solbox" hidden></section></div>' +
     '<aside class="side" aria-label="Your work">' +
-    (STATIC ? '<section><h2>Tests</h2>' + installHtml(slug) + '<div id="nextbox"></div></section>' :
+    (STATIC ? '<section><h2>Tests</h2>' + againHtml(slug) + '<div id="nextbox"></div></section>' :
     '<section><h2>Tests</h2><div id="nodir"></div>' +
     '<button type="button" class="btn" id="run">Run tests</button>' +
     '<div class="running" id="running" role="status"><span class="dot" aria-hidden="true"></span><span>Running. This can take a few seconds.</span></div>' +
@@ -597,7 +640,8 @@ function route() {
   const my = ++navId;
   const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
   let p;
-  if (parts[0] === 'c' && parts[1] && parts[2] === 's' && parts[3]) p = stagePage(parts[1], parts[3]);
+  if (parts[0] === 'guide') p = guidePage();
+  else if (parts[0] === 'c' && parts[1] && parts[2] === 's' && parts[3]) p = stagePage(parts[1], parts[3]);
   else if (parts[0] === 'c' && parts[1]) p = coursePage(parts[1]);
   else p = catalogue();
   return p.catch(e => { if (my === navId) handleError(e); });
