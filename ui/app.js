@@ -23,7 +23,7 @@ const shortPath = (p, max) => {
   return p.slice(0, 3) + '…' + (cut >= 0 ? tail.slice(cut) : tail);
 };
 const pathHtml = (p, max) => '<div class="codeline"><span class="label">Your code</span><span class="pathrow"><code title="' + esc(p) + '">' +
-  esc(shortPath(p, max)) + '</code><button type="button" class="copy inline" data-copy="' + esc(p) + '">Copy</button></span></div>';
+  esc(shortPath(p, max)) + '</code><button type="button" class="copy inline" data-copy="' + esc(p) + '" aria-label="Copy path" title="Copy path">' + I.copy + '</button></span></div>';
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const store = {
@@ -176,7 +176,9 @@ const I = {
   info: SVG('<circle cx="8" cy="8" r="6.2"/><path d="M8 7.2v3.6M8 5.1v.1"/>'),
   folder: SVG('<path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3l1.5 1.5h4.5A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5z"/>'),
   code: SVG('<path d="M6 4L2 8l4 4M10 4l4 4-4 4"/>'),
-  play: SVG('<path d="M5 3.5v9l7-4.5z" fill="currentColor"/>')
+  play: SVG('<path d="M5 3.5v9l7-4.5z" fill="currentColor"/>'),
+  copy: SVG('<rect x="5.5" y="5.5" width="8" height="8" rx="1.6"/><path d="M10.5 3.2V3A1.5 1.5 0 0 0 9 1.5H4A1.5 1.5 0 0 0 2.5 3v5A1.5 1.5 0 0 0 4 9.5h.3"/>', 14),
+  copied: SVG('<path d="M3 8.5l3.2 3.2L13 4.8"/>', 14)
 };
 
 /* The marker in front of a stage: passed, up next, open to read, or locked. */
@@ -204,7 +206,7 @@ const partOf = (course, n) => {
 /* A command with a Copy button. The click is handled once, for the whole page, further down. */
 const cmdHtml = text =>
   '<div class="cmd"><pre><code>' + esc(text) + '</code></pre>' +
-  '<button type="button" class="copy" data-copy="' + esc(text) + '">Copy</button></div>';
+  '<button type="button" class="copy" data-copy="' + esc(text) + '" aria-label="Copy" title="Copy">' + I.copy + '</button></div>';
 
 const installHtml = slug =>
   '<p>Paste this into a terminal. It downloads only this course, sets up your code folder and opens the course in your browser.</p>' +
@@ -706,14 +708,17 @@ window.matchMedia('(max-width:760px)').addEventListener('change', e => {
 app.addEventListener('click', async e => {
   const copy = e.target.closest('[data-copy]');
   if (copy) {
+    const label = copy.getAttribute('aria-label');
     try {
       await navigator.clipboard.writeText(copy.dataset.copy);
-      copy.textContent = 'Copied';
+      copy.innerHTML = I.copied;
       copy.classList.add('done');
+      copy.setAttribute('aria-label', 'Copied');
+      copy.title = 'Copied';
     } catch (err) {
-      copy.textContent = 'Select and copy';
+      copy.title = 'Could not copy. Select the text and copy it yourself.';
     }
-    setTimeout(() => { copy.textContent = 'Copy'; copy.classList.remove('done'); }, 1600);
+    setTimeout(() => { copy.innerHTML = I.copy; copy.classList.remove('done'); copy.setAttribute('aria-label', label); copy.title = label; }, 1500);
     return;
   }
   const start = e.target.closest('[data-start]');
