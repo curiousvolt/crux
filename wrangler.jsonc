@@ -1,0 +1,9 @@
+// The public Crux website: static files only, built by `python site/build.py` into dist/.
+// No server code and no stored data.
+{
+  "name": "crux",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist"
+  }
+}
