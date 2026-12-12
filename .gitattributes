@@ -1,0 +1,2 @@
+# Keep every file byte for byte: tests compare exact bytes, and course files must be the same on every OS.
+* -text
