@@ -35,6 +35,12 @@ def course_meta(course):
             "parts": course.get("parts", [])}
 
 
+def course_future(course):
+    """The course's future scope: future.md in the course folder, ideas past what the tests check."""
+    path = course["_dir"] / "future.md"
+    return path.read_text(encoding="utf-8") if path.is_file() else ""
+
+
 def editor_path():
     """VS Code's command, if it is installed."""
     import shutil
@@ -86,6 +92,7 @@ def api_course(slug):
     state = progress.states(course, entry)
     return {"slug": slug, "title": course["title"], "summary": course["summary"], **course_meta(course),
             "solution_dir": entry.get("solution_dir"), "editor": bool(editor_path()),
+            "future": course_future(course),
             "stages": [progress.stage_summary(s, state[s["id"]]) for s in course["stages"]]}
 
 

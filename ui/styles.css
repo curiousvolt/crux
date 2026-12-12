@@ -281,7 +281,7 @@ a.pg:hover{border-color:#333b4b;background:var(--surface);color:var(--text)}
 .side .md{font-size:14px;line-height:1.6}
 .side .md p{margin-bottom:10px}
 .side pre{max-height:220px;white-space:pre-wrap;overflow:auto;font-size:12px;padding:10px 12px}
-.side .cmd pre{white-space:pre;max-height:none}
+.side .cmd pre,.course-side .cmd pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:none}
 .codeline{display:flex;flex-direction:column;gap:6px;margin-bottom:4px}
 .codeline .label{margin:0}
 .pathrow{display:flex;align-items:center;gap:8px;background:var(--code-bg);border:1px solid var(--line);border-radius:var(--radius-sm);padding:7px 8px 7px 12px}
@@ -362,3 +362,14 @@ a,.btn,.stage,.card,textarea,.copy,.mark{transition:color .15s,background-color 
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
 }
+
+/* Future scope: the rail item, the course-page panel and the page itself (lesson column, no side panel). */
+.mark.idea{border:0;color:var(--accent)}
+.rail .item.future .mark svg{width:12px;height:12px}
+.future-panel .ideas{list-style:none;margin:14px 0 4px;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:10px 24px}
+.future-panel .ideas li{display:flex;align-items:flex-start;gap:10px;color:var(--body);font-size:14px;line-height:1.45}
+.future-panel .ideas svg{color:var(--accent);flex:none;margin-top:3px}
+.future-panel .more{display:inline-flex;align-items:center;gap:6px;margin-top:14px;font-size:14px;font-weight:500}
+.work.no-side{grid-template-columns:264px minmax(0,1fr)}
+@media (max-width:1180px){.work.no-side{grid-template-columns:240px minmax(0,1fr)}}
+@media (max-width:760px){.future-panel .ideas{grid-template-columns:1fr}.work.no-side{grid-template-columns:minmax(0,1fr)}}

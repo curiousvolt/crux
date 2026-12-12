@@ -60,6 +60,7 @@ crux/
   courses/compression/   one course
     course.json          its list of stages
     stages/              the lessons
+    future.md            the future scope: ideas for after the last stage
     tests/               the tests that run against your code
     starter/             what your code folder starts with
     reference/           a full solution, shown only after many failed tries
@@ -96,7 +97,7 @@ The button and the terminal do the same thing. From the `crux` folder:
 
 ## When you finish a course
 
-The last stage ends with **Going further**: ideas the tests do not cover, such as running on other hardware or comparing with more tools, and where you could try them for free. Each one is a good answer to "what would you do next?"
+Each course has a **Future scope** page, at the bottom of the stage list on the left and on the course page. It lists ideas the tests do not cover, such as running on other hardware or comparing with more tools, and where you could try them for free. Each one is a good answer to "what would you do next?"
 
 To show your project, put your code folder in its own repository and write a README with the numbers the tests printed, compared with the real tool. Say what it does and what it does not do. A short, exact claim is trusted more than a large one.
 

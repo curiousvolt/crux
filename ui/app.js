@@ -178,8 +178,13 @@ const I = {
   code: SVG('<path d="M6 4L2 8l4 4M10 4l4 4-4 4"/>'),
   play: SVG('<path d="M5 3.5v9l7-4.5z" fill="currentColor"/>'),
   copy: SVG('<rect x="5.5" y="5.5" width="8" height="8" rx="1.6"/><path d="M10.5 3.2V3A1.5 1.5 0 0 0 9 1.5H4A1.5 1.5 0 0 0 2.5 3v5A1.5 1.5 0 0 0 4 9.5h.3"/>', 14),
-  copied: SVG('<path d="M3 8.5l3.2 3.2L13 4.8"/>', 14)
+  copied: SVG('<path d="M3 8.5l3.2 3.2L13 4.8"/>', 14),
+  future: SVG('<path d="M8 1.8l1.6 4.6 4.6 1.6-4.6 1.6L8 14.2l-1.6-4.6L1.8 8l4.6-1.6z"/>', 12)
 };
+
+/* The idea titles of a course's future scope: its ## headings. */
+const futureIdeas = md => String(md || '').split('\n').filter(l => /^##\s/.test(l)).map(l => l.replace(/^##\s+/, '').trim());
+const futureHref = slug => '#/c/' + enc(slug) + '/future';
 
 /* The marker in front of a stage: passed, up next, open to read, or locked. */
 const mark = status => '<span class="mark ' + esc(status) + '" aria-hidden="true">' +
@@ -392,7 +397,8 @@ async function coursePage(slug) {
   } else {
     const go = cur
       ? '<a class="btn block" href="#/c/' + enc(slug) + '/s/' + enc(cur.id) + '">' + (passed ? 'Continue with stage ' : 'Start with stage ') + cur.n + '</a>'
-      : total && passed === total ? '<p class="ok"><b>All stages passed.</b> See Going further in the last stage.</p>' : '';
+      : total && passed === total ? '<p class="ok"><b>All stages passed.</b></p>' +
+        (c.future ? '<a class="btn block" href="' + futureHref(slug) + '">' + I.future + 'Read the future scope</a>' : '') : '';
     side = '<section class="panel"><div class="row"><h2>Progress</h2><span class="dim">' + passed + ' of ' + total + '</span></div>' +
       '<div class="bar" role="progressbar" aria-label="Stages passed" aria-valuemin="0" aria-valuemax="' + total +
       '" aria-valuenow="' + passed + '"><i data-w="' + pct + '"></i></div>' + go + '</section>' + codeHtml(c);
@@ -405,7 +411,17 @@ async function coursePage(slug) {
     '<div class="course-page"><div class="course-main">' +
     (STATIC ? '<section class="panel setup"><h2>Start this course</h2>' + installHtml(slug) + '</section>' : '') +
     '<section class="panel stage-list"><div class="row"><h2>Stages</h2><span class="dim small">Each stage opens when you pass the one before it</span></div>' + list + '</section>' +
+    futurePanel(c) +
     '</div><aside class="course-side" aria-label="Progress and setup">' + side + '</aside></div></div>');
+}
+
+function futurePanel(c) {
+  const ideas = futureIdeas(c.future);
+  if (!ideas.length) return '';
+  return '<section class="panel future-panel"><div class="row"><h2>Future scope</h2>' +
+    '<span class="dim small">Untested ideas for after the last stage</span></div>' +
+    '<ul class="ideas">' + ideas.map(t => '<li>' + I.future + '<span>' + esc(t) + '</span></li>').join('') + '</ul>' +
+    '<a class="more" href="' + futureHref(c.slug) + '">Read the future scope' + I.arrow + '</a></section>';
 }
 
 /* ---------- stage page ---------- */
@@ -420,9 +436,15 @@ function railHtml(course, id) {
         : '<a href="#/c/' + enc(slug) + '/s/' + enc(s.id) + '" class="item' + (s.id === id ? ' on' : '') + '"' +
           (s.id === id ? ' aria-current="page"' : '') + '>' + inner + '</a>';
     }).join('')).join('');
+  const here = id === 'future';
+  const future = course.future
+    ? '<p class="rail-part">Beyond the tests</p><a href="' + futureHref(slug) + '" class="item future' + (here ? ' on' : '') + '"' +
+      (here ? ' aria-current="page"' : '') + '><span class="mark idea" aria-hidden="true">' + I.future + '</span>' +
+      '<span class="rn"></span><span class="rt">Future scope</span></a>'
+    : '';
   const open = window.matchMedia('(max-width:760px)').matches ? '' : ' open';
   return '<details class="rail"' + open + '><summary>All stages</summary><nav aria-label="Stages">' +
-    '<a class="back" href="#/c/' + enc(slug) + '">' + I.back + '<span>' + esc(course.title) + '</span></a>' + items + '</nav></details>';
+    '<a class="back" href="#/c/' + enc(slug) + '">' + I.back + '<span>' + esc(course.title) + '</span></a>' + items + future + '</nav></details>';
 }
 
 function lockedView(course, id) {
@@ -462,7 +484,8 @@ function pagerHtml(course, id) {
   const prev = stages[i - 1], next = stages[i + 1];
   const link = (s, dir) => '<a class="pg ' + dir + '" href="#/c/' + enc(course.slug) + '/s/' + enc(s.id) + '"><span class="dim small">' +
     (dir === 'prev' ? 'Previous' : 'Next') + '</span><b>' + s.n + '. ' + esc(s.title) + '</b></a>';
-  const nextHtml = !next ? '<span></span>'
+  const nextHtml = !next
+    ? (course.future ? '<a class="pg next" href="' + futureHref(course.slug) + '"><span class="dim small">After the last stage</span><b>Future scope</b></a>' : '<span></span>')
     : next.status === 'locked' ? '<span class="pg next locked"><span class="dim small">Next</span><b>' + next.n + '. ' + esc(next.title) + '</b><span class="dim small">Opens when this stage passes</span></span>'
     : link(next, 'next');
   return '<nav class="pager" aria-label="Stages">' + (prev ? link(prev, 'prev') : '<span></span>') + nextHtml + '</nav>';
@@ -751,6 +774,32 @@ app.addEventListener('click', async e => {
 /* ---------- router ---------- */
 
 let navId = 0;
+/* ---------- future scope page ---------- */
+
+async function futurePage(slug) {
+  const my = navId;
+  setNav('courses');
+  let course;
+  try { course = await api('/courses/' + enc(slug)); } catch (e) {
+    if (my === navId) handleError(e, {href: '#/', text: 'Back to courses'});
+    return;
+  }
+  if (my !== navId) return;
+  setTitle('Future scope · ' + course.title);
+  const stages = course.stages || [];
+  const last = stages[stages.length - 1];
+  const body = course.future
+    ? '<div class="md">' + markdown(course.future) + '</div>'
+    : '<p class="dim">This course has no future scope written yet.</p>';
+  show('<div class="work no-side"><div id="railbox">' + railHtml(course, 'future') + '</div><div class="doc">' +
+    '<div class="doc-head"><p class="eyebrow">Beyond the tests</p><h1>Future scope</h1>' +
+    '<p class="lead">Where to take the project after the last stage. None of this is tested: measure it and write down what you find.</p></div>' +
+    '<section class="part">' + body + '</section>' +
+    (last ? '<nav class="pager" aria-label="Stages"><a class="pg prev" href="#/c/' + enc(slug) + '/s/' + enc(last.id) + '"><span class="dim small">Previous</span><b>' +
+      last.n + '. ' + esc(last.title) + '</b></a><a class="pg next" href="#/c/' + enc(slug) + '"><span class="dim small">Back to</span><b>The course page</b></a></nav>' : '') +
+    '</div></div>');
+}
+
 function route() {
   const my = ++navId;
   runShortcut = null;
@@ -758,6 +807,7 @@ function route() {
   let p;
   if (parts[0] === 'guide') p = guidePage();
   else if (parts[0] === 'c' && parts[1] && parts[2] === 's' && parts[3]) p = stagePage(parts[1], parts[3]);
+  else if (parts[0] === 'c' && parts[1] && parts[2] === 'future') p = futurePage(parts[1]);
   else if (parts[0] === 'c' && parts[1]) p = coursePage(parts[1]);
   else p = catalogue();
   return p.catch(e => { if (my === navId) handleError(e); });

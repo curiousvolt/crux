@@ -23,6 +23,12 @@ def write(path, data):
     path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
 
 
+def future_of(course):
+    """The course's future scope page, future.md in the course folder."""
+    path = course["_dir"] / "future.md"
+    return path.read_text(encoding="utf-8") if path.is_file() else ""
+
+
 def build(out):
     # Empty the folder rather than delete it, so a preview server running inside it does not block the build.
     out.mkdir(exist_ok=True)
@@ -52,7 +58,7 @@ def build(out):
                         "stages_total": len(stages), "stages_passed": 0})
         write(api / "courses" / f"{slug}.json",
               {"slug": slug, "title": course["title"], "summary": course["summary"], **meta, "solution_dir": None,
-               "editor": False,
+               "editor": False, "future": future_of(course),
                "stages": [progress.stage_summary(s, OPEN) for s in stages]})
         for stage in stages:
             detail = progress.stage_detail(course, stage, OPEN)

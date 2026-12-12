@@ -92,7 +92,7 @@ JSON, served with the UI from the same origin. Reject any request whose `Host` i
 | Method and path | Returns |
 |---|---|
 | `GET /api/courses` | `{"courses": [{"slug","title","summary","stages_total","stages_passed"}]}` |
-| `GET /api/courses/{slug}` | `{"slug","title","summary","solution_dir","stages":[{"n","id","title","summary","status","attempts"}]}` |
+| `GET /api/courses/{slug}` | `{"slug","title","summary","solution_dir","future","stages":[{"n","id","title","summary","status","attempts"}]}` |
 | `GET /api/courses/{slug}/stages/{id}` | `{"n","id","title","summary","status","attempts","lesson","reading":[{"title","url","where"}],"command","hint_available","hint_after":7,"solution_available","solution_after":10,"last_result"}`. `lesson` is Markdown, or null if not written. A locked stage returns 403. |
 | `GET /api/courses/{slug}/stages/{id}/hint` | `{"hint": "Markdown"}` or 403 |
 | `GET /api/courses/{slug}/stages/{id}/solution` | `{"files":[{"name","content"}]}` or 403 |
@@ -105,7 +105,7 @@ JSON, served with the UI from the same origin. Reject any request whose `Host` i
 
 ## 9. Lessons
 
-Markdown limited to: `##` and `###` headings, paragraphs, `-` and `1.` lists, fenced code, inline code, bold, links, and simple tables. Sections in order: What you are building, The idea, Your task, How it is tested, Common mistakes, Explain it back. The last stage of a course adds a final section, Going further: untested next steps, including what the tests cannot catch on the machine they were built on and where else the project could run. The UI escapes all HTML. Reading links and hints live in `course.json`.
+Markdown limited to: `##` and `###` headings, paragraphs, `-` and `1.` lists, fenced code, inline code, bold, links, and simple tables. Sections in order: What you are building, The idea, Your task, How it is tested, Common mistakes, Explain it back. Untested next steps go in `future.md` in the course folder, not in a stage: the future scope, with what the tests cannot catch on the machine they were built on and where else the project could run. It is an intro paragraph and one `##` heading per idea; the site shows it as its own page, `#/c/{slug}/future`. The UI escapes all HTML. Reading links and hints live in `course.json`.
 
 ## Optional course details
 

@@ -39,7 +39,7 @@ the third-party tools they compare against from GitHub once, at pinned versions 
 ## Platforms
 
 Windows is the main platform; the Python courses also run on Linux. `msg-bus` is Windows-only for now (Winsock
-and Windows thread pinning). The last stage of each course has a Going further section with what the tests
+and Windows thread pinning). Each course has a Future scope page (`courses/<course>/future.md`) with what the tests
 cannot check on this hardware, and where else to try it.
 
 ## For course authors
