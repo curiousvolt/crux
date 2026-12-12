@@ -1,0 +1,4 @@
+{
+  "fails_stage": "batch",
+  "why": "The batch factor is applied to the context energy too"
+}

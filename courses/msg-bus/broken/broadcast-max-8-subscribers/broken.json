@@ -1,0 +1,4 @@
+{
+  "fails_stage": "broadcast",
+  "why": "Has room for 8 subscribers, not 16"
+}

@@ -1,0 +1,4 @@
+{
+  "fails_stage": "frames",
+  "why": "Accepts any topic in S, U and P frames"
+}

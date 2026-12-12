@@ -1,0 +1,4 @@
+{
+  "fails_stage": "damage",
+  "why": "Skips a record with a wrong checksum and goes on with the ones after it"
+}

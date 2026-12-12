@@ -1,0 +1,4 @@
+{
+  "fails_stage": "inflate",
+  "why": "Does not check the complement length of a stored block"
+}

@@ -1,0 +1,4 @@
+{
+  "fails_stage": "deflate-dynamic",
+  "why": "Forgets to count the end-of-block symbol, so it gets no code"
+}

@@ -1,0 +1,4 @@
+{
+  "fails_stage": "design",
+  "why": "Each debate round adds one message instead of N"
+}

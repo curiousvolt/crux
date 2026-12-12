@@ -1,0 +1,4 @@
+{
+  "fails_stage": "restart",
+  "why": "Prints its answers first and syncs to disk afterwards"
+}

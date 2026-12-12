@@ -1,0 +1,4 @@
+{
+  "fails_stage": "inflate",
+  "why": "Treats data that ends too early as the end of the output and exits 0"
+}

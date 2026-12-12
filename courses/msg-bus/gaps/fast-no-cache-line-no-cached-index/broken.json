@@ -1,0 +1,4 @@
+{
+  "fails_stage": "fast",
+  "why": "head and tail share a cache line and each side reads the other's index on every call"
+}

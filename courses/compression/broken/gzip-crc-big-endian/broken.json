@@ -1,0 +1,4 @@
+{
+  "fails_stage": "gzip",
+  "why": "Writes the CRC32 in the trailer most significant byte first"
+}

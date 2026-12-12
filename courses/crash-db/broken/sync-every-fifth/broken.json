@@ -1,0 +1,4 @@
+{
+  "fails_stage": "sync",
+  "why": "Calls os.fsync only after every fifth write to save time"
+}

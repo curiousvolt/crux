@@ -1,0 +1,4 @@
+{
+  "fails_stage": "damage",
+  "why": "Never checks the checksum of a record, so a changed byte is believed"
+}

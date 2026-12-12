@@ -1,0 +1,4 @@
+{
+  "fails_stage": "leader",
+  "why": "Counts a majority as half of the members instead of more than half"
+}

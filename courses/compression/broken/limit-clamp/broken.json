@@ -1,0 +1,4 @@
+{
+  "fails_stage": "limit",
+  "why": "Cuts every too-long length down to MAX and leaves the code incomplete"
+}

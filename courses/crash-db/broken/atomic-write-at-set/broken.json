@@ -1,0 +1,4 @@
+{
+  "fails_stage": "atomic",
+  "why": "Writes the changes of a transaction to the log as they arrive, so a crash before COMMIT leaves them there"
+}

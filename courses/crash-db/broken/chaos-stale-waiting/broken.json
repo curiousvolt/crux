@@ -1,0 +1,4 @@
+{
+  "fails_stage": "chaos",
+  "why": "A leader that lost its place still answers its waiting requests later, as soon as that index is committed by someone else"
+}

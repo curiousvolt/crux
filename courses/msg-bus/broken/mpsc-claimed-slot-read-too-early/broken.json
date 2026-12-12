@@ -1,0 +1,4 @@
+{
+  "fails_stage": "mpsc",
+  "why": "The consumer reads a slot as soon as a producer has claimed it, before the producer has written the item"
+}

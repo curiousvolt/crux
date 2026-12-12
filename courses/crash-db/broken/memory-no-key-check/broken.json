@@ -1,0 +1,4 @@
+{
+  "fails_stage": "memory",
+  "why": "Accepts any text as a key, so a key with a slash or 101 letters is stored"
+}

@@ -1,0 +1,4 @@
+{
+  "fails_stage": "cache",
+  "why": "Cached tokens are priced as new and again as hit"
+}

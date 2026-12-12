@@ -1,0 +1,4 @@
+{
+  "fails_stage": "frames",
+  "why": "An X frame stops the broker even when it has a body"
+}

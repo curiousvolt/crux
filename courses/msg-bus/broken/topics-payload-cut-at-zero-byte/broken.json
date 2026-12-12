@@ -1,0 +1,4 @@
+{
+  "fails_stage": "topics",
+  "why": "Treats the payload as a C string, so it stops at the first 0 byte"
+}

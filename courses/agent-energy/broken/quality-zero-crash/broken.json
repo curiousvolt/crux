@@ -1,0 +1,4 @@
+{
+  "fails_stage": "quality",
+  "why": "Crashes with a division by zero when nothing passed"
+}

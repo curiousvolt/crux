@@ -1,0 +1,4 @@
+{
+  "fails_stage": "frames",
+  "why": "Runs until an X frame only and does not notice that its standard input ended"
+}

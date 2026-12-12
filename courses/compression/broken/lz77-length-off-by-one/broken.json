@@ -1,0 +1,4 @@
+{
+  "fails_stage": "lz77",
+  "why": "Reports every match one byte shorter than it really is"
+}

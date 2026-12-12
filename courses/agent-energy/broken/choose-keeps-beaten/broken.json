@@ -1,0 +1,4 @@
+{
+  "fails_stage": "choose",
+  "why": "A design is only dropped when the other is strictly better on both counts"
+}

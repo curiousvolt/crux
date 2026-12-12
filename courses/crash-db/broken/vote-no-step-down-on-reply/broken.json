@@ -1,0 +1,4 @@
+{
+  "fails_stage": "vote",
+  "why": "Does not move to a higher term when it is seen in a vote_reply"
+}

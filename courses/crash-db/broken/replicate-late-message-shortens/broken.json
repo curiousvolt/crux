@@ -1,0 +1,4 @@
+{
+  "fails_stage": "replicate",
+  "why": "Cuts the log back to the end of every append_request, so a late short message removes entries"
+}

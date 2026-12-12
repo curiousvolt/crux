@@ -1,0 +1,4 @@
+{
+  "fails_stage": "slow",
+  "why": "publish spins until every subscriber has room, so a stuck subscriber blocks the publisher"
+}

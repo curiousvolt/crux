@@ -1,0 +1,4 @@
+{
+  "fails_stage": "compact",
+  "why": "Replaces the log by the new file without syncing the new file first"
+}

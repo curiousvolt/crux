@@ -1,0 +1,4 @@
+{
+  "fails_stage": "call",
+  "why": "The total leaves the context energy out"
+}

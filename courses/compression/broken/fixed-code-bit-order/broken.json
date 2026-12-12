@@ -1,0 +1,4 @@
+{
+  "fails_stage": "deflate-fixed",
+  "why": "Writes Huffman codes first-bit-last (not reversed into the LSB-first stream)"
+}

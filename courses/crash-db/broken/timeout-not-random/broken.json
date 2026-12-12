@@ -1,0 +1,4 @@
+{
+  "fails_stage": "timeout",
+  "why": "Always waits exactly 15 ticks"
+}

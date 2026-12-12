@@ -1,0 +1,4 @@
+{
+  "fails_stage": "deflate-dynamic",
+  "why": "Stores HLIT as the number of codes minus 256 instead of minus 257"
+}

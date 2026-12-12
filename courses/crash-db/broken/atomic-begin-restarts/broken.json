@@ -1,0 +1,4 @@
+{
+  "fails_stage": "atomic",
+  "why": "BEGIN inside a transaction silently starts a new one and answers OK"
+}

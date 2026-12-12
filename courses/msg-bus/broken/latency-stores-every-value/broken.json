@@ -1,0 +1,4 @@
+{
+  "fails_stage": "latency",
+  "why": "Keeps every recorded value in a vector and sorts it, so memory grows with the count"
+}

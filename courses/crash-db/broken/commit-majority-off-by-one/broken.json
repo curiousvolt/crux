@@ -1,0 +1,4 @@
+{
+  "fails_stage": "commit",
+  "why": "Commits when one member fewer than a majority has the entry"
+}

@@ -1,0 +1,4 @@
+{
+  "fails_stage": "latency",
+  "why": "percentile truncates p*count/100 instead of rounding up, so it returns the value one rank too low"
+}

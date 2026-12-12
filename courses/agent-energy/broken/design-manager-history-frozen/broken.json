@@ -1,0 +1,4 @@
+{
+  "fails_stage": "design",
+  "why": "The manager's history does not grow between rounds"
+}

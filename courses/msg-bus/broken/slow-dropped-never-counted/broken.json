@@ -1,0 +1,4 @@
+{
+  "fails_stage": "slow",
+  "why": "Skips the message for a full subscriber but never adds to dropped()"
+}

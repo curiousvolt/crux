@@ -1,0 +1,4 @@
+{
+  "fails_stage": "measure",
+  "why": "The broker loop calls select() with no wait and sleeps 1 ms between looks, instead of letting select() wait for the sockets"
+}

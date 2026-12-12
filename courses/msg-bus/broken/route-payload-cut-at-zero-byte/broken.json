@@ -1,0 +1,4 @@
+{
+  "fails_stage": "route",
+  "why": "Treats the payload as text, so a 0 byte ends the message early"
+}

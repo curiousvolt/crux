@@ -1,0 +1,4 @@
+{
+  "fails_stage": "commit",
+  "why": "Answers the client as soon as the entry is in its own log"
+}

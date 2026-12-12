@@ -1,0 +1,4 @@
+{
+  "fails_stage": "gzip",
+  "why": "Checks the size but never the CRC32"
+}

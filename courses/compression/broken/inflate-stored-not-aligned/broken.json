@@ -1,0 +1,4 @@
+{
+  "fails_stage": "inflate",
+  "why": "Forgets to skip to the next byte boundary before a stored block"
+}

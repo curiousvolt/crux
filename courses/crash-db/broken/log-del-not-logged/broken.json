@@ -1,0 +1,4 @@
+{
+  "fails_stage": "log",
+  "why": "Logs SET but forgets to log DEL, so a deleted key comes back after a restart"
+}

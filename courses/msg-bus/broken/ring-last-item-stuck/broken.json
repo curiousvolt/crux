@@ -1,0 +1,4 @@
+{
+  "fails_stage": "ring",
+  "why": "try_pop reports empty while one item is left, so the last item can never be taken out"
+}

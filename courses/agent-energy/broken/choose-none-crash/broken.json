@@ -1,0 +1,4 @@
+{
+  "fails_stage": "choose",
+  "why": "Crashes when no design reaches the target"
+}

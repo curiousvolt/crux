@@ -1,0 +1,4 @@
+{
+  "fails_stage": "topics",
+  "why": "Rounds the ring size down to a power of two instead of up"
+}

@@ -1,0 +1,4 @@
+{
+  "fails_stage": "quality",
+  "why": "Energy per correct answer is joules times rate"
+}

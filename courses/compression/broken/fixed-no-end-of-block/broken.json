@@ -1,0 +1,4 @@
+{
+  "fails_stage": "deflate-fixed",
+  "why": "Never writes the end-of-block code (256)"
+}

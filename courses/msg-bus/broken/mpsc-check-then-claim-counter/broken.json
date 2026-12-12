@@ -1,0 +1,4 @@
+{
+  "fails_stage": "mpsc",
+  "why": "Checks for room and then claims a slot in two separate steps, and counts finished writes instead of marking each slot"
+}

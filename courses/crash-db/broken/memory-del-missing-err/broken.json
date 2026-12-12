@@ -1,0 +1,4 @@
+{
+  "fails_stage": "memory",
+  "why": "Answers ERR when DEL names a key that does not exist"
+}

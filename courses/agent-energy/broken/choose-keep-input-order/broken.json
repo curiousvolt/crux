@@ -1,0 +1,4 @@
+{
+  "fails_stage": "choose",
+  "why": "The kept designs are printed in input order, not cheapest first"
+}

@@ -1,0 +1,4 @@
+{
+  "fails_stage": "spsc",
+  "why": "head and tail are ordinary integers, not atomics"
+}

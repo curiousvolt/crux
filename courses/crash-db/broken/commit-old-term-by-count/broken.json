@@ -1,0 +1,4 @@
+{
+  "fails_stage": "commit",
+  "why": "Commits an entry of an earlier term as soon as a majority has it (Figure 8)"
+}

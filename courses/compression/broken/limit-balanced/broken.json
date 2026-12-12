@@ -1,0 +1,4 @@
+{
+  "fails_stage": "limit",
+  "why": "Gives every symbol the same length (balanced code) and ignores the counts when the plain code already fits"
+}

@@ -1,0 +1,4 @@
+{
+  "fails_stage": "broadcast",
+  "why": "try_publish looks at the first subscriber only, so a slow second subscriber is overwritten"
+}

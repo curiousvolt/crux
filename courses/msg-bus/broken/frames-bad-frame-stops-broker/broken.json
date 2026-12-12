@@ -1,0 +1,4 @@
+{
+  "fails_stage": "frames",
+  "why": "After a bad frame it sends E and then shuts the whole broker down"
+}

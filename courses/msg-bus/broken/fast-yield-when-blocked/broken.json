@@ -1,0 +1,4 @@
+{
+  "fails_stage": "fast",
+  "why": "Calls std::this_thread::yield() whenever the ring is full or empty, to be nice to other threads"
+}

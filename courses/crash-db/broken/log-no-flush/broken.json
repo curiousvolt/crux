@@ -1,0 +1,4 @@
+{
+  "fails_stage": "log",
+  "why": "Writes to a buffered file and never flushes, so OK is sent while the data sits in memory"
+}

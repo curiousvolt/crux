@@ -1,0 +1,4 @@
+{
+  "fails_stage": "restart",
+  "why": "Saves term and vote but keeps the log only in memory"
+}

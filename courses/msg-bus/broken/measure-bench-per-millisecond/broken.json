@@ -1,0 +1,4 @@
+{
+  "fails_stage": "measure",
+  "why": "Reports messages per millisecond instead of per second"
+}

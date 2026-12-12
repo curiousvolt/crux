@@ -1,0 +1,4 @@
+{
+  "fails_stage": "restart",
+  "why": "When reading its file back it appends entries without applying the cut that a conflict made"
+}

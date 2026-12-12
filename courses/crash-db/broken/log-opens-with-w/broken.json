@@ -1,0 +1,4 @@
+{
+  "fails_stage": "log",
+  "why": "Opens the log with mode w, so every start wipes what was there"
+}

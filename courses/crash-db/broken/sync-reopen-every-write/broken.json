@@ -1,0 +1,4 @@
+{
+  "fails_stage": "sync",
+  "why": "Opens the log again for every record and syncs twice per write: safe, but about half as fast as it needs to be"
+}

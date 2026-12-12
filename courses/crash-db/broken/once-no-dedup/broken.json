@@ -1,0 +1,4 @@
+{
+  "fails_stage": "once",
+  "why": "Applies every entry it finds in the log, also a repeated request"
+}

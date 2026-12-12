@@ -1,0 +1,4 @@
+{
+  "fails_stage": "leader",
+  "why": "Sends append_requests only when elected and when a request arrives, not every 3 ticks"
+}

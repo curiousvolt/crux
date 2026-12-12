@@ -1,0 +1,4 @@
+{
+  "fails_stage": "context",
+  "why": "In `exact`, the loop forgets the last token"
+}

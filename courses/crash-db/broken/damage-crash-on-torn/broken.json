@@ -1,0 +1,4 @@
+{
+  "fails_stage": "damage",
+  "why": "Raises an error when the last record is cut short, so the program does not start"
+}

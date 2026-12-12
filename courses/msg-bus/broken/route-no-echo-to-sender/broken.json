@@ -1,0 +1,4 @@
+{
+  "fails_stage": "route",
+  "why": "A client never gets its own publishes back, even when subscribed"
+}

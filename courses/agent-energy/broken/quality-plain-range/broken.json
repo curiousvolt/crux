@@ -1,0 +1,4 @@
+{
+  "fails_stage": "quality",
+  "why": "Uses rate plus or minus 1.96 standard errors instead of the Wilson range"
+}

@@ -1,0 +1,4 @@
+{
+  "fails_stage": "gzip",
+  "why": "Never compares the CRC32 or the size, so a corrupted file is accepted"
+}

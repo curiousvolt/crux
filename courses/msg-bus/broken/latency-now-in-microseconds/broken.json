@@ -1,0 +1,4 @@
+{
+  "fails_stage": "latency",
+  "why": "now_ns() counts microseconds, not nanoseconds"
+}

@@ -1,0 +1,4 @@
+{
+  "fails_stage": "codes",
+  "why": "Hands out codes in symbol order instead of by length first"
+}

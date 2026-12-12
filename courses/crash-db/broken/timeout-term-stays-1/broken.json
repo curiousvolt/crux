@@ -1,0 +1,4 @@
+{
+  "fails_stage": "timeout",
+  "why": "Every election uses term 1"
+}

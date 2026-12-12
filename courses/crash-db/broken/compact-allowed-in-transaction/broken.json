@@ -1,0 +1,4 @@
+{
+  "fails_stage": "compact",
+  "why": "Runs COMPACT inside a transaction instead of answering ERR"
+}

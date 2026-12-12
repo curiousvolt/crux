@@ -1,0 +1,4 @@
+{
+  "fails_stage": "context",
+  "why": "In `exact`, token j looks back at P + j instead of P + j - 1"
+}

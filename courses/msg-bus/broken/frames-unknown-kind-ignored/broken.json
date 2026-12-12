@@ -1,0 +1,4 @@
+{
+  "fails_stage": "frames",
+  "why": "Silently ignores frames of an unknown kind instead of answering E"
+}

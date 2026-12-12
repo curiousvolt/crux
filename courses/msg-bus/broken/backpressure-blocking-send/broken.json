@@ -1,0 +1,4 @@
+{
+  "fails_stage": "backpressure",
+  "why": "Client sockets stay in blocking mode, so one client that does not read stalls the whole broker"
+}

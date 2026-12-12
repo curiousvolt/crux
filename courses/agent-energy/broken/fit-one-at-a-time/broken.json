@@ -1,0 +1,4 @@
+{
+  "fails_stage": "fit",
+  "why": "Fits each rate separately instead of all three together"
+}

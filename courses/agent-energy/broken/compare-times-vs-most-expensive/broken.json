@@ -1,0 +1,4 @@
+{
+  "fails_stage": "compare",
+  "why": "`times` divides by the most expensive design"
+}

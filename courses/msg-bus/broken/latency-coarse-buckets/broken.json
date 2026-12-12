@@ -1,0 +1,4 @@
+{
+  "fails_stage": "latency",
+  "why": "Above 2^20 it keeps only 8 buckets per power of two, so answers are off by up to 12 percent"
+}

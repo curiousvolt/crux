@@ -1,0 +1,4 @@
+{
+  "fails_stage": "deflate-dynamic",
+  "why": "Special-cases an empty file with a fixed-code block"
+}

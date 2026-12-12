@@ -1,0 +1,274 @@
+"""Courses, the progress file, code fingerprints, and the test-and-record flow.
+
+Paths come from the environment when set (CRUX_COURSES, CRUX_DATA), which is how
+the automated tests point Crux at a fake course.
+"""
+
+import hashlib
+import json
+import os
+import re
+import tempfile
+import threading
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+HINT_AFTER = 7
+SOLUTION_AFTER = 10
+NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")  # slugs and stage ids
+
+# Only one test run may read-modify-write progress at a time.
+LOCK = threading.RLock()
+
+
+class CruxError(Exception):
+    """An error with an HTTP-style status the server can send back."""
+
+    def __init__(self, message, status=400):
+        super().__init__(message)
+        self.status = status
+
+
+def courses_dir():
+    return Path(os.environ.get("CRUX_COURSES") or ROOT / "courses")
+
+
+def data_dir():
+    return Path(os.environ.get("CRUX_DATA") or ROOT / "data")
+
+
+# ---------- courses ----------
+
+def load_course(slug):
+    """Read course.json. The returned dict gets a "_dir" key with the course folder."""
+    if not isinstance(slug, str) or not NAME_RE.match(slug):
+        raise CruxError("No such course.", 404)
+    folder = courses_dir() / slug
+    try:
+        course = json.loads((folder / "course.json").read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        raise CruxError("No such course.", 404) from None
+    except ValueError as error:
+        raise CruxError(f"course.json for {slug} is broken: {error}", 500) from None
+    course["_dir"] = folder
+    return course
+
+
+def list_slugs():
+    root = courses_dir()
+    if not root.is_dir():
+        return []
+    return sorted(p.name for p in root.iterdir() if NAME_RE.match(p.name) and (p / "course.json").is_file())
+
+
+def find_stage(course, stage_id):
+    if isinstance(stage_id, str) and NAME_RE.match(stage_id):
+        for stage in course["stages"]:
+            if stage["id"] == stage_id:
+                return stage
+    raise CruxError("No such stage.", 404)
+
+
+def read_inside(folder, relative):
+    """Bytes of folder/relative, or None if missing. Refuses to leave the folder."""
+    base = Path(folder).resolve()
+    path = (base / relative).resolve()
+    if base != path and base not in path.parents:
+        raise CruxError("Bad file name.", 400)
+    return path.read_bytes() if path.is_file() else None
+
+
+# ---------- progress file ----------
+
+def load_progress():
+    path = data_dir() / "progress.json"
+    try:
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return {"version": 1, "courses": {}}
+    try:
+        data = json.loads(text)
+    except ValueError:
+        raise CruxError(f"{path} is not valid JSON. Fix or delete it.", 500) from None
+    data.setdefault("courses", {})
+    return data
+
+
+def save_progress(data):
+    """Write to a temporary file, then replace, so a crash never leaves half a file."""
+    folder = data_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    fd, temp = tempfile.mkstemp(dir=folder, suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(data, handle, indent=2)
+        for _ in range(10):  # Windows refuses the replace while a reader has the file open
+            try:
+                os.replace(temp, folder / "progress.json")
+                return
+            except PermissionError:
+                time.sleep(0.05)
+        os.replace(temp, folder / "progress.json")
+    finally:
+        if os.path.exists(temp):
+            os.unlink(temp)
+
+
+def course_entry(data, slug):
+    return data["courses"].setdefault(slug, {"solution_dir": None, "stages": {}})
+
+
+def states(course, entry):
+    """Per stage: saved fields plus a derived status. The first stage not passed is current."""
+    saved = entry.get("stages", {})
+    out, found_current = {}, False
+    for stage in course["stages"]:
+        state = dict(saved.get(stage["id"], {}))
+        if state.get("status") == "passed":
+            status = "passed"
+        elif not found_current:
+            status, found_current = "current", True
+        else:
+            status = "locked"
+        state["status"] = status
+        state["attempts"] = state.get("attempts", 0)
+        out[stage["id"]] = state
+    return out
+
+
+def stage_summary(stage, state):
+    return {"n": stage["n"], "id": stage["id"], "title": stage["title"], "summary": stage["summary"],
+            "status": state["status"], "attempts": state["attempts"]}
+
+
+def stage_detail(course, stage, state):
+    passed = state["status"] == "passed"
+    lesson = read_inside(course["_dir"], stage["lesson"]) if stage.get("lesson") else None
+    return {
+        **stage_summary(stage, state),
+        "lesson": lesson.decode("utf-8", "replace") if lesson is not None else None,
+        "reading": stage.get("reading", []),
+        "command": stage.get("command", ""),
+        "hint_available": passed or state["attempts"] >= HINT_AFTER,
+        "hint_after": HINT_AFTER,
+        "solution_available": passed or state["attempts"] >= SOLUTION_AFTER,
+        "solution_after": SOLUTION_AFTER,
+        "last_result": state.get("last_result"),
+    }
+
+
+# ---------- fingerprint ----------
+
+def starter_fingerprint(slug):
+    """Running the untouched starter code is not a try."""
+    folder = load_course(slug)["_dir"] / "starter"
+    return fingerprint(folder) if folder.is_dir() else None
+
+
+def fingerprint(folder):
+    """SHA-256 over file names and contents, skipping __pycache__, .git and dotfiles."""
+    digest = hashlib.sha256()
+    folder = Path(folder)
+    for where, dirs, files in os.walk(folder):
+        dirs[:] = sorted(d for d in dirs if d != "__pycache__" and not d.startswith("."))
+        for name in sorted(f for f in files if not f.startswith(".")):
+            path = Path(where) / name
+            digest.update(path.relative_to(folder).as_posix().encode("utf-8") + b"\0")
+            digest.update(path.read_bytes() + b"\0")
+    return digest.hexdigest()
+
+
+# ---------- solution folders ----------
+
+def read_crux_json(folder):
+    """The solution's crux.json as a dict. Raises ValueError with a plain message."""
+    path = Path(folder) / "crux.json"
+    try:
+        info = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        raise ValueError(f"{path} is missing. A solution folder needs a crux.json file.") from None
+    except ValueError as error:
+        raise ValueError(f"{path} is not valid JSON: {error}") from None
+    run = info.get("run") if isinstance(info, dict) else None
+    if not (isinstance(run, list) and run and all(isinstance(x, str) for x in run)):
+        raise ValueError(f'{path} needs "run" to be a list of words, like ["python", "main.py"].')
+    return info
+
+
+def solution_for(slug, folder):
+    """Check a solution folder belongs to this course. Returns it as a Path."""
+    folder = Path(folder)
+    if not folder.is_dir():
+        raise CruxError(f"Solution folder {folder} does not exist.", 400)
+    try:
+        info = read_crux_json(folder)
+    except ValueError as error:
+        raise CruxError(str(error), 400) from None
+    if info.get("course") != slug:
+        raise CruxError(f'{folder / "crux.json"} is for course "{info.get("course")}", not "{slug}".', 400)
+    return folder.resolve()
+
+
+# ---------- testing and recording ----------
+
+def run_tests(slug, solution_dir, stage_id=None):
+    """Run every earlier stage, then the target stage, and record the outcome.
+
+    stage_id None means the current stage. Returns {"results", "regression", "unlocked", "stage"}.
+    """
+    import runner  # imported late: runner imports this module
+
+    with LOCK:
+        course = load_course(slug)
+        stages = course["stages"]
+        data = load_progress()
+        entry = course_entry(data, slug)
+        before = states(course, entry)
+        if stage_id is None:
+            current = [s for s in stages if before[s["id"]]["status"] == "current"]
+            stage = current[0] if current else stages[-1]  # all passed: rerun the last one
+        else:
+            stage = find_stage(course, stage_id)
+        if before[stage["id"]]["status"] == "locked":
+            raise CruxError("That stage is locked. Pass the stages before it first.", 403)
+        solution = solution_for(slug, solution_dir)
+        fp = fingerprint(solution)
+
+        results, regression, reached_target = [], False, False
+        for earlier in stages[: stages.index(stage) + 1]:
+            result = runner.run_stage(slug, earlier["id"], solution)
+            results.append(result)
+            if result.get("error"):
+                break  # tester fault: nothing is recorded
+            if earlier is stage:
+                reached_target = True
+            if not result["passed"]:
+                regression = earlier is not stage or before[stage["id"]]["status"] == "passed"
+                break
+
+        unlocked = None
+        if reached_target:
+            target = entry["stages"].setdefault(stage["id"], {})
+            was = before[stage["id"]]
+            target["attempts"] = was["attempts"]
+            target["last_result"] = results[-1]
+            if results[-1]["passed"]:
+                if was["status"] != "passed":
+                    target["passed_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+                    target["last_fingerprint"] = fp
+                    later = stages[stages.index(stage) + 1:]
+                    unlocked = later[0]["id"] if later else None
+            elif (was["status"] == "current" and fp != was.get("last_fingerprint")
+                  and fp != starter_fingerprint(slug)):
+                target["attempts"] += 1
+                target["last_fingerprint"] = fp
+            if results[-1]["passed"] and was["status"] != "passed":
+                target["status"] = "passed"
+            for sid, state in states(course, entry).items():  # write every status for readability
+                entry["stages"].setdefault(sid, {})["status"] = state["status"]
+            save_progress(data)
+
+        after = states(course, entry)
+        return {"results": results, "regression": regression, "unlocked": unlocked,
+                "stage": stage_detail(course, stage, after[stage["id"]])}

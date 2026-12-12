@@ -1,0 +1,224 @@
+"""Crux commands: init, test, validate, serve, status. See CONTRACT.md section 6."""
+
+import os
+from concurrent.futures import ThreadPoolExecutor
+import argparse
+import json
+import threading
+import shutil
+import sys
+from pathlib import Path
+
+import progress
+import runner
+from progress import CruxError
+
+
+def init(slug, folder):
+    course = progress.load_course(slug)
+    starter = course["_dir"] / "starter"
+    folder = Path(folder).resolve()
+    if not starter.is_dir():
+        raise CruxError(f"Course {slug} has no starter folder.")
+    if folder.exists() and (not folder.is_dir() or any(folder.iterdir())):
+        raise CruxError(f"{folder} is not empty. Pick a new or empty folder.")
+    shutil.copytree(starter, folder, dirs_exist_ok=True)
+    with progress.LOCK:
+        data = progress.load_progress()
+        progress.course_entry(data, slug)["solution_dir"] = str(folder)
+        progress.save_progress(data)
+    print(f"Created {folder}. Open it and start with stage 1: {course['stages'][0]['title']}.")
+    print(f"Check your work with: python {Path(__file__).resolve()} test")
+
+
+def pick_course_and_folder(course_arg):
+    """The current folder wins if it has crux.json; otherwise the recorded folder."""
+    here = Path.cwd()
+    if (here / "crux.json").is_file():
+        try:
+            slug = course_arg or progress.read_crux_json(here).get("course")
+        except ValueError as error:
+            raise CruxError(str(error)) from None
+        return slug, here
+    data = progress.load_progress()
+    recorded = {s: e["solution_dir"] for s, e in data["courses"].items() if e.get("solution_dir")}
+    slug = course_arg or (next(iter(recorded)) if len(recorded) == 1 else None)
+    if slug not in recorded:
+        raise CruxError("No solution folder found. Run `init` first, or run this inside a folder with crux.json.")
+    return slug, Path(recorded[slug])
+
+
+def show(result):
+    print(("PASS " if result["passed"] else "FAIL ") + f"{result['stage']}: {result['message']}")
+    if not result["passed"]:
+        for label in ("expected", "actual"):
+            if result.get(label):
+                print(f"  {label}: {result[label]}")
+
+
+def test(stage, course_arg):
+    slug, folder = pick_course_and_folder(course_arg)
+    outcome = progress.run_tests(slug, folder, stage)
+    for result in outcome["results"]:
+        show(result)
+    last = outcome["results"][-1]
+    if last.get("error"):
+        print("The tester itself had a problem. That is not your fault and does not count as a try.")
+        return 2
+    if outcome["regression"]:
+        print(f"Stage {last['stage']} used to pass and now fails, so the next stage was not run.")
+        return 1
+    if last["passed"]:
+        print(f"Unlocked next stage: {outcome['unlocked']}" if outcome["unlocked"] else "Stage passed.")
+    else:
+        detail = outcome["stage"]
+        print(f"Tries so far: {detail['attempts']}. Hint after {detail['hint_after']}, "
+              f"solution after {detail['solution_after']}.")
+    return 0 if last["passed"] else 1
+
+
+def validate(slug):
+    """Reference must pass every stage; each broken solution must fail exactly where it says."""
+    course = progress.load_course(slug)
+    ids = [s["id"] for s in course["stages"]]
+
+    # Stages marked "timing" in course.json measure speed, so they run alone: a timing stage waits until no
+    # other test is running and nothing else starts until it is done. Other stages run side by side.
+    timing = {s["id"] for s in course["stages"] if s.get("timing")}
+    # CRUX_SKIP_TIMING=1 leaves the timing stages out, for shared machines such as CI runners where speed
+    # numbers mean nothing. Correctness stages still run in full.
+    skip_timing = os.environ.get("CRUX_SKIP_TIMING") == "1"
+    gate = threading.Condition()
+    state = {"running": 0, "exclusive": False, "waiting": 0}
+
+    def run_one(stage_id, folder):
+        exclusive = stage_id in timing
+        with gate:
+            if exclusive:
+                state["waiting"] += 1
+                gate.wait_for(lambda: state["running"] == 0 and not state["exclusive"])
+                state["waiting"] -= 1
+                state["exclusive"] = True
+            else:
+                gate.wait_for(lambda: not state["exclusive"] and state["waiting"] == 0)
+                state["running"] += 1
+        try:
+            return runner.run_stage(slug, stage_id, folder)
+        finally:
+            with gate:
+                if exclusive:
+                    state["exclusive"] = False
+                else:
+                    state["running"] -= 1
+                gate.notify_all()
+
+    def check(folder, label, fails_stage=None):
+        """Return None if the solution behaves as declared, else what went wrong."""
+        for stage_id in ids:
+            if skip_timing and stage_id in timing:
+                continue
+            result = run_one(stage_id, folder)
+            should_fail = stage_id == fails_stage
+            if result["passed"] == should_fail or result.get("error"):
+                what = "tester fault" if result.get("error") else ("passed" if result["passed"] else "failed")
+                return (f"{label}: stage {stage_id} {what}, expected "
+                        f"{'a failure' if should_fail else 'a pass'}. {result['message']}")
+            if should_fail:
+                return None
+        return None
+
+    def check_broken(folder):
+        label = f"broken/{folder.name}"
+        try:
+            fails = json.loads((folder / "broken.json").read_text(encoding="utf-8"))["fails_stage"]
+        except (OSError, ValueError, KeyError):
+            return f"{label}: broken.json missing or without fails_stage"
+        if fails not in ids:
+            return f"{label}: fails_stage {fails!r} is not a stage"
+        if skip_timing and fails in timing:
+            print(f"skip  {label}: fails at timing stage {fails}, and CRUX_SKIP_TIMING is set")
+            return None
+        return check(folder, label, fails)
+
+    reference = course["_dir"] / "reference"
+    broken_root = course["_dir"] / "broken"
+    broken = sorted(p for p in broken_root.iterdir() if p.is_dir()) if broken_root.is_dir() else []
+    ok = True
+    # Each check waits on its own child processes, so threads are enough.
+    with ThreadPoolExecutor(max_workers=int(os.environ.get("CRUX_JOBS") or min(6, os.cpu_count() or 1))) as pool:
+        if reference.is_dir():
+            jobs = [("reference", pool.submit(check, reference, "reference"))]
+        else:
+            ok = False
+            jobs = []
+            print("BAD  reference: folder missing")
+        jobs += [(f"broken/{f.name}", pool.submit(check_broken, f)) for f in broken]
+        for label, job in jobs:
+            problem = job.result()
+            ok = ok and problem is None
+            print(f"BAD  {problem}" if problem else f"ok   {label}", flush=True)
+    # Checks of the testers themselves against real tools, e.g. the linearizability checker against Porcupine.
+    import subprocess
+    for script in course.get("self_checks", []):
+        done = subprocess.run([sys.executable, str(course["_dir"] / script)], capture_output=True, text=True)
+        last = (done.stdout.strip().splitlines() or ["(no output)"])[-1]
+        if done.returncode == 0:
+            print(f"ok   self check {script}: {last}", flush=True)
+        else:
+            ok = False
+            print(f"BAD  self check {script}:\n{done.stdout}{done.stderr}", flush=True)
+    print("All good." if ok else "Validation failed.")
+    return ok
+
+
+def status():
+    data = progress.load_progress()
+    slugs = progress.list_slugs()
+    if not slugs:
+        print("No courses found.")
+    for slug in slugs:
+        course = progress.load_course(slug)
+        entry = progress.course_entry(data, slug)
+        state = progress.states(course, entry)
+        print(f"{course['title']} ({slug})  folder: {entry.get('solution_dir') or 'not set, run init'}")
+        for stage in course["stages"]:
+            s = state[stage["id"]]
+            print(f"  {stage['n']:>2}. {stage['id']:<16} {s['status']:<8} tries: {s['attempts']}")
+
+
+def main(argv=None):
+    runner.utf8_console()
+    parser = argparse.ArgumentParser(prog="crux.py", description="Crux: learn by building.")
+    sub = parser.add_subparsers(dest="command", required=True)
+    p = sub.add_parser("init", help="copy a course's starter into a new folder")
+    p.add_argument("course")
+    p.add_argument("dir")
+    p = sub.add_parser("test", help="test your solution")
+    p.add_argument("--stage")
+    p.add_argument("--course")
+    p = sub.add_parser("validate", help="check a course's reference and broken solutions")
+    p.add_argument("course")
+    p = sub.add_parser("serve", help="start the local site")
+    p.add_argument("--port", type=int, default=8787)
+    sub.add_parser("status", help="show progress")
+    args = parser.parse_args(argv)
+    try:
+        if args.command == "init":
+            init(args.course, args.dir)
+        elif args.command == "test":
+            return test(args.stage, args.course)
+        elif args.command == "validate":
+            return 0 if validate(args.course) else 1
+        elif args.command == "serve":
+            import server
+            server.serve(args.port)
+        else:
+            status()
+    except CruxError as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

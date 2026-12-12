@@ -1,0 +1,4 @@
+{
+  "fails_stage": "compact",
+  "why": "Deletes the old log before it renames the new one into place"
+}

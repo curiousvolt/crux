@@ -1,0 +1,4 @@
+{
+  "fails_stage": "mpsc",
+  "why": "MpscQueue is a mutex around a plain array"
+}

@@ -1,0 +1,4 @@
+{
+  "fails_stage": "replicate",
+  "why": "Never removes a conflicting entry, so a different entry at the same index stays"
+}

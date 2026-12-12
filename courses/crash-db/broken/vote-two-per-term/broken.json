@@ -1,0 +1,4 @@
+{
+  "fails_stage": "vote",
+  "why": "Grants a vote to every candidate, also when it already voted for someone else in that term"
+}

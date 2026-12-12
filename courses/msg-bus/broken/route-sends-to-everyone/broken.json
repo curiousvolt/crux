@@ -1,0 +1,4 @@
+{
+  "fails_stage": "route",
+  "why": "Publishes go to every connected client, subscribed or not"
+}

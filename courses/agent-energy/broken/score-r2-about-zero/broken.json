@@ -1,0 +1,4 @@
+{
+  "fails_stage": "score",
+  "why": "r2 compares with 0 instead of the mean of E"
+}

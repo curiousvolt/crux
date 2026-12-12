@@ -1,0 +1,4 @@
+{
+  "fails_stage": "measure",
+  "why": "Prints `name: N` with a colon"
+}

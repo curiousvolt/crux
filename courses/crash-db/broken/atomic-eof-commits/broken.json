@@ -1,0 +1,4 @@
+{
+  "fails_stage": "atomic",
+  "why": "When the input ends inside a transaction it commits it"
+}

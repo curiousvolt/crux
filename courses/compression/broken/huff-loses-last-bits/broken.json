@@ -1,0 +1,4 @@
+{
+  "fails_stage": "huffman",
+  "why": "huff-encode drops the last partial byte of the packed codes"
+}

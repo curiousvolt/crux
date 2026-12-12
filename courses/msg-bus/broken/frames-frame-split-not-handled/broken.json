@@ -1,0 +1,4 @@
+{
+  "fails_stage": "frames",
+  "why": "Parses each recv() as if it held whole frames and throws away a partial frame at the end"
+}

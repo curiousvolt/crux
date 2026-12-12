@@ -1,0 +1,486 @@
+{
+  "slug": "msg-bus",
+  "title": "Build a low-latency message bus",
+  "summary": "Write lock-free queues in C++ and measure them in nanoseconds, then a TCP broker that routes by topic and shrugs off slow clients.",
+  "stages": [
+    {
+      "n": 1,
+      "id": "ring",
+      "title": "A ring buffer",
+      "summary": "Store items in a fixed circle of slots.",
+      "lesson": "stages/01-ring.md",
+      "test": "tests/s01.py",
+      "command": "compiled by the test with bus.hpp",
+      "reading": [
+        {
+          "title": "std::optional - cppreference",
+          "url": "https://en.cppreference.com/w/cpp/utility/optional",
+          "where": "Read the first paragraph and the Example at the end."
+        },
+        {
+          "title": "std::has_single_bit - cppreference",
+          "url": "https://en.cppreference.com/w/cpp/numeric/has_single_bit",
+          "where": "Return value and Example: a quick test for a power of two."
+        },
+        {
+          "title": "LMAX Disruptor paper",
+          "url": "https://lmax-exchange.github.io/disruptor/disruptor.html",
+          "where": "Section 2.5, The Problems of Queues, then Section 3.1, Memory Allocation (why a preallocated ring)."
+        },
+        {
+          "title": "An Introduction to Lock-Free Programming - Preshing on Programming",
+          "url": "https://preshing.com/20120612/an-introduction-to-lock-free-programming/",
+          "where": "Only the first section, What Is It?, to see where this course is heading."
+        }
+      ],
+      "hint": "Most failures here are off-by-one mistakes about full and empty. Check by hand with a ring of 4: push 4 items and note that the fifth push must return false, so a ring of N holds N and not N minus 1. Then pop two and push two more, and write down which slot each lands in; the slot is the counter ANDed with N minus 1, and the counters must keep growing and never be reset. If only large tests fail, check what happens when more than N items have gone through in total, and that a ring of 2^20 items is not a big array inside a local variable.",
+      "solution_files": [
+        "bus.hpp"
+      ]
+    },
+    {
+      "n": 2,
+      "id": "spsc",
+      "title": "Two threads, one queue",
+      "summary": "Share the ring safely with atomics.",
+      "lesson": "stages/02-spsc.md",
+      "test": "tests/s02.py",
+      "command": "compiled by the test with bus.hpp",
+      "reading": [
+        {
+          "title": "std::atomic - cppreference",
+          "url": "https://en.cppreference.com/w/cpp/atomic/atomic",
+          "where": "Member functions (load, store) and the Example at the bottom, which shows a plain int losing updates."
+        },
+        {
+          "title": "std::memory_order - cppreference",
+          "url": "https://en.cppreference.com/w/cpp/atomic/memory_order",
+          "where": "Explanation: Relaxed ordering, then Release-Acquire ordering with its producer and consumer example."
+        },
+        {
+          "title": "Acquire and Release Semantics - Preshing on Programming",
+          "url": "https://preshing.com/20120913/acquire-and-release-semantics/",
+          "where": "The whole short post; the sections on fences are optional."
+        },
+        {
+          "title": "Memory Ordering at Compile Time - Preshing on Programming",
+          "url": "https://preshing.com/20120625/memory-ordering-at-compile-time/",
+          "where": "Section Compiler Instruction Reordering."
+        },
+        {
+          "title": "Weak vs. Strong Memory Models - Preshing on Programming",
+          "url": "https://preshing.com/20120930/weak-vs-strong-memory-models/",
+          "where": "Section Strong Memory Models, to see why x86 forgives mistakes that ARM does not."
+        }
+      ],
+      "hint": "The usual cause is that one of the four cross-thread accesses is not release or acquire, or the slot is written after the tail store instead of before it. Check by hand: write the order of events for one push as numbered steps (write the slot, then store tail with release) and for one pop (load tail with acquire, then read the slot, then store head with release). Also check that each counter is written by only one thread. If your own test hangs, compile it with -O2, not -O0, and make sure the waiting loops call std::this_thread::yield().",
+      "solution_files": [
+        "bus.hpp"
+      ],
+      "timing": true
+    },
+    {
+      "n": 3,
+      "id": "fast",
+      "title": "Make it fast",
+      "summary": "Match a well-known lock-free queue, rigtorp::SPSCQueue, on your own machine.",
+      "lesson": "stages/03-fast.md",
+      "test": "tests/s03.py",
+      "command": "compiled by the test with bus.hpp",
+      "reading": [
+        {
+          "title": "rigtorp/SPSCQueue - GitHub",
+          "url": "https://github.com/rigtorp/SPSCQueue",
+          "where": "README, then the private: section at the bottom of include/rigtorp/SPSCQueue.h: the comments explain each field and why it sits where it does."
+        },
+        {
+          "title": "std::hardware_destructive_interference_size - cppreference",
+          "url": "https://en.cppreference.com/w/cpp/thread/hardware_destructive_interference_size",
+          "where": "Notes and Example: two counters on one line run about 6 times slower in the page's benchmark."
+        },
+        {
+          "title": "alignas specifier - cppreference",
+          "url": "https://en.cppreference.com/w/cpp/language/alignas",
+          "where": "Explanation and Example."
+        },
+        {
+          "title": "False Sharing - Mechanical Sympathy",
+          "url": "https://mechanical-sympathy.blogspot.com/2011/07/false-sharing.html",
+          "where": "The whole post; it is written for Java, so read for the idea and the Results section."
+        },
+        {
+          "title": "LMAX Disruptor paper",
+          "url": "https://lmax-exchange.github.io/disruptor/disruptor.html",
+          "where": "Section 2.4, Cache Lines."
+        },
+        {
+          "title": "std::memory_order - cppreference",
+          "url": "https://en.cppreference.com/w/cpp/atomic/memory_order",
+          "where": "Explanation: Sequentially-consistent ordering, the default that costs extra."
+        }
+      ],
+      "hint": "Look at the two ratios in the message. Low speed usually means a seq_cst default: any load or store written without a memory_order argument. A slow round trip usually means layout or waiting: check that head_ and tail_ each sit alone in a 128-byte block, that each thread's private fields (its own index copy and its cached copy of the other index) sit in a block of their own, that try_push reads the private copy rather than tail_, and that nothing calls yield() or sleeps inside try_push or try_pop. By hand, print the addresses of the four blocks and check they are 128 bytes apart.",
+      "solution_files": [
+        "bus.hpp"
+      ],
+      "timing": true
+    },
+    {
+      "n": 4,
+      "id": "latency",
+      "title": "Measure in nanoseconds",
+      "summary": "Count how long things take, and report percentiles.",
+      "lesson": "stages/04-latency.md",
+      "test": "tests/s04.py",
+      "command": "compiled by the test with bus.hpp",
+      "reading": [
+        {
+          "title": "HdrHistogram project page",
+          "url": "https://hdrhistogram.github.io/HdrHistogram/",
+          "where": "The short description: a histogram with a fixed memory size and a chosen precision."
+        },
+        {
+          "title": "HdrHistogram README on GitHub",
+          "url": "https://github.com/HdrHistogram/HdrHistogram",
+          "where": "Section Histogram variants and internal representation, and Footprint estimation."
+        },
+        {
+          "title": "std::chrono::steady_clock - cppreference",
+          "url": "https://en.cppreference.com/w/cpp/chrono/steady_clock",
+          "where": "The description: a monotonic clock for measuring intervals."
+        },
+        {
+          "title": "std::bit_width - cppreference",
+          "url": "https://en.cppreference.com/w/cpp/numeric/bit_width",
+          "where": "Return value and Example: a way to find which power of two a value is under."
+        },
+        {
+          "title": "LMAX Disruptor paper",
+          "url": "https://lmax-exchange.github.io/disruptor/disruptor.html",
+          "where": "Section 5, Latency Performance Testing: how a latency table is read."
+        }
+      ],
+      "hint": "Check percentiles by hand on the ten values 100, 200, 200, 300, 300, 300, 400, 500, 900, 40000: p50 must be 300, p90 900 and p99 40000. The rank is the percent of the count rounded up, and at least 1; rounding down gives wrong answers one step too low. Then check the edges: p0 is the minimum, p100 the maximum, and an empty histogram answers 0 everywhere. For big values, record 1,234,567 and check the answer is within 1 percent, never above the recorded maximum. If the program crashes on start, you probably have a huge array as a local variable; use a std::vector.",
+      "solution_files": [
+        "bus.hpp"
+      ]
+    },
+    {
+      "n": 5,
+      "id": "mpsc",
+      "title": "Many writers",
+      "summary": "Let several threads add at once without a lock.",
+      "lesson": "stages/05-mpsc.md",
+      "test": "tests/s05.py",
+      "command": "compiled by the test with bus.hpp",
+      "reading": [
+        {
+          "title": "rigtorp/MPMCQueue - GitHub",
+          "url": "https://github.com/rigtorp/MPMCQueue",
+          "where": "README, section Implementation: each slot has a turn number, the same idea as your cells."
+        },
+        {
+          "title": "std::atomic - cppreference",
+          "url": "https://en.cppreference.com/w/cpp/atomic/atomic",
+          "where": "Member functions: compare_exchange_weak, and the fetch_add entry under the specialized member functions."
+        },
+        {
+          "title": "An Introduction to Lock-Free Programming - Preshing on Programming",
+          "url": "https://preshing.com/20120612/an-introduction-to-lock-free-programming/",
+          "where": "Sections Atomic Read-Modify-Write Operations and Compare-And-Swap Loops."
+        },
+        {
+          "title": "LMAX Disruptor paper",
+          "url": "https://lmax-exchange.github.io/disruptor/disruptor.html",
+          "where": "Section 2.1, The Cost of Locks, and Section 2.2, The Costs of CAS."
+        },
+        {
+          "title": "False Sharing - Mechanical Sympathy",
+          "url": "https://mechanical-sympathy.blogspot.com/2011/07/false-sharing.html",
+          "where": "The whole post, for the reason each cell gets its own cache line."
+        }
+      ],
+      "hint": "Draw a queue of 4 cells on paper with each cell's turn number (0, 1, 2, 3 at the start) and walk two producers and the consumer through it. A producer at position pos may write only when the turn equals pos; after writing it sets turn to pos plus 1; the consumer reads when turn equals pos plus 1 and then sets it to pos plus N. If items repeat or vanish, a turn compare is probably unsigned or a CAS result is ignored. If it hangs, the consumer is probably leaving turn at pos plus 1. If it is correct but slow, check the alignas on the cell and that no mutex remains.",
+      "solution_files": [
+        "bus.hpp"
+      ],
+      "timing": true
+    },
+    {
+      "n": 6,
+      "id": "broadcast",
+      "title": "One to many",
+      "summary": "Let every subscriber see every message.",
+      "lesson": "stages/06-broadcast.md",
+      "test": "tests/s06.py",
+      "command": "compiled by the test with bus.hpp",
+      "reading": [
+        {
+          "title": "LMAX Disruptor paper",
+          "url": "https://lmax-exchange.github.io/disruptor/disruptor.html",
+          "where": "Section 3.3, Sequencing, and Section 3.2, Teasing Apart the Concerns."
+        },
+        {
+          "title": "LMAX Disruptor paper",
+          "url": "https://lmax-exchange.github.io/disruptor/disruptor.html",
+          "where": "Section 2.5, The Problems of Queues, for why one shared ring replaces one queue per reader."
+        },
+        {
+          "title": "std::memory_order - cppreference",
+          "url": "https://en.cppreference.com/w/cpp/atomic/memory_order",
+          "where": "Explanation: Release-Acquire ordering."
+        },
+        {
+          "title": "Acquire and Release Semantics - Preshing on Programming",
+          "url": "https://preshing.com/20120913/acquire-and-release-semantics/",
+          "where": "The whole short post."
+        }
+      ],
+      "hint": "Check three things by hand. First, that the publisher compares published minus the smallest consumed counter of all subscribers with N, not just the first subscriber. Second, that a subscriber copies the item out of the slot and does not std::move it, since others read the same slot. Third, that each subscriber's consumed counter is stored where the publisher can read it (inside the Broadcast, not inside the Cursor) and is updated with release after reading. Try 2 subscribers and N=4 on paper: after 4 publishes where one subscriber reads nothing, the fifth try_publish must return false.",
+      "solution_files": [
+        "bus.hpp"
+      ]
+    },
+    {
+      "n": 7,
+      "id": "topics",
+      "title": "Topics and bytes",
+      "summary": "Send messages of any size on named topics.",
+      "lesson": "stages/07-topics.md",
+      "test": "tests/s07.py",
+      "command": "compiled by the test with bus.hpp",
+      "reading": [
+        {
+          "title": "std::basic_string_view - cppreference",
+          "url": "https://en.cppreference.com/w/cpp/string/basic_string_view",
+          "where": "Description and the Notes section on dangling views."
+        },
+        {
+          "title": "std::bit_ceil - cppreference",
+          "url": "https://en.cppreference.com/w/cpp/numeric/bit_ceil",
+          "where": "Return value and Example: rounding a size up to a power of two."
+        },
+        {
+          "title": "std::memcpy - cppreference",
+          "url": "https://en.cppreference.com/w/cpp/string/byte/memcpy",
+          "where": "Parameters and Notes: sizes and overlap, for the two-piece copy at the end of the ring."
+        },
+        {
+          "title": "Beej's Guide to Network Programming",
+          "url": "https://beej.us/guide/bgnet/html/",
+          "where": "Section 7.5, Serialization: how to pack data, including a length in front."
+        },
+        {
+          "title": "std::unordered_map - cppreference",
+          "url": "https://en.cppreference.com/w/cpp/container/unordered_map",
+          "where": "Member functions, Lookup, and Iterator invalidation."
+        }
+      ],
+      "hint": "Test a message that wraps. Make a Bus of 64 bytes, publish and receive messages of 20 bytes four or five times in a row, and compare the bytes each time; the failures are almost always in the copy across the end of the array, so split it in two for the 4-byte length as well as the payload. Next test the edges: an empty payload must arrive as an empty string, 65,536 bytes must work if the ring is big enough, 65,537 and a bad topic must return 0. If subscribers receive garbage after you add several, your rings are probably stored in a vector that moved them.",
+      "solution_files": [
+        "bus.hpp"
+      ]
+    },
+    {
+      "n": 8,
+      "id": "slow",
+      "title": "Never wait for the slow",
+      "summary": "Drop for one slow reader and count it.",
+      "lesson": "stages/08-slow.md",
+      "test": "tests/s08.py",
+      "command": "compiled by the test with bus.hpp",
+      "reading": [
+        {
+          "title": "LMAX Disruptor paper",
+          "url": "https://lmax-exchange.github.io/disruptor/disruptor.html",
+          "where": "Section 2.5, The Problems of Queues: what bounded and unbounded queues do when a reader is slow."
+        },
+        {
+          "title": "std::memory_order - cppreference",
+          "url": "https://en.cppreference.com/w/cpp/atomic/memory_order",
+          "where": "Explanation: Relaxed ordering, whose example is a counter increased with fetch_add."
+        },
+        {
+          "title": "std::atomic - cppreference",
+          "url": "https://en.cppreference.com/w/cpp/atomic/atomic",
+          "where": "Specialized member functions: fetch_add."
+        },
+        {
+          "title": "An Introduction to Lock-Free Programming - Preshing on Programming",
+          "url": "https://preshing.com/20120612/an-introduction-to-lock-free-programming/",
+          "where": "Section Atomic Read-Modify-Write Operations."
+        }
+      ],
+      "hint": "Check on paper with Bus(1024) and 100-byte messages: each takes 104 bytes with its length, so 9 fit and the 10th must be dropped, with dropped() equal to 1 and publish returning 0 for that subscriber. Then check the order of work in publish: it must test the room for the whole message before writing anything, because a reader that sees a length without its payload will crash or return garbage. Also check that a drop for one subscriber does not skip the others, that the publish return value counts only subscribers reached, and that dropped is an atomic counter.",
+      "solution_files": [
+        "bus.hpp"
+      ]
+    },
+    {
+      "n": 9,
+      "id": "frames",
+      "title": "Talk over TCP",
+      "summary": "Read and write frames on a socket.",
+      "lesson": "stages/09-frames.md",
+      "test": "tests/s09.py",
+      "command": ".build/bus.exe serve PORT",
+      "reading": [
+        {
+          "title": "Getting started with Winsock - Microsoft Learn",
+          "url": "https://learn.microsoft.com/en-us/windows/win32/winsock/getting-started-with-winsock",
+          "where": "The list of steps at the top, then the server steps."
+        },
+        {
+          "title": "WSAStartup function - Microsoft Learn",
+          "url": "https://learn.microsoft.com/en-us/windows/win32/api/winsock/nf-winsock-wsastartup",
+          "where": "Remarks and the Examples section at the end (MAKEWORD(2,2), WSACleanup)."
+        },
+        {
+          "title": "recv function - Microsoft Learn",
+          "url": "https://learn.microsoft.com/en-us/windows/win32/api/winsock/nf-winsock-recv",
+          "where": "Return value and Remarks: stream sockets return as much data as is available, up to the buffer size."
+        },
+        {
+          "title": "Beej's Guide to Network Programming",
+          "url": "https://beej.us/guide/bgnet/html/",
+          "where": "Section 7.4, Handling Partial send()s."
+        },
+        {
+          "title": "Beej's Guide to Network Programming",
+          "url": "https://beej.us/guide/bgnet/html/",
+          "where": "Section 7.5, Serialization: how to pack data."
+        }
+      ],
+      "hint": "Test the framing by hand with a small client that sends the nine bytes 05 00 00 00 53 6e 65 77 73 one byte at a time, then glued to a second copy: both must give the same result. If the broker answers E to good frames, print the length you decoded; it is a 4-byte little-endian number, least significant byte first. If the client never sees E, you probably closed the socket right after sending it; call shutdown with SD_SEND and close later. If only some of 64 clients work, FD_SETSIZE is defined after winsock2.h was already included. If the process does not exit when the test stops it, check that your standard input watcher sets a flag that the select loop looks at every 100 ms.",
+      "solution_files": [
+        "main.cpp",
+        "bus.hpp"
+      ]
+    },
+    {
+      "n": 10,
+      "id": "route",
+      "title": "Route by topic",
+      "summary": "Deliver each message to its subscribers.",
+      "lesson": "stages/10-route.md",
+      "test": "tests/s10.py",
+      "command": ".build/bus.exe serve PORT",
+      "reading": [
+        {
+          "title": "Accepting a Connection - Microsoft Learn",
+          "url": "https://learn.microsoft.com/en-us/windows/win32/winsock/accepting-a-connection",
+          "where": "The whole short page; note that select is named as a way to serve many clients."
+        },
+        {
+          "title": "Receiving and Sending Data on the Server - Microsoft Learn",
+          "url": "https://learn.microsoft.com/en-us/windows/win32/winsock/receiving-and-sending-data-on-the-server",
+          "where": "The recv and send loop, and the note that both return a count of bytes."
+        },
+        {
+          "title": "send function - Microsoft Learn",
+          "url": "https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-send",
+          "where": "Return value and Remarks: on non-blocking sockets the number of bytes written can be between 1 and the requested length."
+        },
+        {
+          "title": "Beej's Guide to Network Programming",
+          "url": "https://beej.us/guide/bgnet/html/",
+          "where": "Section 7.3, select(): synchronous I/O multiplexing."
+        },
+        {
+          "title": "std::unordered_map - cppreference",
+          "url": "https://en.cppreference.com/w/cpp/container/unordered_map",
+          "where": "Iterator invalidation: what changes while you loop and erase."
+        }
+      ],
+      "hint": "Run a small client that subscribes to a topic twice and publishes once: it must receive exactly one M frame, including when it is the publisher. Then check the layout of the M frame by hand: 4-byte length, the letter M, the topic, a zero byte, the payload, with the length counting everything after the first four bytes. If a client sees nothing, check that a partly sent outbox is kept for the next pass. If the broker crashes after a client quits, a closed client is probably still in a topic list, or is being removed while you loop over that list.",
+      "solution_files": [
+        "main.cpp",
+        "bus.hpp"
+      ]
+    },
+    {
+      "n": 11,
+      "id": "backpressure",
+      "title": "Slow clients",
+      "summary": "Never let one client hold up the others.",
+      "lesson": "stages/11-backpressure.md",
+      "test": "tests/s11.py",
+      "command": ".build/bus.exe serve PORT",
+      "reading": [
+        {
+          "title": "select function - Microsoft Learn",
+          "url": "https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-select",
+          "where": "Remarks: readfds and writefds, and the paragraph on FD_SETSIZE (default 64) and the timeout."
+        },
+        {
+          "title": "ioctlsocket function - Microsoft Learn",
+          "url": "https://learn.microsoft.com/en-us/windows/win32/api/winsock/nf-winsock-ioctlsocket",
+          "where": "Example Code: FIONBIO switches blocking mode on and off."
+        },
+        {
+          "title": "send function - Microsoft Learn",
+          "url": "https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-send",
+          "where": "Remarks: what send does on a non-blocking socket, and WSAEWOULDBLOCK."
+        },
+        {
+          "title": "Beej's Guide to Network Programming",
+          "url": "https://beej.us/guide/bgnet/html/",
+          "where": "Section 7.4, Handling Partial send()s."
+        },
+        {
+          "title": "Disconnecting the Server - Microsoft Learn",
+          "url": "https://learn.microsoft.com/en-us/windows/win32/winsock/disconnecting-the-server",
+          "where": "Step 1: shutdown with SD_SEND before closing."
+        }
+      ],
+      "hint": "Run the case by hand: connect a subscriber that never calls recv, then publish about 100 MB in 4 KB messages from another client, and watch whether a second, reading subscriber keeps receiving. If everything stops, a blocking send or a wait loop remains somewhere; every socket must be non-blocking, including accepted ones. If memory grows, the limit check may count only the new frame instead of all unsent bytes. If the stuck client never sees E, you closed too early, or you cut an old frame in half before adding E. If CPU sits at 100 percent when a client is stuck, you put clients with nothing to send in the write set.",
+      "solution_files": [
+        "main.cpp",
+        "bus.hpp"
+      ],
+      "timing": true
+    },
+    {
+      "n": 12,
+      "id": "measure",
+      "title": "Measure it all",
+      "summary": "Report throughput and latency, then a final check.",
+      "lesson": "stages/12-measure.md",
+      "test": "tests/s12.py",
+      "command": ".build/bus.exe bench",
+      "reading": [
+        {
+          "title": "nats-server - GitHub",
+          "url": "https://github.com/nats-io/nats-server",
+          "where": "README, then the NATS client protocol page linked from it (docs.nats.io, Developing With NATS, Client Protocol): the text protocol the test uses to talk to it."
+        },
+        {
+          "title": "HdrHistogram README on GitHub",
+          "url": "https://github.com/HdrHistogram/HdrHistogram",
+          "where": "Section Corrected vs. Raw value recording calls: why latency numbers can mislead."
+        },
+        {
+          "title": "LMAX Disruptor paper",
+          "url": "https://lmax-exchange.github.io/disruptor/disruptor.html",
+          "where": "Section 4, Throughput Performance Testing, and Section 5, Latency Performance Testing: how a published result states its setup."
+        },
+        {
+          "title": "std::chrono::steady_clock - cppreference",
+          "url": "https://en.cppreference.com/w/cpp/chrono/steady_clock",
+          "where": "The description of a monotonic clock."
+        },
+        {
+          "title": "Weak vs. Strong Memory Models - Preshing on Programming",
+          "url": "https://preshing.com/20120930/weak-vs-strong-memory-models/",
+          "where": "Section Strong Memory Models: why a result on x86 does not prove correctness on ARM."
+        }
+      ],
+      "hint": "Run bus.exe bench by hand and look at the output before anything else: exactly five lines, in the order spsc_msgs_per_sec, mpsc_msgs_per_sec, pingpong_p50_ns, pingpong_p99_ns, pingpong_max_ns, each a name, one space and a whole number, with notes going to standard error. Check that p50 is not below 20 and not above 100,000, that p50 is no larger than p99 and p99 no larger than max, and that both throughputs are above 1,000,000. A p50 of 0 means a single event was timed with a clock that moves in 100 ns steps. If the final broker check fails, run the earlier broker stages again; a regression there is the usual cause.",
+      "solution_files": [
+        "main.cpp",
+        "bus.hpp"
+      ],
+      "timing": true
+    }
+  ]
+}

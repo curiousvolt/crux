@@ -1,0 +1,4 @@
+{
+  "fails_stage": "choose",
+  "why": "Picks the design with the best rate instead of the lowest energy"
+}

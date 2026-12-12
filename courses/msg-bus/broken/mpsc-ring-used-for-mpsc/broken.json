@@ -1,0 +1,4 @@
+{
+  "fails_stage": "mpsc",
+  "why": "MpscQueue is just the single-producer Ring, so two producers race on the same index"
+}

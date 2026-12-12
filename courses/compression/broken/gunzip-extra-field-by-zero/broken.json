@@ -1,0 +1,4 @@
+{
+  "fails_stage": "gzip",
+  "why": "Looks for a zero byte to end the extra field instead of using its length"
+}

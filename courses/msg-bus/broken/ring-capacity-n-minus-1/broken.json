@@ -1,0 +1,4 @@
+{
+  "fails_stage": "ring",
+  "why": "Treats the ring as full when it holds N-1 items, so it holds only N-1"
+}

@@ -1,0 +1,4 @@
+{
+  "fails_stage": "commit",
+  "why": "A follower sets commit to the leader's commit limited only by the length of its own log"
+}

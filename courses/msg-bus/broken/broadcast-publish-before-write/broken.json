@@ -1,0 +1,4 @@
+{
+  "fails_stage": "broadcast",
+  "why": "try_publish makes the message visible before it is written into its slot"
+}

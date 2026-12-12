@@ -1,0 +1,4 @@
+{
+  "fails_stage": "lz77",
+  "why": "Never looks for repeats: every byte is a literal"
+}

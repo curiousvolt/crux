@@ -1,0 +1,4 @@
+{
+  "fails_stage": "replicate",
+  "why": "After a refused append_request it sends the same thing again instead of stepping back"
+}

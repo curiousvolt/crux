@@ -1,0 +1,480 @@
+"""Tests for the Crux CLI, runner, progress and API, using a tiny fake course.
+
+Run from the project folder:  python -m unittest discover -s cli/tests -v
+"""
+
+import http.client
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+
+CLI = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(CLI))
+
+import crux  # noqa: E402
+import progress  # noqa: E402
+import runner  # noqa: E402
+import server  # noqa: E402
+
+COURSE = {
+    "slug": "fake", "title": "Fake", "summary": "A tiny course.",
+    "stages": [
+        {"n": 1, "id": "alpha", "title": "A", "summary": "sa", "lesson": "stages/01-alpha.md", "test": "tests/t_a.py",
+         "command": "python main.py a IN", "reading": [], "hint": "", "solution_files": []},
+        {"n": 2, "id": "beta", "title": "B", "summary": "sb", "lesson": "stages/02-beta.md", "test": "tests/t_b.py",
+         "command": "python main.py b IN", "reading": [{"title": "T", "url": "https://x.test", "where": "w"}],
+         "hint": "Try harder.", "solution_files": ["main.py"]},
+        {"n": 3, "id": "gamma", "title": "C", "summary": "sc", "lesson": "stages/03-gamma.md", "test": "tests/t_c.py",
+         "command": "python main.py c IN", "reading": [], "hint": "", "solution_files": []},
+        {"n": 4, "id": "delta", "title": "D", "summary": "sd", "lesson": "stages/04-delta.md", "test": "tests/t_d.py",
+         "command": "python main.py d IN", "reading": [], "hint": "", "solution_files": []},
+    ],
+}
+
+# Each test runs command CMD on the text "Hello" and expects EXPECT. delta has a bug in the tester itself.
+TEST_TEMPLATE = '''
+from crux_test import Fail
+
+def run(ctx):
+    path = ctx.write("in.txt", b"Hello")
+    out = ctx.run("{cmd}", path, timeout=3).lines()
+    if out != ["{expect}"]:
+        raise Fail("Wrong output for {cmd}.", "{expect}", "\\n".join(out))
+'''
+TESTS = {"t_a.py": ("a", "Hello"), "t_b.py": ("b", "HELLO"), "t_c.py": ("c", "olleH")}
+FAULTY_TEST = "def run(ctx):\n    return {}['missing']\n"
+
+SOLUTION = '''# rev {rev}
+import sys, time
+bad = {bad!r}
+cmd = sys.argv[1]
+text = open(sys.argv[2]).read()
+if "crash" in bad:
+    raise RuntimeError("boom")
+if "sleep" in bad:
+    time.sleep(30)
+out = {{"a": text, "b": text.upper(), "c": text[::-1]}}[cmd]
+if cmd in bad:
+    out += "?"
+print(out)
+'''
+
+
+def write_solution(folder, bad=(), rev=0):
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "crux.json").write_text(json.dumps({"course": "fake", "run": ["python", "main.py"]}))
+    (folder / "main.py").write_text(SOLUTION.format(bad=set(bad), rev=rev))
+    return folder
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp = Path(self._tmp.name)
+        self.courses, self.data, self.ui = self.tmp / "courses", self.tmp / "data", self.tmp / "web" / "ui"
+        course = self.courses / "fake"
+        (course / "tests").mkdir(parents=True)
+        (course / "stages").mkdir()
+        (course / "course.json").write_text(json.dumps(COURSE))
+        for name, (cmd, expect) in TESTS.items():
+            (course / "tests" / name).write_text(TEST_TEMPLATE.format(cmd=cmd, expect=expect))
+        (course / "tests" / "t_d.py").write_text(FAULTY_TEST)
+        (course / "stages" / "02-beta.md").write_bytes(b"## Lesson B\n")
+        write_solution(course / "reference")
+        write_solution(course / "broken" / "wrong-b", bad={"b"})
+        (course / "broken" / "wrong-b" / "broken.json").write_text(json.dumps({"fails_stage": "beta", "why": "x"}))
+        self.ui.mkdir(parents=True)
+        (self.ui / "index.html").write_text("<h1>hi</h1>")
+        (self.tmp / "web" / "secret.txt").write_text("secret")
+        self.saved = {k: os.environ.get(k) for k in ("CRUX_COURSES", "CRUX_DATA", "CRUX_UI")}
+        os.environ.update(CRUX_COURSES=str(self.courses), CRUX_DATA=str(self.data), CRUX_UI=str(self.ui))
+        self.sol = write_solution(self.tmp / "mine")
+
+    def tearDown(self):
+        for key, value in self.saved.items():
+            os.environ.pop(key, None) if value is None else os.environ.__setitem__(key, value)
+        self._tmp.cleanup()
+
+    def record_solution_dir(self):
+        data = progress.load_progress()
+        progress.course_entry(data, "fake")["solution_dir"] = str(self.sol)
+        progress.save_progress(data)
+
+    def attempts(self, stage="beta"):
+        return progress.states(progress.load_course("fake"), progress.course_entry(progress.load_progress(), "fake"))[stage]["attempts"]
+
+    def run_cli(self, *args, cwd=None):
+        return subprocess.run([sys.executable, str(CLI / "crux.py"), *args], capture_output=True, text=True,
+                              encoding="utf-8", cwd=cwd or self.tmp, env=os.environ.copy())
+
+
+class RunnerTests(Base):
+    def run_runner(self, stage, solution=None):
+        done = subprocess.run([sys.executable, str(CLI / "runner.py"), "--course", "fake", "--stage", stage,
+                               "--solution", str(solution or self.sol)], capture_output=True, env=os.environ.copy())
+        return done.returncode, json.loads(done.stdout.decode("utf-8"))
+
+    def test_pass(self):
+        code, result = self.run_runner("alpha")
+        self.assertEqual(code, 0)
+        self.assertTrue(result["passed"])
+        self.assertEqual(result["stage"], "alpha")
+        self.assertIn("duration_ms", result)
+
+    def test_fail_has_expected_and_actual(self):
+        write_solution(self.sol, bad={"b"})
+        code, result = self.run_runner("beta")
+        self.assertEqual(code, 1)
+        self.assertFalse(result["passed"])
+        self.assertEqual((result["expected"], result["actual"]), ("HELLO", "HELLO?"))
+        self.assertNotIn("error", result)
+
+    def test_learner_crash_is_exit_1(self):
+        write_solution(self.sol, bad={"crash"})
+        code, result = self.run_runner("alpha")
+        self.assertEqual(code, 1)
+        self.assertIn("boom", result["actual"])
+
+    def test_learner_timeout_is_exit_1(self):
+        write_solution(self.sol, bad={"sleep"})
+        code, result = self.run_runner("alpha")
+        self.assertEqual(code, 1)
+        self.assertIn("longer than", result["message"])
+
+    def test_tester_fault_is_exit_2(self):
+        code, result = self.run_runner("delta")
+        self.assertEqual(code, 2)
+        self.assertIs(result["error"], True)
+
+    def test_missing_crux_json_is_learner_failure(self):
+        (self.sol / "crux.json").unlink()
+        code, result = self.run_runner("alpha")
+        self.assertEqual(code, 1)
+        self.assertIn("crux.json", result["message"])
+
+    def test_unknown_stage_is_tester_fault(self):
+        self.assertEqual(self.run_runner("nope")[0], 2)
+
+    def test_temp_folder_is_cleaned_up(self):
+        seen = []
+        original = runner.tempfile.mkdtemp
+        runner.tempfile.mkdtemp = lambda **kw: seen.append(original(**kw)) or seen[-1]
+        try:
+            runner.execute("fake", "alpha", self.sol, 1)
+            runner.execute("fake", "delta", self.sol, 1)
+        finally:
+            runner.tempfile.mkdtemp = original
+        self.assertEqual(len(seen), 2)
+        self.assertFalse(any(Path(p).exists() for p in seen))
+
+    def test_long_output_is_cut(self):
+        self.assertEqual(len(runner.clip("x" * 5000)), 2000)
+        self.assertIsNone(runner.clip(None))
+
+
+class ProgressTests(Base):
+    def test_fingerprint_ignores_pycache_dotfiles_and_changes_with_content(self):
+        first = progress.fingerprint(self.sol)
+        (self.sol / "__pycache__").mkdir()
+        (self.sol / "__pycache__" / "x.pyc").write_bytes(b"1")
+        (self.sol / ".hidden").write_text("1")
+        (self.sol / ".git").mkdir()
+        (self.sol / ".git" / "HEAD").write_text("1")
+        self.assertEqual(progress.fingerprint(self.sol), first)
+        (self.sol / "main.py").write_text("changed")
+        self.assertNotEqual(progress.fingerprint(self.sol), first)
+
+    def test_pass_unlocks_next_and_saves_file(self):
+        out = progress.run_tests("fake", self.sol)
+        self.assertEqual(out["stage"]["id"], "alpha")
+        self.assertEqual(out["unlocked"], "beta")
+        saved = json.loads((self.data / "progress.json").read_text())
+        self.assertEqual(saved["version"] if "version" in saved else 1, 1)
+        stages = saved["courses"]["fake"]["stages"]
+        self.assertEqual((stages["alpha"]["status"], stages["beta"]["status"], stages["gamma"]["status"]),
+                         ("passed", "current", "locked"))
+        self.assertIn("passed_at", stages["alpha"])
+        self.assertEqual(list(self.data.glob("*.tmp")), [])
+
+    def test_fail_counts_attempt_only_when_code_changed(self):
+        progress.run_tests("fake", self.sol)
+        write_solution(self.sol, bad={"b"})
+        out = progress.run_tests("fake", self.sol)
+        self.assertFalse(out["results"][-1]["passed"])
+        self.assertFalse(out["regression"])
+        self.assertEqual(self.attempts(), 1)
+        progress.run_tests("fake", self.sol)  # same code
+        self.assertEqual(self.attempts(), 1)
+        write_solution(self.sol, bad={"b"}, rev=1)
+        progress.run_tests("fake", self.sol)
+        self.assertEqual(self.attempts(), 2)
+
+    def test_untouched_starter_is_not_an_attempt(self):
+        progress.run_tests("fake", self.sol)
+        write_solution(self.sol, bad={"b"})
+        write_solution(self.courses / "fake" / "starter", bad={"b"})
+        progress.run_tests("fake", self.sol)
+        self.assertEqual(self.attempts(), 0)
+        write_solution(self.sol, bad={"b"}, rev=1)
+        progress.run_tests("fake", self.sol)
+        self.assertEqual(self.attempts(), 1)
+
+    def test_hint_at_7_and_solution_at_10(self):
+        progress.run_tests("fake", self.sol)
+        for rev in range(1, 11):
+            write_solution(self.sol, bad={"b"}, rev=rev)
+            out = progress.run_tests("fake", self.sol)["stage"]
+            expected = (rev >= 7, rev >= 10)
+            self.assertEqual((out["attempts"], out["hint_available"], out["solution_available"]), (rev, *expected))
+        self.assertEqual((out["hint_after"], out["solution_after"]), (7, 10))
+
+    def test_tester_fault_is_not_an_attempt(self):
+        for name in ("alpha", "beta", "gamma"):
+            progress.run_tests("fake", self.sol, name) if name == "alpha" else None
+        progress.run_tests("fake", self.sol)  # beta
+        progress.run_tests("fake", self.sol)  # gamma
+        out = progress.run_tests("fake", self.sol)  # delta: tester raises KeyError
+        self.assertTrue(out["results"][-1]["error"])
+        self.assertEqual(out["stage"]["status"], "current")
+        self.assertEqual(self.attempts("delta"), 0)
+
+    def test_regression_stops_and_keeps_status(self):
+        progress.run_tests("fake", self.sol)  # alpha
+        progress.run_tests("fake", self.sol)  # beta
+        write_solution(self.sol, bad={"a"})  # breaks alpha; gamma is current
+        out = progress.run_tests("fake", self.sol)
+        self.assertTrue(out["regression"])
+        self.assertEqual([r["stage"] for r in out["results"]], ["alpha"])
+        self.assertEqual(out["stage"]["id"], "gamma")
+        self.assertEqual(self.attempts("gamma"), 0)
+        state = progress.states(progress.load_course("fake"), progress.course_entry(progress.load_progress(), "fake"))
+        self.assertEqual((state["alpha"]["status"], state["gamma"]["status"]), ("passed", "current"))
+
+    def test_passed_stage_rerun_does_not_change_attempts(self):
+        progress.run_tests("fake", self.sol)
+        write_solution(self.sol, bad={"b"})
+        progress.run_tests("fake", self.sol)
+        write_solution(self.sol, rev=2)
+        progress.run_tests("fake", self.sol)  # beta passes with 1 attempt
+        self.assertEqual(self.attempts(), 1)
+        write_solution(self.sol, bad={"b"}, rev=3)
+        out = progress.run_tests("fake", self.sol, "beta")  # rerun passed stage, now failing
+        self.assertTrue(out["regression"])
+        self.assertEqual(out["stage"]["status"], "passed")
+        self.assertEqual(self.attempts(), 1)
+        self.assertEqual(out["unlocked"], None)
+
+    def test_locked_stage_is_403(self):
+        with self.assertRaises(progress.CruxError) as caught:
+            progress.run_tests("fake", self.sol, "gamma")
+        self.assertEqual(caught.exception.status, 403)
+
+    def test_solution_folder_must_match_course(self):
+        (self.sol / "crux.json").write_text(json.dumps({"course": "other", "run": ["python", "main.py"]}))
+        with self.assertRaises(progress.CruxError):
+            progress.run_tests("fake", self.sol)
+
+
+class CliTests(Base):
+    def setUp(self):
+        super().setUp()  # make delta a normal stage so the whole course can be validated
+        (self.courses / "fake" / "tests" / "t_d.py").write_text(TEST_TEMPLATE.format(cmd="a", expect="Hello"))
+
+    def test_validate_success(self):
+        self.assertTrue(crux.validate("fake"))
+
+    def test_validate_fails_when_broken_solution_fails_elsewhere(self):
+        broken = self.courses / "fake" / "broken" / "wrong-b"
+        (broken / "broken.json").write_text(json.dumps({"fails_stage": "gamma", "why": "x"}))
+        self.assertFalse(crux.validate("fake"))
+
+    def test_validate_fails_when_reference_is_wrong(self):
+        write_solution(self.courses / "fake" / "reference", bad={"a"})
+        self.assertFalse(crux.validate("fake"))
+
+    def test_validate_exit_codes(self):
+        self.assertEqual(self.run_cli("validate", "fake").returncode, 0)
+        write_solution(self.courses / "fake" / "reference", bad={"a"})
+        self.assertEqual(self.run_cli("validate", "fake").returncode, 1)
+
+    def test_init_and_test_and_status(self):
+        starter = self.courses / "fake" / "starter"
+        write_solution(starter)
+        target = self.tmp / "learner"
+        done = self.run_cli("init", "fake", str(target))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertTrue((target / "main.py").is_file())
+        again = self.run_cli("init", "fake", str(target))  # not empty now
+        self.assertEqual(again.returncode, 1)
+        passed = self.run_cli("test")  # recorded folder, run outside it
+        self.assertEqual(passed.returncode, 0, passed.stdout + passed.stderr)
+        self.assertIn("PASS alpha", passed.stdout)
+        self.assertIn("passed", self.run_cli("status").stdout)
+        # inside the folder, with a bad solution: failing exit code
+        write_solution(target, bad={"b"})
+        self.assertEqual(self.run_cli("test", cwd=target).returncode, 1)  # beta is current and now fails
+
+
+class ApiTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.httpd = server.make_server(0)
+        self.port = self.httpd.server_address[1]
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+        self.record_solution_dir()
+
+    def tearDown(self):
+        self.httpd.shutdown()
+        self.httpd.server_close()
+        super().tearDown()
+
+    def call(self, method, path, body=None, headers=None, raw=None):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=60)
+        hdrs = dict(headers or {})
+        if body is not None:
+            raw = json.dumps(body).encode()
+            hdrs.setdefault("Content-Type", "application/json")
+        conn.request(method, path, body=raw, headers=hdrs)
+        response = conn.getresponse()
+        data = response.read()
+        conn.close()
+        try:
+            return response.status, json.loads(data)
+        except ValueError:
+            return response.status, data
+
+    def test_courses_and_course(self):
+        status, data = self.call("GET", "/api/courses")
+        self.assertEqual(status, 200)
+        self.assertEqual(data["courses"][0]["stages_total"], 4)
+        self.assertEqual(data["courses"][0]["stages_passed"], 0)
+        status, data = self.call("GET", "/api/courses/fake")
+        self.assertEqual([s["status"] for s in data["stages"]], ["current", "locked", "locked", "locked"])
+        self.assertEqual(data["solution_dir"], str(self.sol))
+
+    def test_stage_detail_and_locked(self):
+        status, data = self.call("GET", "/api/courses/fake/stages/alpha")
+        self.assertEqual(status, 200)
+        self.assertIsNone(data["lesson"])
+        self.assertEqual((data["hint_after"], data["solution_after"], data["hint_available"]), (7, 10, False))
+        self.assertEqual(self.call("GET", "/api/courses/fake/stages/beta")[0], 403)
+        self.assertEqual(self.call("GET", "/api/courses/fake/stages/nope")[0], 404)
+        self.assertEqual(self.call("GET", "/api/courses/nope")[0], 404)
+
+    def test_test_flow_hint_and_solution(self):
+        status, data = self.call("POST", "/api/courses/fake/test", {"stage": "alpha"})
+        self.assertEqual(status, 200)
+        self.assertEqual((data["unlocked"], data["regression"]), ("beta", False))
+        _, data = self.call("GET", "/api/courses/fake/stages/beta")
+        self.assertEqual(data["lesson"], "## Lesson B\n")
+        self.assertEqual(self.call("GET", "/api/courses/fake/stages/beta/hint")[0], 403)
+        self.assertEqual(self.call("GET", "/api/courses/fake/stages/beta/solution")[0], 403)
+        for rev in range(1, 11):
+            write_solution(self.sol, bad={"b"}, rev=rev)
+            status, data = self.call("POST", "/api/courses/fake/test", {})  # no stage = current
+            self.assertEqual(status, 200)
+            if rev == 6:
+                self.assertEqual(self.call("GET", "/api/courses/fake/stages/beta/hint")[0], 403)
+            if rev == 7:
+                self.assertEqual(self.call("GET", "/api/courses/fake/stages/beta/hint"), (200, {"hint": "Try harder."}))
+            if rev == 9:
+                self.assertEqual(self.call("GET", "/api/courses/fake/stages/beta/solution")[0], 403)
+        status, data = self.call("GET", "/api/courses/fake/stages/beta/solution")
+        self.assertEqual(status, 200)
+        self.assertEqual(data["files"][0]["name"], "main.py")
+        self.assertIn("rev 0", data["files"][0]["content"])  # reference, not the learner's rev 10
+
+    def test_post_locked_stage_is_403_and_passed_rerun_keeps_attempts(self):
+        self.assertEqual(self.call("POST", "/api/courses/fake/test", {"stage": "gamma"})[0], 403)
+        self.call("POST", "/api/courses/fake/test", {"stage": "alpha"})
+        status, data = self.call("POST", "/api/courses/fake/test", {"stage": "alpha"})
+        self.assertEqual(status, 200)
+        self.assertTrue(data["results"][0]["passed"])
+        self.assertEqual(data["stage"]["attempts"], 0)
+        self.assertIsNone(data["unlocked"])
+
+    def test_test_without_solution_dir(self):
+        data = progress.load_progress()
+        progress.course_entry(data, "fake")["solution_dir"] = None
+        progress.save_progress(data)
+        self.assertEqual(self.call("POST", "/api/courses/fake/test", {})[0], 400)
+
+    def test_bad_host_rejected(self):
+        for host in ("evil.example", f"evil.example:{self.port}", "127.0.0.1", f"127.0.0.1:{self.port + 1}"):
+            self.assertEqual(self.call("GET", "/api/courses", headers={"Host": host})[0], 403, host)
+        self.assertEqual(self.call("GET", "/api/courses", headers={"Host": f"localhost:{self.port}"})[0], 200)
+
+    def test_post_origin_and_content_type(self):
+        good = {"Content-Type": "application/json"}
+        status, _ = self.call("POST", "/api/courses/fake/test", {"stage": "alpha"}, {"Origin": "http://evil.example"})
+        self.assertEqual(status, 403)
+        status, _ = self.call("POST", "/api/courses/fake/test", {"stage": "alpha"}, {"Origin": "null"})
+        self.assertEqual(status, 403)
+        status, _ = self.call("POST", "/api/courses/fake/test", raw=b'{"stage": "alpha"}',
+                              headers={"Content-Type": "text/plain"})
+        self.assertEqual(status, 415)
+        status, _ = self.call("POST", "/api/courses/fake/test", raw=b'{"stage": "alpha"}')
+        self.assertEqual(status, 415)
+        status, _ = self.call("POST", "/api/courses/fake/test", raw=b"{not json", headers=good)
+        self.assertEqual(status, 400)
+        status, _ = self.call("POST", "/api/courses/fake/test", raw=b"[]", headers=good)
+        self.assertEqual(status, 400)
+        ok = {"Origin": f"http://127.0.0.1:{self.port}", "Content-Type": "application/json; charset=utf-8"}
+        self.assertEqual(self.call("POST", "/api/courses/fake/test", {"stage": "alpha"}, ok)[0], 200)
+        self.assertEqual(progress.load_progress()["courses"]["fake"]["stages"]["alpha"]["status"], "passed")
+
+    def test_body_too_large(self):
+        status, _ = self.call("POST", "/api/courses/fake/test", raw=b" " * (server.MAX_BODY + 1),
+                              headers={"Content-Type": "application/json"})
+        self.assertEqual(status, 413)
+
+    def test_no_cors_headers_and_wrong_methods(self):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port)
+        conn.request("GET", "/api/courses", headers={"Origin": "http://evil.example"})
+        response = conn.getresponse()
+        response.read()
+        self.assertIsNone(response.getheader("Access-Control-Allow-Origin"))
+        self.assertEqual(self.call("POST", "/api/courses", {})[0], 405)
+        self.assertEqual(self.call("DELETE", "/api/courses/fake")[0], 405)
+        self.assertEqual(self.call("GET", "/api/courses/fake/test")[0], 405)
+        self.assertEqual(self.call("GET", "/api/other")[0], 404)
+
+    def test_static_files(self):
+        status, data = self.call("GET", "/")
+        self.assertEqual((status, data), (200, b"<h1>hi</h1>"))
+        self.assertEqual(self.call("GET", "/missing.js")[0], 404)
+
+    def test_traversal_is_refused(self):
+        for path in ("/../secret.txt", "/..%2fsecret.txt", "/%2e%2e/secret.txt", "/%2e%2e%2fsecret.txt",
+                     "/..\\secret.txt", "/%5c..%5csecret.txt", "/ui/../secret.txt", "//secret.txt",
+                     "/.hidden", "/index.html::$DATA", "/api/courses/../fake", "/api/courses/%2e%2e",
+                     "/api/courses/fake/stages/..", "/api/courses/fake/stages/..%2f..%2fcourse.json",
+                     "/api/courses/fake/stages/%2e%2e%2f/hint"):
+            status, data = self.call("GET", path)
+            self.assertIn(status, (400, 404), path)
+            self.assertNotIn(b"secret", data if isinstance(data, bytes) else json.dumps(data).encode(), path)
+
+    def test_concurrent_tests_do_not_corrupt_progress(self):
+        statuses = []
+
+        def post():
+            statuses.append(self.call("POST", "/api/courses/fake/test", {"stage": "alpha"})[0])
+
+        threads = [threading.Thread(target=post) for _ in range(4)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(statuses, [200] * 4)
+        stages = progress.load_progress()["courses"]["fake"]["stages"]
+        self.assertEqual((stages["alpha"]["status"], stages["alpha"]["attempts"]), ("passed", 0))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,4 @@
+{
+  "fails_stage": "compare",
+  "why": "Sorted most expensive first"
+}

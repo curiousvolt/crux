@@ -1,0 +1,4 @@
+{
+  "fails_stage": "bits",
+  "why": "Only writes complete bytes, so a last partial byte is lost"
+}

@@ -1,0 +1,4 @@
+{
+  "fails_stage": "deflate-dynamic",
+  "why": "Writes the code length code lengths in plain order 0 to 18 instead of 16, 17, 18, 0, 8, 7..."
+}

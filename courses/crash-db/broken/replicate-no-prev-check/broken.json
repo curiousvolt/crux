@@ -1,0 +1,4 @@
+{
+  "fails_stage": "replicate",
+  "why": "Accepts entries without checking that it has prev_index with prev_term"
+}

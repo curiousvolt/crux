@@ -1,0 +1,4 @@
+{
+  "fails_stage": "memory",
+  "why": "Splits the line on every space, so a value with spaces keeps only its first word"
+}

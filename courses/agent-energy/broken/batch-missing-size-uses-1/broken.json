@@ -1,0 +1,4 @@
+{
+  "fails_stage": "batch",
+  "why": "A batch size that is not in the table silently uses 1"
+}

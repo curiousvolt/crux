@@ -1,0 +1,4 @@
+{
+  "fails_stage": "slow",
+  "why": "If any subscriber's ring is full the message is skipped for all subscribers of that topic"
+}

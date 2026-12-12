@@ -1,0 +1,4 @@
+{
+  "fails_stage": "leader",
+  "why": "Counts votes that were given in an earlier term"
+}

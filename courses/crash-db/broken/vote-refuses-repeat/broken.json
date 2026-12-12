@@ -1,0 +1,4 @@
+{
+  "fails_stage": "vote",
+  "why": "Refuses a repeated vote_request from the candidate it already voted for"
+}

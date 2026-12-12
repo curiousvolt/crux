@@ -1,0 +1,4 @@
+{
+  "fails_stage": "topics",
+  "why": "Refuses payloads of exactly 65536 bytes"
+}

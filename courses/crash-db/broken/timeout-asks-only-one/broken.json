@@ -1,0 +1,4 @@
+{
+  "fails_stage": "timeout",
+  "why": "Sends the vote_request to the first other member only"
+}

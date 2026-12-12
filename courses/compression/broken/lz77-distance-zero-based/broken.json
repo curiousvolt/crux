@@ -1,0 +1,4 @@
+{
+  "fails_stage": "lz77",
+  "why": "Reports the distance as 'bytes back minus one'"
+}

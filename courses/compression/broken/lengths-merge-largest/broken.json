@@ -1,0 +1,4 @@
+{
+  "fails_stage": "lengths",
+  "why": "Merges the two largest counts instead of the two smallest"
+}

@@ -1,0 +1,4 @@
+{
+  "fails_stage": "sync",
+  "why": "Syncs only after the OK has been printed"
+}

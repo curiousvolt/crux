@@ -1,0 +1,4 @@
+{
+  "fails_stage": "vote",
+  "why": "Does not start the waiting time again when it grants a vote"
+}

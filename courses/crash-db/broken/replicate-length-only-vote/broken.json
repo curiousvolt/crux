@@ -1,0 +1,4 @@
+{
+  "fails_stage": "replicate",
+  "why": "Compares logs by length only, ignoring the term of the last entry"
+}

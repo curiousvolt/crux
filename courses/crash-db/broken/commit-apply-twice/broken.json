@@ -1,0 +1,4 @@
+{
+  "fails_stage": "commit",
+  "why": "Runs every committed command twice, so ADD adds twice"
+}

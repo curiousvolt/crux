@@ -1,0 +1,4 @@
+{
+  "fails_stage": "memory",
+  "why": "Answers OK to a command it does not know instead of ERR"
+}

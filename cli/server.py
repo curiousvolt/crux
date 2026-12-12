@@ -1,0 +1,234 @@
+"""Local site and JSON API, on 127.0.0.1 only. See CONTRACT.md section 8."""
+
+import json
+import mimetypes
+import os
+import sys
+import traceback
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+
+import progress
+from progress import CruxError
+
+MAX_BODY = 64 * 1024
+TYPES = {".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".json": "application/json",
+         ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon"}
+
+
+def ui_dir():
+    return Path(os.environ.get("CRUX_UI") or progress.ROOT / "ui")
+
+
+# ---------- API logic (no HTTP in here) ----------
+
+def api_courses():
+    data = progress.load_progress()
+    out = []
+    for slug in progress.list_slugs():
+        try:
+            course = progress.load_course(slug)
+        except CruxError:
+            continue
+        state = progress.states(course, progress.course_entry(data, slug))
+        out.append({"slug": slug, "title": course["title"], "summary": course["summary"],
+                    "stages_total": len(course["stages"]),
+                    "stages_passed": sum(s["status"] == "passed" for s in state.values())})
+    return {"courses": out}
+
+
+def api_course(slug):
+    course = progress.load_course(slug)
+    entry = progress.course_entry(progress.load_progress(), slug)
+    state = progress.states(course, entry)
+    return {"slug": slug, "title": course["title"], "summary": course["summary"],
+            "solution_dir": entry.get("solution_dir"),
+            "stages": [progress.stage_summary(s, state[s["id"]]) for s in course["stages"]]}
+
+
+def open_stage(slug, stage_id):
+    """Returns (course, stage, state). A locked stage is a 403."""
+    course = progress.load_course(slug)
+    stage = progress.find_stage(course, stage_id)
+    state = progress.states(course, progress.course_entry(progress.load_progress(), slug))[stage["id"]]
+    if state["status"] == "locked":
+        raise CruxError("That stage is locked.", 403)
+    return course, stage, state
+
+
+def api_stage(slug, stage_id):
+    course, stage, state = open_stage(slug, stage_id)
+    return progress.stage_detail(course, stage, state)
+
+
+def api_hint(slug, stage_id):
+    course, stage, state = open_stage(slug, stage_id)
+    if not progress.stage_detail(course, stage, state)["hint_available"]:
+        raise CruxError(f"The hint opens after {progress.HINT_AFTER} tries.", 403)
+    return {"hint": stage.get("hint", "")}
+
+
+def api_solution(slug, stage_id):
+    course, stage, state = open_stage(slug, stage_id)
+    if not progress.stage_detail(course, stage, state)["solution_available"]:
+        raise CruxError(f"The solution opens after {progress.SOLUTION_AFTER} tries.", 403)
+    files = []
+    for name in stage.get("solution_files", []):
+        content = progress.read_inside(course["_dir"] / "reference", name)
+        if content is None:
+            raise CruxError(f"Solution file {name} is missing.", 500)
+        files.append({"name": name, "content": content.decode("utf-8", "replace")})
+    return {"files": files}
+
+
+def api_test(slug, body):
+    stage_id = body.get("stage")
+    if stage_id is not None and not isinstance(stage_id, str):
+        raise CruxError('"stage" must be a stage id.', 400)
+    course = progress.load_course(slug)
+    solution_dir = progress.course_entry(progress.load_progress(), slug).get("solution_dir")
+    if not solution_dir:
+        raise CruxError(f"No solution folder yet. Run: python cli/crux.py init {slug} FOLDER", 400)
+    if stage_id is not None:
+        progress.find_stage(course, stage_id)
+    return progress.run_tests(slug, solution_dir, stage_id)
+
+
+# ---------- HTTP ----------
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "Crux"
+
+    def log_message(self, fmt, *args):
+        print(f"{self.address_string()} {fmt % args}", file=sys.stderr)
+
+    def do_GET(self):
+        self.handle_request("GET")
+
+    def do_POST(self):
+        self.handle_request("POST")
+
+    def do_PUT(self):
+        self.handle_request("PUT")
+
+    do_DELETE = do_PATCH = do_PUT
+
+    def handle_request(self, method):
+        try:
+            self.check_host()
+            path = urlsplit(self.path).path
+            if path.startswith("/api/"):
+                self.send_json(200, self.route(method, path))
+            elif method == "GET":
+                self.send_static(path)
+            else:
+                raise CruxError("Method not allowed.", 405)
+        except CruxError as error:
+            self.send_json(error.status, {"error": str(error)})
+        except Exception:
+            traceback.print_exc()
+            self.send_json(500, {"error": "Something went wrong inside Crux."})
+
+    # -- checks --
+
+    def allowed_hosts(self):
+        port = self.server.server_address[1]
+        return {f"127.0.0.1:{port}", f"localhost:{port}"}
+
+    def check_host(self):
+        host = (self.headers.get("Host") or "").lower()
+        if host not in self.allowed_hosts():
+            raise CruxError("Bad Host header.", 403)
+
+    def read_json_body(self):
+        origin = self.headers.get("Origin")
+        if origin is not None and origin.lower() != "http://" + self.headers["Host"].lower():
+            raise CruxError("Bad Origin header.", 403)
+        if (self.headers.get("Content-Type") or "").split(";")[0].strip().lower() != "application/json":
+            raise CruxError("Content-Type must be application/json.", 415)
+        length = self.headers.get("Content-Length")
+        if length is None:
+            raise CruxError("Content-Length is required.", 411)
+        if not length.isdigit():
+            raise CruxError("Bad Content-Length.", 400)
+        if int(length) > MAX_BODY:
+            raise CruxError("Request body is too large.", 413)
+        try:
+            body = json.loads(self.rfile.read(int(length)).decode("utf-8"))
+        except ValueError:
+            raise CruxError("Body is not valid JSON.", 400) from None
+        if not isinstance(body, dict):
+            raise CruxError("Body must be a JSON object.", 400)
+        return body
+
+    # -- routes --
+
+    def route(self, method, path):
+        parts = path.strip("/").split("/")[1:]  # drop "api"
+        if parts == ["courses"]:
+            return self.only("GET", method, api_courses)
+        if parts[:1] != ["courses"] or len(parts) < 2:
+            raise CruxError("Not found.", 404)
+        slug = parts[1]
+        if len(parts) == 2:
+            return self.only("GET", method, api_course, slug)
+        if parts[2] == "test" and len(parts) == 3:
+            if method != "POST":
+                raise CruxError("Method not allowed.", 405)
+            return api_test(slug, self.read_json_body())
+        if parts[2] == "stages" and len(parts) == 4:
+            return self.only("GET", method, api_stage, slug, parts[3])
+        if parts[2] == "stages" and len(parts) == 5 and parts[4] in ("hint", "solution"):
+            return self.only("GET", method, api_hint if parts[4] == "hint" else api_solution, slug, parts[3])
+        raise CruxError("Not found.", 404)
+
+    @staticmethod
+    def only(allowed, method, function, *args):
+        if method != allowed:
+            raise CruxError("Method not allowed.", 405)
+        return function(*args)
+
+    # -- output --
+
+    def send(self, code, body, content_type):
+        self.send_response(code)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def send_json(self, code, data):
+        self.send(code, json.dumps(data).encode("utf-8"), "application/json; charset=utf-8")
+
+    def send_static(self, path):
+        relative = unquote(path).lstrip("/") or "index.html"
+        parts = relative.split("/")
+        if any(p in ("", "..") or p.startswith(".") for p in parts) or "\\" in relative or ":" in relative or "\0" in relative:
+            raise CruxError("Not found.", 404)
+        base = ui_dir().resolve()
+        target = (base / relative).resolve()
+        if base not in target.parents or not target.is_file():
+            raise CruxError("Not found.", 404)
+        kind = TYPES.get(target.suffix.lower()) or mimetypes.guess_type(target.name)[0] or "application/octet-stream"
+        if kind.startswith("text/") or kind in ("application/json", "image/svg+xml"):
+            kind += "; charset=utf-8"
+        self.send(200, target.read_bytes(), kind)
+
+
+def make_server(port=8787):
+    return ThreadingHTTPServer(("127.0.0.1", port), Handler)
+
+
+def serve(port=8787):
+    server = make_server(port)
+    print(f"Crux is running at http://127.0.0.1:{server.server_address[1]}/  (Ctrl+C to stop)")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("Stopped.")
+    finally:
+        server.server_close()

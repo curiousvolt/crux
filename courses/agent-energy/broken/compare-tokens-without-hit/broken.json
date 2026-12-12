@@ -1,0 +1,4 @@
+{
+  "fails_stage": "compare",
+  "why": "Tokens leave out the cached (hit) tokens"
+}

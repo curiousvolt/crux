@@ -1,0 +1,4 @@
+{
+  "fails_stage": "deflate-fixed",
+  "why": "Writes 5 extra bits after the length code 285, which has none"
+}

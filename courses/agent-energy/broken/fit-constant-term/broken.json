@@ -1,0 +1,4 @@
+{
+  "fails_stage": "fit",
+  "why": "Fits a constant term as well as the three rates"
+}

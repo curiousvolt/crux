@@ -1,0 +1,4 @@
+{
+  "fails_stage": "cache",
+  "why": "K is computed from the new tokens only, the cached tokens are left out"
+}

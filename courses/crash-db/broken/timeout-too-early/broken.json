@@ -1,0 +1,4 @@
+{
+  "fails_stage": "timeout",
+  "why": "Waits only 3 to 8 ticks before starting an election"
+}

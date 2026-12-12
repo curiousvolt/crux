@@ -1,0 +1,4 @@
+{
+  "fails_stage": "fast",
+  "why": "Wraps every try_push and try_pop in a std::mutex: correct but no faster than a locked queue"
+}

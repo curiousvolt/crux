@@ -1,0 +1,4 @@
+{
+  "fails_stage": "fast",
+  "why": "Sleeps for a microsecond whenever the ring is full or empty (a real sleep is much longer)"
+}

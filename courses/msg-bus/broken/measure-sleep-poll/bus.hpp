@@ -1,0 +1,460 @@
+// A small message bus: lock-free queues between threads, a latency histogram,
+// and a topic bus that gives every subscriber its own byte ring.
+#pragma once
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <bit>
+#include <chrono>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+#include <vector>
+
+namespace bus {
+
+// Fields written by different threads live on different cache lines, so one
+// core's writes do not keep invalidating the line the other core is reading.
+inline constexpr std::size_t kCacheLine = 64;
+// x86 cores fetch cache lines in adjacent pairs, so data written by different threads is kept 128 bytes apart.
+inline constexpr std::size_t kFalseSharing = 128;
+
+template <std::size_t N>
+inline constexpr bool valid_capacity = N >= 2 && N <= (std::size_t{1} << 20) && std::has_single_bit(N);
+
+// ---------------------------------------------------------------------------
+// Stages 1-3: Ring, a bounded FIFO for one producer thread and one consumer thread.
+//
+// head_ and tail_ count items ever popped / pushed and are never wrapped; the
+// slot is `index & kMask`. Each side keeps a cached copy of the other side's
+// counter and only reloads it (an expensive cross-core read) when the cache
+// says the ring looks full or empty.
+// ---------------------------------------------------------------------------
+template <class T, std::size_t N>
+class Ring {
+    static_assert(valid_capacity<N>, "N must be a power of two between 2 and 2^20");
+
+public:
+    static constexpr std::size_t capacity() { return N; }
+
+    bool try_push(const T& value) {
+        const std::size_t tail = w_.tail;  // own index: the private copy, no atomic load
+        if (tail - w_.cached_head == N) {
+            w_.cached_head = head_.load(std::memory_order_acquire);
+            if (tail - w_.cached_head == N) return false;
+        }
+        w_.slots[kPad + (tail & kMask)] = value;
+        w_.tail = tail + 1;
+        tail_.store(tail + 1, std::memory_order_release);  // publishes the slot write
+        return true;
+    }
+
+    std::optional<T> try_pop() {
+        const std::size_t head = r_.head;
+        if (head == r_.cached_tail) {
+            r_.cached_tail = tail_.load(std::memory_order_acquire);
+            if (head == r_.cached_tail) return std::nullopt;
+        }
+        std::optional<T> value{std::move(r_.slots[kPad + (head & kMask)])};
+        r_.head = head + 1;
+        head_.store(head + 1, std::memory_order_release);  // hands the slot back
+        return value;
+    }
+
+    // Approximate while both threads run, but on the safe side for the thread that calls it.
+    std::size_t size() const {
+        const std::size_t head = head_.load(std::memory_order_acquire);
+        const std::size_t tail = tail_.load(std::memory_order_acquire);
+        return std::min(tail - head, N);
+    }
+
+private:
+    static constexpr std::size_t kMask = N - 1;
+    // Padding slots at both ends keep the slot array off cache lines that belong to other heap objects.
+    static constexpr std::size_t kPad = (kFalseSharing - 1) / sizeof(T) + 1;
+
+    // The slots live on the heap so a Ring of 2^20 items is safe on the stack.
+    const std::unique_ptr<T[]> storage_ = std::make_unique<T[]>(N + 2 * kPad);
+
+    // Four blocks of kFalseSharing bytes, the layout of rigtorp::SPSCQueue:
+    //   head_  the consumer's published index, alone, because the producer reads it;
+    //   r_     the consumer's private state, touched by the consumer only;
+    //   tail_  the producer's published index, alone, because the consumer spins on it;
+    //   w_     the producer's private state.
+    // If a private field shared a line with a published index, the other thread's reads would pull
+    // that line away on every call and the owner would pay a cache miss to get it back.
+    alignas(kFalseSharing) std::atomic<std::size_t> head_{0};
+    struct alignas(kFalseSharing) Reader {
+        std::size_t head;         // private copy of head_
+        std::size_t cached_tail;  // last value read from tail_
+        T* slots;
+    } r_{0, 0, storage_.get()};
+    alignas(kFalseSharing) std::atomic<std::size_t> tail_{0};
+    struct alignas(kFalseSharing) Writer {
+        std::size_t tail;         // private copy of tail_
+        std::size_t cached_head;  // last value read from head_
+        T* slots;
+    } w_{0, 0, storage_.get()};
+};
+
+// ---------------------------------------------------------------------------
+// Stage 4: latency histogram, log-linear like HdrHistogram.
+//
+// Values below 2^20 get a bucket each (exact). Above that every power of two is
+// cut into 256 equal buckets, so a bucket is at most 1/256 of its value wide.
+// Values from 2^41 up share the last bucket.
+// ---------------------------------------------------------------------------
+inline std::uint64_t now_ns() {
+    using namespace std::chrono;
+    return static_cast<std::uint64_t>(duration_cast<nanoseconds>(steady_clock::now().time_since_epoch()).count());
+}
+
+class Histogram {
+public:
+    void record(std::uint64_t ns) {
+        ++counts_[bucket_of(ns)];
+        ++count_;
+        min_ = std::min(min_, ns);
+        max_ = std::max(max_, ns);
+    }
+
+    std::uint64_t count() const { return count_; }
+    std::uint64_t min() const { return count_ ? min_ : 0; }
+    std::uint64_t max() const { return max_; }
+
+    // Smallest recorded value v such that at least p percent of the values are <= v.
+    std::uint64_t percentile(double p) const {
+        if (count_ == 0) return 0;
+        p = std::clamp(p, 0.0, 100.0);
+        // The factor keeps 99.9% of 1000 values from rounding up to rank 1000.
+        const auto rank = std::max<std::uint64_t>(1, static_cast<std::uint64_t>(std::ceil(p * count_ / 100.0 * (1 - 1e-12))));
+        std::uint64_t seen = 0;
+        for (std::size_t i = bucket_of(min_); i < kBuckets; ++i) {
+            seen += counts_[i];
+            if (seen >= rank) return std::clamp(bucket_high(i), min_, max_);
+        }
+        return max_;
+    }
+
+private:
+    static constexpr unsigned kExactBits = 20;
+    static constexpr unsigned kSubBits = 8;
+    static constexpr unsigned kTopExponent = 40;
+    static constexpr std::size_t kExact = std::size_t{1} << kExactBits;
+    static constexpr std::size_t kSub = std::size_t{1} << kSubBits;
+    static constexpr std::size_t kBuckets = kExact + (kTopExponent - kExactBits + 1) * kSub;
+
+    static std::size_t bucket_of(std::uint64_t v) {
+        if (v < kExact) return static_cast<std::size_t>(v);
+        const unsigned e = std::bit_width(v) - 1;  // v is in [2^e, 2^(e+1))
+        if (e > kTopExponent) return kBuckets - 1;
+        return kExact + (e - kExactBits) * kSub + ((v >> (e - kSubBits)) & (kSub - 1));
+    }
+
+    static std::uint64_t bucket_high(std::size_t i) {  // largest value that maps to bucket i
+        if (i < kExact) return i;
+        const unsigned e = kExactBits + static_cast<unsigned>((i - kExact) / kSub);
+        const std::uint64_t sub = (i - kExact) % kSub;
+        return ((kSub + sub + 1) << (e - kSubBits)) - 1;
+    }
+
+    std::vector<std::uint64_t> counts_ = std::vector<std::uint64_t>(kBuckets);  // fixed size, about 8 MB
+    std::uint64_t count_ = 0;
+    std::uint64_t min_ = UINT64_MAX;
+    std::uint64_t max_ = 0;
+};
+
+// ---------------------------------------------------------------------------
+// Stage 5: MpscQueue, Vyukov's bounded queue with a sequence number per slot.
+//
+// Slot i starts with turn == i. A producer that claims position p (by moving
+// enqueue_pos_ with a CAS) waits for turn == p, writes, and sets turn = p + 1.
+// The consumer waits for turn == p + 1, reads, and sets turn = p + N, which is
+// the next lap's turn for that slot. Producers never wait for each other
+// except through that one CAS.
+// ---------------------------------------------------------------------------
+template <class T, std::size_t N>
+class MpscQueue {
+    static_assert(valid_capacity<N>, "N must be a power of two between 2 and 2^20");
+
+public:
+    MpscQueue() {
+        for (std::size_t i = 0; i < N; ++i) cells_[i].turn.store(i, std::memory_order_relaxed);
+    }
+
+    static constexpr std::size_t capacity() { return N; }
+
+    bool try_push(const T& value) {
+        std::size_t pos = enqueue_pos_.load(std::memory_order_relaxed);
+        for (;;) {
+            Cell& cell = cells_[pos & kMask];
+            const std::size_t turn = cell.turn.load(std::memory_order_acquire);
+            const auto lag = static_cast<std::ptrdiff_t>(turn - pos);
+            if (lag == 0) {
+                if (enqueue_pos_.compare_exchange_weak(pos, pos + 1, std::memory_order_relaxed)) {
+                    cell.value = value;
+                    cell.turn.store(pos + 1, std::memory_order_release);
+                    return true;
+                }  // lost the race: the CAS reloaded pos, try again
+            } else if (lag < 0) {
+                return false;  // the slot still holds an item from the previous lap: full
+            } else {
+                pos = enqueue_pos_.load(std::memory_order_relaxed);  // another producer got here first
+            }
+        }
+    }
+
+    // Consumer thread only.
+    std::optional<T> try_pop() {
+        const std::size_t pos = dequeue_pos_.load(std::memory_order_relaxed);
+        Cell& cell = cells_[pos & kMask];
+        if (cell.turn.load(std::memory_order_acquire) != pos + 1) return std::nullopt;
+        std::optional<T> value{std::move(cell.value)};
+        cell.turn.store(pos + N, std::memory_order_release);
+        dequeue_pos_.store(pos + 1, std::memory_order_relaxed);
+        return value;
+    }
+
+    // Approximate while threads run.
+    std::size_t size() const {
+        const std::size_t head = dequeue_pos_.load(std::memory_order_acquire);
+        const std::size_t tail = enqueue_pos_.load(std::memory_order_acquire);
+        return std::min(tail - head, N);
+    }
+
+private:
+    // One cell per cache line: producers filling neighbouring cells would otherwise fight over a line
+    // (measured: about 1.6 times faster with 4 producers).
+    struct alignas(kCacheLine) Cell {
+        std::atomic<std::size_t> turn;
+        T value;
+    };
+    static constexpr std::size_t kMask = N - 1;
+
+    const std::unique_ptr<Cell[]> cells_ = std::make_unique<Cell[]>(N);
+    alignas(kCacheLine) std::atomic<std::size_t> enqueue_pos_{0};
+    alignas(kCacheLine) std::atomic<std::size_t> dequeue_pos_{0};
+};
+
+// ---------------------------------------------------------------------------
+// Stage 6: Broadcast, in the style of the LMAX Disruptor.
+//
+// The publisher owns one sequence (items published). Every subscriber owns one
+// (items consumed). The publisher may reuse a slot only when the slowest
+// subscriber has moved past it; a subscriber may read a slot only when the
+// publisher's sequence has passed it.
+// ---------------------------------------------------------------------------
+template <class T, std::size_t N>
+class Broadcast {
+    static_assert(valid_capacity<N>, "N must be a power of two between 2 and 2^20");
+
+public:
+    static constexpr std::size_t kMaxSubscribers = 16;
+
+    class Cursor {
+    public:
+        std::optional<T> try_next() {
+            if (next_ == seen_published_) {
+                seen_published_ = owner_->published_.load(std::memory_order_acquire);
+                if (next_ == seen_published_) return std::nullopt;
+            }
+            // Copy, not move: the other subscribers read the same slot.
+            std::optional<T> value{owner_->slots_[next_ & kMask]};
+            owner_->gates_[index_].consumed.store(++next_, std::memory_order_release);
+            return value;
+        }
+
+    private:
+        friend class Broadcast;
+        Cursor(Broadcast* owner, std::size_t index, std::size_t start)
+            : owner_(owner), index_(index), next_(start), seen_published_(start) {}
+
+        Broadcast* owner_;
+        std::size_t index_;
+        std::size_t next_;
+        std::size_t seen_published_;
+    };
+
+    // Call before publishing starts. Throws std::length_error beyond 16 subscribers.
+    Cursor subscribe() {
+        std::lock_guard lock(subscribe_mutex_);
+        const std::size_t index = subscriber_count_.load(std::memory_order_relaxed);
+        if (index == kMaxSubscribers) throw std::length_error("Broadcast: at most 16 subscribers");
+        const std::size_t start = published_.load(std::memory_order_acquire);
+        gates_[index].consumed.store(start, std::memory_order_relaxed);
+        subscriber_count_.store(index + 1, std::memory_order_release);
+        return Cursor(this, index, start);
+    }
+
+    // Publisher thread only. False when the slowest subscriber is N messages behind.
+    bool try_publish(const T& value) {
+        const std::size_t head = published_.load(std::memory_order_relaxed);
+        if (head - slowest_ >= N) {
+            slowest_ = slowest_consumed(head);
+            if (head - slowest_ >= N) return false;
+        }
+        slots_[head & kMask] = value;
+        published_.store(head + 1, std::memory_order_release);
+        return true;
+    }
+
+    static constexpr std::size_t capacity() { return N; }
+
+private:
+    struct alignas(kCacheLine) Gate {
+        std::atomic<std::size_t> consumed{0};
+    };
+    static constexpr std::size_t kMask = N - 1;
+
+    std::size_t slowest_consumed(std::size_t head) const {
+        const std::size_t n = subscriber_count_.load(std::memory_order_acquire);
+        std::size_t slowest = head;  // with no subscribers nothing holds a slot back
+        for (std::size_t i = 0; i < n; ++i) slowest = std::min(slowest, gates_[i].consumed.load(std::memory_order_acquire));
+        return slowest;
+    }
+
+    const std::unique_ptr<T[]> slots_ = std::make_unique<T[]>(N);
+    std::array<Gate, kMaxSubscribers> gates_;
+    std::mutex subscribe_mutex_;
+    std::atomic<std::size_t> subscriber_count_{0};
+    alignas(kCacheLine) std::atomic<std::size_t> published_{0};
+    std::size_t slowest_ = 0;  // publisher's cached minimum of the gates
+};
+
+// ---------------------------------------------------------------------------
+// Stages 7-8: Bus, named topics over one byte ring per subscriber.
+// ---------------------------------------------------------------------------
+inline constexpr std::size_t kMaxTopicLength = 64;
+inline constexpr std::size_t kMaxPayload = 65536;
+
+inline bool valid_topic(std::string_view topic) {
+    if (topic.empty() || topic.size() > kMaxTopicLength) return false;
+    return std::all_of(topic.begin(), topic.end(), [](char c) {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '.' || c == '-';
+    });
+}
+
+class Bus {
+    // A single-producer single-consumer ring of bytes holding messages as
+    // [4-byte length][payload]. Same counters and cached indices as Ring; a
+    // message that crosses the end of the buffer is copied in two pieces.
+    class ByteRing {
+    public:
+        explicit ByteRing(std::size_t bytes)
+            : size_(std::bit_ceil(std::max<std::size_t>(bytes, 16))), buf_(std::make_unique<char[]>(size_)) {}
+
+        bool push(std::string_view message) {
+            const std::size_t need = sizeof(std::uint32_t) + message.size();
+            const std::size_t tail = tail_.load(std::memory_order_relaxed);
+            if (size_ - (tail - cached_head_) < need) {
+                cached_head_ = head_.load(std::memory_order_acquire);
+                if (size_ - (tail - cached_head_) < need) return false;
+            }
+            const auto length = static_cast<std::uint32_t>(message.size());
+            copy_in(tail, &length, sizeof length);
+            copy_in(tail + sizeof length, message.data(), message.size());
+            tail_.store(tail + need, std::memory_order_release);
+            return true;
+        }
+
+        bool pop(std::string& out) {
+            const std::size_t head = head_.load(std::memory_order_relaxed);
+            if (head == cached_tail_) {
+                cached_tail_ = tail_.load(std::memory_order_acquire);
+                if (head == cached_tail_) return false;
+            }
+            std::uint32_t length;
+            copy_out(head, &length, sizeof length);
+            out.resize(length);
+            copy_out(head + sizeof length, out.data(), length);
+            head_.store(head + sizeof length + length, std::memory_order_release);
+            return true;
+        }
+
+    private:
+        void copy_in(std::size_t pos, const void* src, std::size_t n) {
+            const std::size_t first = std::min(n, size_ - (pos & (size_ - 1)));
+            std::memcpy(buf_.get() + (pos & (size_ - 1)), src, first);
+            std::memcpy(buf_.get(), static_cast<const char*>(src) + first, n - first);
+        }
+        void copy_out(std::size_t pos, void* dst, std::size_t n) const {
+            const std::size_t first = std::min(n, size_ - (pos & (size_ - 1)));
+            std::memcpy(dst, buf_.get() + (pos & (size_ - 1)), first);
+            std::memcpy(static_cast<char*>(dst) + first, buf_.get(), n - first);
+        }
+
+        const std::size_t size_;
+        const std::unique_ptr<char[]> buf_;
+        alignas(kCacheLine) std::atomic<std::size_t> head_{0};
+        std::size_t cached_tail_ = 0;
+        alignas(kCacheLine) std::atomic<std::size_t> tail_{0};
+        std::size_t cached_head_ = 0;
+    };
+
+    struct Slot {
+        explicit Slot(std::size_t bytes) : ring(bytes) {}
+        ByteRing ring;
+        std::atomic<std::uint64_t> dropped{0};
+    };
+
+public:
+    class Subscriber {
+    public:
+        bool try_receive(std::string& out) { return slot_->ring.pop(out); }
+        std::uint64_t dropped() const { return slot_->dropped.load(std::memory_order_relaxed); }
+
+    private:
+        friend class Bus;
+        explicit Subscriber(Slot* slot) : slot_(slot) {}
+        Slot* slot_;
+    };
+
+    explicit Bus(std::size_t bytes) : ring_bytes_(bytes) {}
+
+    // Before publishing starts. An invalid topic gives a subscriber that never receives anything.
+    Subscriber subscribe(std::string_view topic) {
+        slots_.push_back(std::make_unique<Slot>(ring_bytes_));
+        Slot* slot = slots_.back().get();
+        if (valid_topic(topic)) routes_[std::string(topic)].push_back(slot);
+        return Subscriber(slot);
+    }
+
+    // Never waits. Returns the number of subscribers the message reached.
+    std::size_t publish(std::string_view topic, std::string_view payload) {
+        if (!valid_topic(topic) || payload.size() > kMaxPayload) return 0;
+        const auto route = routes_.find(topic);
+        if (route == routes_.end()) return 0;
+        std::size_t reached = 0;
+        for (Slot* slot : route->second) {
+            if (slot->ring.push(payload)) {
+                ++reached;
+            } else {
+                slot->dropped.fetch_add(1, std::memory_order_relaxed);
+            }
+        }
+        return reached;
+    }
+
+private:
+    struct TopicHash {
+        using is_transparent = void;  // lets find() take a string_view without building a string
+        std::size_t operator()(std::string_view s) const { return std::hash<std::string_view>{}(s); }
+    };
+
+    std::size_t ring_bytes_;
+    std::vector<std::unique_ptr<Slot>> slots_;
+    std::unordered_map<std::string, std::vector<Slot*>, TopicHash, std::equal_to<>> routes_;
+};
+
+// Tests name the subscriber type bus::Subscriber.
+using Subscriber = Bus::Subscriber;
+
+}  // namespace bus

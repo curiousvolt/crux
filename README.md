@@ -1,0 +1,44 @@
+# Crux
+
+Build real systems yourself, stage by stage. Each course is one project. You write the code; the tests run on
+your own computer and check your work, often against a real tool that already exists.
+
+| Course | You build | Checked against |
+|---|---|---|
+| `compression` | Your own gzip, from counting bytes to a `.gz` file real tools can open | zlib and Python's `gzip` |
+| `crash-db` | A key-value store that survives crashes and power cuts, then a 3 or 5 member Raft cluster | SQLite (durable write speed), a linearizability check cross-checked with Porcupine |
+| `msg-bus` | Lock-free queues in C++, measured in nanoseconds, then a TCP broker | rigtorp's SPSCQueue and MPMCQueue, nats-server |
+| `agent-energy` | A calculator that predicts the energy of LLM agent designs and weighs it against quality | Measured GPU runs |
+
+Every course is validated before release: a full reference solution passes every stage, and dozens of
+deliberately broken solutions must each fail at exactly the stage that should catch them.
+
+## Start
+
+You need Python 3.14. For `msg-bus` you also need g++ (on Windows, from [MSYS2](https://www.msys2.org)).
+
+```
+git clone https://github.com/curiousvolt/crux.git
+cd crux
+python cli/crux.py init compression my-solution
+python cli/crux.py serve
+```
+
+Open `http://127.0.0.1:8787`, read the stage, write code in `my-solution`, and press Run tests. You can also
+test from a terminal with `python cli/crux.py test --course compression`.
+
+Progress, hints and solutions stay on your computer. Nothing is sent anywhere, except that some tests download
+the third-party tools they compare against from GitHub once, at pinned versions with checked SHA-256 hashes.
+
+## Platforms
+
+Windows is the main platform; the Python courses also run on Linux. `msg-bus` is Windows-only for now (Winsock
+and Windows thread pinning). The last stage of each course has a Going further section with what the tests
+cannot check on this hardware, and where else to try it.
+
+## For course authors
+
+`python cli/crux.py validate COURSE` checks a course: the reference must pass every stage and each broken
+solution must fail where its `broken.json` says. Set `CRUX_SKIP_TIMING=1` to skip speed stages on noisy machines,
+and `CRUX_JOBS` to limit parallel jobs. `python site/build.py` builds the read-only website into `dist/`. See
+`CONTRACT.md` for the rules every course follows.

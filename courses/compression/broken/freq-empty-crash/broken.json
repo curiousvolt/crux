@@ -1,0 +1,4 @@
+{
+  "fails_stage": "frequencies",
+  "why": "Reads the first byte to start counting, so an empty file crashes"
+}

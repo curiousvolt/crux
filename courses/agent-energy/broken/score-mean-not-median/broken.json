@@ -1,0 +1,4 @@
+{
+  "fails_stage": "score",
+  "why": "Prints the mean of the errors instead of the median"
+}

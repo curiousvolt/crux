@@ -1,0 +1,4 @@
+{
+  "fails_stage": "atomic",
+  "why": "At COMMIT writes each change as its own record, so a crash in between leaves half a transaction"
+}

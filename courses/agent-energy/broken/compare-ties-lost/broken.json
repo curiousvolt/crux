@@ -1,0 +1,4 @@
+{
+  "fails_stage": "compare",
+  "why": "Designs with equal energy replace each other (dictionary keyed by joules)"
+}

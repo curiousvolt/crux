@@ -1,0 +1,104 @@
+# Crux build contract
+
+Everyone builds against this file. If something here is wrong or unclear, report it; do not work around it silently.
+Python 3.14 standard library only. Plain HTML, CSS and JavaScript. Windows is the main platform.
+
+## 1. Folders and owners
+
+| Folder | Holds |
+|---|---|
+| `cli/` | `crux.py` (commands), `runner.py` (runs one stage), `progress.py`, `server.py`, `crux_test.py` (test helper, fixed) |
+| `courses/compression/course.json` | Stage list (fixed) |
+| `courses/compression/stages/` | Lessons, `NN-id.md` |
+| `courses/compression/tests/` | `s01.py` to `s11.py` |
+| `courses/compression/reference/` | Full solution, with `crux.json` |
+| `courses/compression/broken/<name>/` | Wrong solutions, each with `crux.json` and `broken.json` |
+| `courses/compression/starter/` | What the learner begins with |
+| `ui/` | `index.html`, `styles.css`, `app.js` |
+| `data/` | `progress.json`, not in git |
+
+## 2. A solution folder
+
+`crux.json`: `{"course": "compression", "run": ["python", "main.py"]}`. The run command is started in the solution folder with the stage arguments added. When `run[0]` is `python`, the runner uses its own `sys.executable`.
+
+`broken.json`: `{"fails_stage": "lengths", "why": "Merges the two largest counts instead of the two smallest"}`. A broken solution must pass every stage before `fails_stage` and fail at that one.
+
+## 3. Commands the learner's program must support
+
+File arguments are paths. Programs read and write files as raw bytes. Text output is ASCII, one item per line, single spaces; the tester ignores `\r` and trailing whitespace. Exit code 0 means success. Except where stated, inputs are valid.
+
+| # | id | Command | Result |
+|---|---|---|---|
+| 1 | `frequencies` | `freq IN` | Prints `byte count` for each byte value present, in increasing byte order. Empty file prints nothing. |
+| 2 | `lengths` | `lengths IN` | Prints `byte length` (Huffman code length) for each byte present, in increasing byte order. Any optimal answer is accepted. One distinct byte gets length 1. Empty prints nothing. |
+| 3 | `bits` | `pack IN OUT` and `unpack IN OUT N` | `pack`: IN is ASCII `0`/`1` with no newline; OUT is packed bytes, first bit in the lowest bit of the first byte, unused high bits 0. `unpack`: writes the first N bits of IN as ASCII `0`/`1`. |
+| 4 | `codes` | `codes IN` | IN has lines `symbol length`. Prints `symbol code`, code as a bit string, in increasing symbol order, by RFC 1951 section 3.2.2. Length 0 means unused and is not printed. |
+| 5 | `huffman` | `huff-encode IN OUT` and `huff-decode IN OUT` | Round trip gives the same bytes. The header layout is the learner's choice, but the encoded file may be at most the optimal bits rounded up to bytes plus 1300 bytes. |
+| 6 | `lz77` | `lz77 IN` | Prints `L byte` for a literal or `M length distance` for a match. Length 3 to 258, distance 1 to 32768. Distance may be smaller than length (overlap). Must find real repeats. |
+| 7 | `deflate-fixed` | `deflate-fixed IN OUT` | Raw DEFLATE (no zlib header) using only fixed Huffman blocks (BTYPE 01), with LZ77 matches. |
+| 8 | `limit` | `limit MAX IN` | IN has lines `symbol count` (counts above 0). Prints `symbol length` in increasing symbol order. No length above MAX. With 2 or more symbols the code is complete (sum of 2^-length is exactly 1). If plain Huffman already fits in MAX, the total cost must be optimal. One symbol gets length 1. Input always satisfies symbols <= 2^MAX. |
+| 9 | `deflate-dynamic` | `deflate IN OUT` | Raw DEFLATE using only dynamic Huffman blocks (BTYPE 10), including for an empty file. |
+| 10 | `inflate` | `inflate IN OUT` | Decodes raw DEFLATE: stored, fixed and dynamic blocks, several blocks. Truncated or invalid data gives a nonzero exit code. |
+| 11 | `gzip` | `gzip IN OUT` and `gunzip IN OUT` | RFC 1952, one member. `gunzip` accepts the optional header fields and exits nonzero if the CRC32 or size is wrong. |
+
+Learners write the algorithms themselves: no importing `zlib`, `gzip`, `bz2`, `lzma`, `zipfile`, `tarfile` or `zstd`/`compression`, or calling `codecs` for them, in `reference/`, `broken/` or `starter/`. Only tests may use them.
+
+Speed: each command finishes in 10 seconds for inputs up to 100 KB. Tests use nothing larger.
+
+## 4. Tests
+
+Each `tests/sNN.py` defines `def run(ctx) -> None` and raises `Fail` on the first problem. See `cli/crux_test.py` for `Fail` and `Ctx`. Tests never import from `reference/`. Messages are written for a beginner: what was run, what was expected, what came back.
+
+## 5. Runner
+
+`python cli/runner.py --course compression --stage ID --solution DIR [--seed N]` runs one stage, prints one JSON object on stdout, logs on stderr:
+
+```json
+{"stage": "lengths", "passed": false, "message": "...", "expected": "...", "actual": "...", "duration_ms": 412}
+```
+
+`expected` and `actual` are strings or null, cut to 2000 characters. Exit code: 0 passed, 1 failed, 2 fault in the tester itself (the JSON then has `"error": true`). A crash, timeout or bad output from the learner's program is a 1, never a 2.
+
+## 6. Commands
+
+| Command | Does |
+|---|---|
+| `python cli/crux.py init compression DIR` | Copies `starter/` to DIR (refuses a non-empty DIR) and records DIR as the solution folder |
+| `python cli/crux.py test [--stage ID]` | Runs all earlier passed stages, then the current stage. Solution folder is the current folder if it has `crux.json`, else the recorded one |
+| `python cli/crux.py validate compression` | Reference passes all stages; each broken solution passes the stages before `fails_stage` and fails there. Exit 0 only if all hold |
+| `python cli/crux.py serve [--port 8787]` | Site and API on 127.0.0.1 only |
+| `python cli/crux.py status` | Prints progress |
+
+## 7. Progress, tries, hints
+
+`data/progress.json`:
+
+```json
+{"version": 1, "courses": {"compression": {"solution_dir": "P:\\work\\c", "stages": {
+  "frequencies": {"status": "passed", "attempts": 2, "passed_at": "2026-12-11T10:20:00Z", "last_fingerprint": "...", "last_result": {}}}}}}
+```
+
+- Status is `locked`, `current` or `passed`. The first stage starts `current`. Passing makes the next one `current`.
+- An attempt is a failed run of the current stage whose code fingerprint differs from the last counted one. The fingerprint is a SHA-256 over the names and contents of the solution's files, skipping `__pycache__`, `.git` and dotfiles. Tester faults, earlier-stage failures and the untouched starter code are not attempts.
+- A failing earlier stage is a regression: report it, stop, and do not run or unlock the current stage. Its status stays `passed`.
+- Hint is available when attempts >= 7 or the stage is passed. Solution is available when attempts >= 10 or the stage is passed.
+- Files are written to a temporary file and then replaced.
+
+## 8. Local API
+
+JSON, served with the UI from the same origin. Reject any request whose `Host` is not `127.0.0.1:PORT` or `localhost:PORT`, and any POST whose `Origin`, if present, is not that same host or whose content type is not `application/json`. No CORS headers. Errors are `{"error": "text"}` with a 4xx or 5xx code. Static files come only from `ui/`.
+
+| Method and path | Returns |
+|---|---|
+| `GET /api/courses` | `{"courses": [{"slug","title","summary","stages_total","stages_passed"}]}` |
+| `GET /api/courses/{slug}` | `{"slug","title","summary","solution_dir","stages":[{"n","id","title","summary","status","attempts"}]}` |
+| `GET /api/courses/{slug}/stages/{id}` | `{"n","id","title","summary","status","attempts","lesson","reading":[{"title","url","where"}],"command","hint_available","hint_after":7,"solution_available","solution_after":10,"last_result"}`. `lesson` is Markdown, or null if not written. A locked stage returns 403. |
+| `GET /api/courses/{slug}/stages/{id}/hint` | `{"hint": "Markdown"}` or 403 |
+| `GET /api/courses/{slug}/stages/{id}/solution` | `{"files":[{"name","content"}]}` or 403 |
+| `POST /api/courses/{slug}/test` body `{"stage": "id"}` | `{"results":[result, ...],"regression":false,"unlocked":"next-id or null","stage": the stage object above}` |
+
+`solution` returns the reference files listed for that stage in `course.json` (`solution_files`).
+
+## 9. Lessons
+
+Markdown limited to: `##` and `###` headings, paragraphs, `-` and `1.` lists, fenced code, inline code, bold, links, and simple tables. Sections in order: What you are building, The idea, Your task, How it is tested, Common mistakes, Explain it back. The last stage of a course adds a final section, Going further: untested next steps, including what the tests cannot catch on the machine they were built on and where else the project could run. The UI escapes all HTML. Reading links and hints live in `course.json`.

@@ -1,0 +1,4 @@
+{
+  "fails_stage": "measure",
+  "why": "Prints spsc_msgs_per_s instead of spsc_msgs_per_sec"
+}

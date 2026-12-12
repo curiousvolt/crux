@@ -1,0 +1,4 @@
+{
+  "fails_stage": "leader",
+  "why": "Counts every granted vote_reply, also repeats from the same member"
+}

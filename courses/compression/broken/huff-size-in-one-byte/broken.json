@@ -1,0 +1,4 @@
+{
+  "fails_stage": "huffman",
+  "why": "Stores the original size modulo 256, so files of 256 bytes or more decode to the wrong length"
+}

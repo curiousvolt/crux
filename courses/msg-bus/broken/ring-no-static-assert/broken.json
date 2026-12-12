@@ -1,0 +1,4 @@
+{
+  "fails_stage": "ring",
+  "why": "Accepts any N, so Ring<int, 6> compiles and silently misbehaves"
+}

@@ -1,0 +1,4 @@
+{
+  "fails_stage": "context",
+  "why": "The formula has C*C instead of C*C/2"
+}

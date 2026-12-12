@@ -1,0 +1,4 @@
+{
+  "fails_stage": "inflate",
+  "why": "Copies a match with one slice, so a match longer than its distance comes out short"
+}

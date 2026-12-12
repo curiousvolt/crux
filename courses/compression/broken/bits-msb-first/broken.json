@@ -1,0 +1,4 @@
+{
+  "fails_stage": "bits",
+  "why": "Puts the first bit in the highest bit of the byte instead of the lowest"
+}

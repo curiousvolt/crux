@@ -1,0 +1,66 @@
+# Checks every course on clean machines: the reference solution must pass every stage, and each broken
+# solution must fail exactly at the stage it names. Speed stages are skipped here (CRUX_SKIP_TIMING),
+# because shared CI machines are too noisy for timing; run those locally.
+name: validate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cli:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - run: python -m unittest discover -s cli/tests -v
+
+  windows:
+    name: windows / ${{ matrix.course }}
+    runs-on: windows-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        course: [compression, agent-energy, crash-db, msg-bus]
+    env:
+      CRUX_SKIP_TIMING: "1"
+      CRUX_JOBS: "4"
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - if: matrix.course == 'msg-bus'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          release: false
+          install: mingw-w64-ucrt-x86_64-gcc
+      - run: python cli/crux.py validate ${{ matrix.course }}
+
+  linux:
+    name: linux / ${{ matrix.course }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        course: [compression, agent-energy, crash-db]
+    env:
+      CRUX_SKIP_TIMING: "1"
+      CRUX_JOBS: "4"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - run: python cli/crux.py validate ${{ matrix.course }}

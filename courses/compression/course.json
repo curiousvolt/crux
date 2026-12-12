@@ -1,0 +1,449 @@
+{
+  "slug": "compression",
+  "title": "Build your own gzip",
+  "summary": "Start by counting bytes and finish with a compressor that real gzip tools can open.",
+  "stages": [
+    {
+      "n": 1,
+      "id": "frequencies",
+      "title": "Count the bytes",
+      "summary": "Find out how often each byte appears in a file.",
+      "lesson": "stages/01-frequencies.md",
+      "test": "tests/s01.py",
+      "command": "python main.py freq IN",
+      "reading": [
+        {
+          "title": "Python docs: sys.argv",
+          "url": "https://docs.python.org/3/library/sys.html#sys.argv",
+          "where": "Read the entry for sys.argv: item 0 is the script name and the rest are the arguments you typed."
+        },
+        {
+          "title": "Python tutorial: Reading and Writing Files",
+          "url": "https://docs.python.org/3/tutorial/inputoutput.html#reading-and-writing-files",
+          "where": "Find the paragraph on mode 'b' (binary) and why text mode corrupts binary data, and the advice to use with."
+        },
+        {
+          "title": "Python docs: Bytes Objects",
+          "url": "https://docs.python.org/3/library/stdtypes.html#bytes-objects",
+          "where": "Read the opening paragraphs: a bytes object is a sequence of single bytes, and indexing or looping gives whole numbers."
+        },
+        {
+          "title": "Unicode HOWTO: Definitions and Encodings",
+          "url": "https://docs.python.org/3/howto/unicode.html#definitions",
+          "where": "Read Definitions for character versus code point, then the Encodings part for how UTF-8 uses one byte for small code points and two to four for others."
+        },
+        {
+          "title": "Python tutorial: Dictionaries",
+          "url": "https://docs.python.org/3/tutorial/datastructures.html#dictionaries",
+          "where": "Read how to store, update and look up a key, and how to loop over keys in sorted order."
+        }
+      ],
+      "hint": "Make one counter for each of the 256 byte values, all starting at 0. Read the whole file as bytes (mode `rb`). For every byte in the file, add 1 to the counter of that byte value. When the loop is done, go through the byte values 0 to 255 in order and print a line only for those whose counter is above 0.\n\nCheck it by hand: for the file `aab` the counters are 97 -> 2 and 98 -> 1. The counts must add up to the file size, so add them up in a test run. Run it on an empty file too: the loop does nothing and nothing is printed.",
+      "solution_files": [
+        "frequencies.py"
+      ]
+    },
+    {
+      "n": 2,
+      "id": "lengths",
+      "title": "Choose code lengths",
+      "summary": "Give common bytes short codes and rare bytes long ones.",
+      "lesson": "stages/02-lengths.md",
+      "test": "tests/s02.py",
+      "command": "python main.py lengths IN",
+      "reading": [
+        {
+          "title": "RFC 1951, section 3.2.1 (prefix codes and Huffman coding)",
+          "url": "https://www.rfc-editor.org/rfc/rfc1951",
+          "where": "Read the whole synopsis: what a prefix code is, how a binary tree stands for it, and that Huffman's method makes the shortest total."
+        },
+        {
+          "title": "Wikipedia: Huffman coding, section Compression",
+          "url": "https://en.wikipedia.org/wiki/Huffman_coding#Compression",
+          "where": "Read the numbered steps that repeatedly take items from a priority queue and join them, and see how the finished tree gives each symbol its code."
+        },
+        {
+          "title": "Python docs: heapq",
+          "url": "https://docs.python.org/3/library/heapq.html",
+          "where": "Read Basic Examples for tuples as heap items, then Priority Queue Implementation Notes for the counter that avoids comparing items that cannot be compared."
+        },
+        {
+          "title": "Python docs: Value comparisons",
+          "url": "https://docs.python.org/3/reference/expressions.html#value-comparisons",
+          "where": "Find the rule that tuples are compared item by item from the left, to see why two equal counts make the heap look at the next item."
+        },
+        {
+          "title": "Python docs: Dictionaries",
+          "url": "https://docs.python.org/3/tutorial/datastructures.html#dictionaries",
+          "where": "Read how to build, update and loop over a dictionary, which is a good way to hold counts and finished lengths."
+        }
+      ],
+      "hint": "Treat every byte present as a one-item group with its count as weight. Repeat: take the two groups with the smallest weights, join them into one group whose weight is their sum, and put it back. Each time two groups are joined, every byte inside them ends up one level deeper in the tree, so its code length goes up by 1. Stop when one group is left. For one distinct byte, give length 1 without any joining.\n\nCheck by hand with `aaabbc` (a 3, b 2, c 1): join c(1) and b(2) into weight 3, so b and c get length 1 so far. Then join that group (3) with a (3): a gets 1, and b and c go up to 2. Result a=1, b=2, c=2, total cost 3+4+2 = 9 bits. A heap holds `(weight, number, group)` where the number is unique so that equal weights never compare the groups.",
+      "solution_files": [
+        "lengths.py"
+      ]
+    },
+    {
+      "n": 3,
+      "id": "bits",
+      "title": "Write single bits",
+      "summary": "Pack bits into bytes and get them back.",
+      "lesson": "stages/03-bits.md",
+      "test": "tests/s03.py",
+      "command": "python main.py pack IN OUT",
+      "reading": [
+        {
+          "title": "RFC 1951, section 3.1.1 (packing into bytes)",
+          "url": "https://www.rfc-editor.org/rfc/rfc1951",
+          "where": "Read the rules: data elements go in starting at the least significant bit of the byte, and the byte fills from the lowest bit upward."
+        },
+        {
+          "title": "Python docs: Bitwise Operations on Integer Types",
+          "url": "https://docs.python.org/3/library/stdtypes.html#bitwise-operations-on-integer-types",
+          "where": "Read the table of |, ^, &, << and >>, and the note that << n multiplies by 2 to the power n."
+        },
+        {
+          "title": "Python docs: Bytearray Objects",
+          "url": "https://docs.python.org/3/library/stdtypes.html#bytearray-objects",
+          "where": "See that a bytearray starts empty, grows with append, and holds numbers from 0 to 255."
+        },
+        {
+          "title": "Python docs: open()",
+          "url": "https://docs.python.org/3/library/functions.html#open",
+          "where": "Read the mode table for 'rb' and 'wb' and the note that binary mode reads and writes bytes objects."
+        },
+        {
+          "title": "Python docs: int.to_bytes and int.from_bytes",
+          "url": "https://docs.python.org/3/library/stdtypes.html#int.to_bytes",
+          "where": "Read how a number is turned into a given number of bytes and back; you will need this idea in stage 5."
+        }
+      ],
+      "hint": "Keep a running position in the output: the byte you are filling and which place (0 to 7) inside it is next. For a bit b at place p, set it with an OR of b shifted left by p. When place 8 is reached, start a new byte at place 0. After the last bit, a partly filled byte is still written (its unused high bits stay 0). For `unpack`, bit number i of the file is in byte i // 8, at place i % 8: shift that byte right by that place and AND with 1. Stop after N bits.\n\nCheck by hand: bits `101` -> places 0 and 2 set -> 1 + 4 = 5. Unpacking byte 5 with N = 3: place 0 gives 1, place 1 gives 0, place 2 gives 1, so `101`.",
+      "solution_files": [
+        "bits.py"
+      ]
+    },
+    {
+      "n": 4,
+      "id": "codes",
+      "title": "Turn lengths into codes",
+      "summary": "Rebuild every code from its length alone.",
+      "lesson": "stages/04-codes.md",
+      "test": "tests/s04.py",
+      "command": "python main.py codes IN",
+      "reading": [
+        {
+          "title": "RFC 1951, section 3.2.2 (Huffman coding in deflate)",
+          "url": "https://www.rfc-editor.org/rfc/rfc1951",
+          "where": "Read the two rules and the three-step procedure (count codes of each length, find the first code of each length, then hand out codes), and work through the ABCDEFGH example with lengths 3,3,3,3,3,2,4,4."
+        },
+        {
+          "title": "Wikipedia: Canonical Huffman code",
+          "url": "https://en.wikipedia.org/wiki/Canonical_Huffman_code#Algorithm",
+          "where": "Read the Algorithm section, which gives the same idea as a sorted list where each code is the previous one plus 1, extended with zeros when the length grows."
+        },
+        {
+          "title": "Python docs: Format Specification Mini-Language",
+          "url": "https://docs.python.org/3/library/string.html#format-specification-mini-language",
+          "where": "Find the type b (binary), the zero-padding with a width, and the nested replacement fields that let the width be a variable."
+        },
+        {
+          "title": "Python docs: Bitwise Operations on Integer Types",
+          "url": "https://docs.python.org/3/library/stdtypes.html#bitwise-operations-on-integer-types",
+          "where": "Read how << n multiplies by 2 to the power n, which is what moving to a longer length does to a code."
+        },
+        {
+          "title": "RFC 1951, section 3.2.1 (prefix codes)",
+          "url": "https://www.rfc-editor.org/rfc/rfc1951",
+          "where": "Read again why no code may be the start of another, to see why the codes of one length must not collide with longer ones."
+        }
+      ],
+      "hint": "Count how many symbols have each length. The first code of length 1 is 0. The first code of each longer length is found from the first code of the previous length, plus the number of codes that the previous length used, and then shifted left by one bit (that is, multiplied by 2). Then go through the symbols in increasing order: each symbol gets the next unused code of its length, and the next unused code goes up by 1.\n\nCheck by hand with lengths 1,2,3,3 (symbols 10 to 13): length 1 starts at 0 and uses 1 code, so length 2 starts at (0+1)*2 = 2 = `10`. It uses 1 code, so length 3 starts at (2+1)*2 = 6 = `110`, and the second length-3 symbol gets 7 = `111`. Print each code with leading zeros up to its length.",
+      "solution_files": [
+        "codes.py"
+      ]
+    },
+    {
+      "n": 5,
+      "id": "huffman",
+      "title": "Compress a whole file",
+      "summary": "Encode a file with your codes and decode it again.",
+      "lesson": "stages/05-huffman.md",
+      "test": "tests/s05.py",
+      "command": "python main.py huff-encode IN OUT",
+      "reading": [
+        {
+          "title": "RFC 1951, section 3.2.7 (dynamic Huffman codes)",
+          "url": "https://www.rfc-editor.org/rfc/rfc1951",
+          "where": "See how real DEFLATE puts the code definitions in the block before the data, and sends code lengths rather than the codes."
+        },
+        {
+          "title": "Wikipedia: Huffman coding, section Decompression",
+          "url": "https://en.wikipedia.org/wiki/Huffman_coding#Decompression",
+          "where": "Read why the decoder must rebuild the code first, the ways to send that information, and how it decodes one bit at a time."
+        },
+        {
+          "title": "Python docs: int.to_bytes and int.from_bytes",
+          "url": "https://docs.python.org/3/library/stdtypes.html#int.to_bytes",
+          "where": "Read the signature and examples to turn the original file size into a fixed number of bytes for the header and back."
+        },
+        {
+          "title": "RFC 1951, section 3.1.1 (packing into bytes)",
+          "url": "https://www.rfc-editor.org/rfc/rfc1951",
+          "where": "Read the line that Huffman codes are packed starting with the most significant bit of the code; you may follow it now, and stage 7 will require it."
+        },
+        {
+          "title": "Python tutorial: Reading and Writing Files",
+          "url": "https://docs.python.org/3/tutorial/inputoutput.html#reading-and-writing-files",
+          "where": "Read the part on binary mode so that every byte of the file is kept exactly."
+        }
+      ],
+      "hint": "Layout idea: first 4 bytes are the original size (little endian); then 256 bytes, one length per byte value (0 if absent); then the packed codes. To encode: count, get lengths, build codes with your stage 4 code, write the header, then write the code of each input byte bit by bit (leftmost bit of the code first) with your stage 3 packer. To decode: read the size and lengths, rebuild the same codes, then read bits one at a time, extending the current pattern by one bit each time, until (length, value) is a known code; output that byte and start over. Stop after `size` bytes were produced, so filler bits are ignored.\n\nCheck by hand with `aaabbc`: codes a=0, b=10, c=11, bits `000101011`, packed bytes 168 and 1, so the file is 4 + 256 + 2 = 262 bytes. For an empty file the size is 0 and all 256 lengths are 0.",
+      "solution_files": [
+        "huffman.py"
+      ]
+    },
+    {
+      "n": 6,
+      "id": "lz77",
+      "title": "Find repeats",
+      "summary": "Replace repeated text with a pointer to the earlier copy.",
+      "lesson": "stages/06-lz77.md",
+      "test": "tests/s06.py",
+      "command": "python main.py lz77 IN",
+      "reading": [
+        {
+          "title": "An Explanation of the Deflate Algorithm (Feldspar)",
+          "url": "https://zlib.net/feldspar.html",
+          "where": "Section 'LZ77 compression': what a length and distance pair means, and the overlapping example with D=5 and L=18, where the length is bigger than the distance."
+        },
+        {
+          "title": "RFC 1951, DEFLATE Compressed Data Format",
+          "url": "https://www.rfc-editor.org/rfc/rfc1951",
+          "where": "Section 4, 'Compression algorithm details': how zlib finds repeats with a hash chain over 3 byte groups, newest first, with long chains cut off."
+        },
+        {
+          "title": "RFC 1951, DEFLATE Compressed Data Format",
+          "url": "https://www.rfc-editor.org/rfc/rfc1951",
+          "where": "End of section 3.2.3: a copy may overlap its own output (the example with length 5 and distance 2), plus the first paragraph of section 3.2.5 for the limits 3 to 258 and 1 to 32768."
+        },
+        {
+          "title": "LZ77 and LZ78 (Wikipedia)",
+          "url": "https://en.wikipedia.org/wiki/LZ77_and_LZ78",
+          "where": "Sections 'LZ77' and 'Pseudocode': the sliding window idea (the pseudocode adds a following character to each pair, which DEFLATE does not)."
+        },
+        {
+          "title": "Python documentation: Mapping Types, dict",
+          "url": "https://docs.python.org/3/library/stdtypes.html#dict",
+          "where": "The entries for dict.get and dict.setdefault: how to read and update the table of where each 3 byte group was last seen."
+        }
+      ],
+      "hint": "**The key step.** Keep a table (a Python `dict`) from each group of 3 bytes, such as `data[p:p+3]`, to the places where that group started. At each position look up the next 3 bytes. Go through the earlier places, newest first, and stop after a fixed number of tries (about 30 to 100) or when a place is more than 32768 bytes back. For each place, count how many following bytes agree, never past 258 or the end of the file. Keep the longest. If it is 3 or more, print a match and move forward by its length. Otherwise print a literal and move forward by 1. After either, add **every** position you passed over to the table, not only the first.\n\n**Check by hand.** `abcabcabc` must give `L 97`, `L 98`, `L 99`, `M 6 3`. Ten `a` must give `L 97`, `M 9 1`. Then write a ten line decoder that follows the tokens, copying one byte at a time, and check it rebuilds the file.",
+      "solution_files": [
+        "lz77.py"
+      ]
+    },
+    {
+      "n": 7,
+      "id": "deflate-fixed",
+      "title": "Write your first DEFLATE",
+      "summary": "Make a stream that the real zlib can open.",
+      "lesson": "stages/07-deflate-fixed.md",
+      "test": "tests/s07.py",
+      "command": "python main.py deflate-fixed IN OUT",
+      "reading": [
+        {
+          "title": "RFC 1951, DEFLATE Compressed Data Format",
+          "url": "https://www.rfc-editor.org/rfc/rfc1951",
+          "where": "Section 3.1.1, 'Packing into bytes': three bullets say that numbers go lowest bit first but Huffman codes go from their top bit."
+        },
+        {
+          "title": "RFC 1951, DEFLATE Compressed Data Format",
+          "url": "https://www.rfc-editor.org/rfc/rfc1951",
+          "where": "Section 3.2.3 for the 3 header bits (BFINAL, BTYPE) and the meaning of each BTYPE, and the start of 3.2.5 for the merged literal, end of block and length alphabet."
+        },
+        {
+          "title": "RFC 1951, DEFLATE Compressed Data Format",
+          "url": "https://www.rfc-editor.org/rfc/rfc1951",
+          "where": "Section 3.2.5: the two tables of codes, extra bits and ranges for lengths (257 to 285, where 285 is exactly 258) and distances (0 to 29); the sentence about extra bits being most significant first is misleading, treat them as ordinary numbers written lowest bit first."
+        },
+        {
+          "title": "RFC 1951, DEFLATE Compressed Data Format",
+          "url": "https://www.rfc-editor.org/rfc/rfc1951",
+          "where": "Section 3.2.6: the code lengths of the fixed literal/length code (8, 9, 7, 8 bits) and that distance codes are 5 bits."
+        },
+        {
+          "title": "Python documentation: zlib",
+          "url": "https://docs.python.org/3/library/zlib.html",
+          "where": "Under zlib.compress, the wbits list: values from -9 to -15 mean a raw stream with no header, which is what zlib.decompress(data, -15) reads when you check your output."
+        }
+      ],
+      "hint": "**The key step.** Write the three header bits as numbers, lowest bit first: `BFINAL` 1, then `BTYPE` 1 in two bits. For each token, find its symbol. Literals use their byte value. A match uses a length symbol (257 to 285), then its extra bits, then a 5 bit distance symbol, then its extra bits. Use symbol 285 and no extra bits for length 258. Get each Huffman code by running your stage 4 code builder on the fixed lengths: 8 bits for symbols 0 to 143, 9 for 144 to 255, 7 for 256 to 279, 8 for 280 to 287; every distance code is 5 bits. Write a Huffman code starting from its leftmost bit, that is, reversed when put into a number that is written lowest bit first. Extra bits are plain numbers, not reversed. End with symbol 256, then pad with zeros.\n\n**Check by hand.** The file `a` must give the bytes `4b 04 00`, the empty file `03 00`, and `abcabcabc` gives `4b 4c 4a 86 20 00`. Run `python -c \"import zlib; print(zlib.decompress(open('out.bin','rb').read(), -15))\"` on your output.",
+      "solution_files": [
+        "deflate_fixed.py",
+        "tables.py"
+      ]
+    },
+    {
+      "n": 8,
+      "id": "limit",
+      "title": "Cap the code lengths",
+      "summary": "Keep every code within the length DEFLATE allows.",
+      "lesson": "stages/08-limit.md",
+      "test": "tests/s08.py",
+      "command": "python main.py limit MAX IN",
+      "reading": [
+        {
+          "title": "Package-merge algorithm (Wikipedia)",
+          "url": "https://en.wikipedia.org/wiki/Package-merge_algorithm",
+          "where": "Section 'Description of the package-merge algorithm': the coin collector story and the steps of pairing, merging and selecting items, which give optimal lengths with a maximum."
+        },
+        {
+          "title": "Huffman coding (Wikipedia)",
+          "url": "https://en.wikipedia.org/wiki/Huffman_coding",
+          "where": "Section 'Length-limited Huffman coding/minimum variance Huffman coding': a short statement of the problem and the package-merge solution."
+        },
+        {
+          "title": "zlib source, trees.c",
+          "url": "https://github.com/madler/zlib/blob/master/trees.c",
+          "where": "Function gen_bitlen (about lines 540 to 600): how zlib counts the lengths that went over the maximum and then moves them back, a repair method instead of an exact one."
+        },
+        {
+          "title": "An Explanation of the Deflate Algorithm (Feldspar)",
+          "url": "https://zlib.net/feldspar.html",
+          "where": "Section 'Putting it all together', the paragraph on transmitting trees: the code lengths must be no more than 15, which is called the tricky part."
+        },
+        {
+          "title": "Python documentation: fractions",
+          "url": "https://docs.python.org/3/library/fractions.html",
+          "where": "The Fraction class, to add up 1 over 2 to the power of each length with no rounding error."
+        }
+      ],
+      "hint": "**The key step.** First build plain Huffman lengths. If the longest is within MAX, print them. Otherwise use **package-merge**: sort the symbols by count into a list of items, each item holding a weight and the symbols it stands for. Repeat MAX minus 1 times: pair up neighbours in the current list (a last odd item is dropped) into packages whose weight is the sum and whose symbols are joined, then merge these packages with the original list of single symbols, sorted by weight. At the end take the cheapest 2n minus 2 items of the final list, where n is the number of symbols. A symbol's length is the number of chosen items that contain it.\n\n**Check by hand.** Counts 1, 1, 2, 4, 8 with MAX 3 must give lengths 3, 3, 3, 3, 1, and with MAX 15 they give 4, 4, 3, 2, 1. For any answer with 2 or more symbols, the sum of 2 to the power of minus each length must be exactly 1.",
+      "solution_files": [
+        "limit.py"
+      ]
+    },
+    {
+      "n": 9,
+      "id": "deflate-dynamic",
+      "title": "Send your own codes",
+      "summary": "Fit the codes to the file and store them in the stream.",
+      "lesson": "stages/09-deflate-dynamic.md",
+      "test": "tests/s09.py",
+      "command": "python main.py deflate IN OUT",
+      "reading": [
+        {
+          "title": "RFC 1951, DEFLATE Compressed Data Format",
+          "url": "https://www.rfc-editor.org/rfc/rfc1951",
+          "where": "Section 3.2.7: the block layout (HLIT, HDIST, HCLEN, the permuted order of the code length lengths), the meaning of symbols 16, 17 and 18, and the note on one distance code or none."
+        },
+        {
+          "title": "An Explanation of the Deflate Algorithm (Feldspar)",
+          "url": "https://zlib.net/feldspar.html",
+          "where": "Last part of 'Putting it all together': how code lengths are sent, trimmed, run length coded and why the code length lengths go in a special order."
+        },
+        {
+          "title": "zlib puff.c, a small readable inflater",
+          "url": "https://github.com/madler/zlib/blob/master/contrib/puff/puff.c",
+          "where": "Function dynamic() and the comment before it (about lines 578 to 760): the exact order of the fields and what it accepts and rejects for incomplete codes."
+        },
+        {
+          "title": "zlib source, trees.c",
+          "url": "https://github.com/madler/zlib/blob/master/trees.c",
+          "where": "Function build_tree, the comment 'The pkzip format requires that at least one distance code exists': zlib itself forces at least two codes with a nonzero count, which is the trick for empty and match free files."
+        },
+        {
+          "title": "zlib source, trees.c",
+          "url": "https://github.com/madler/zlib/blob/master/trees.c",
+          "where": "Functions scan_tree and send_tree (about lines 712 to 800): how zlib turns the code lengths into symbols 0 to 18 with runs."
+        }
+      ],
+      "hint": "**The key step.** Count symbols from your tokens, adding 1 for symbol 256. Run your stage 8 code with MAX 15 on the literal/length counts and on the distance counts (give spare symbols a count of 1 so each has at least 2, which also covers a file with no matches). Join the two length lists into one, after trimming trailing zeros (keep at least 257 and 1). Turn that list into code length symbols; the simplest valid choice is to send each length as itself with no repeats. Count those symbols and run stage 8 with MAX 7 (again at least 2 symbols). Then write: `1`, `2` in 2 bits, `hlit - 257` in 5 bits, `hdist - 1` in 5 bits, `hclen - 4` in 4 bits, where hclen counts entries of the order 16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15 up to the last nonzero length (at least 4). Then each of those lengths in 3 bits, the list of code length symbols with their codes, and finally the data and 256.\n\n**Check by hand.** For the empty file, your first byte must be `05` and `zlib.decompress(data, -15)` must give `b''`. Write a small reader that parses your own header and prints HLIT, HDIST, HCLEN and the lengths, and compare with what you meant to write.",
+      "solution_files": [
+        "deflate.py"
+      ]
+    },
+    {
+      "n": 10,
+      "id": "inflate",
+      "title": "Decompress",
+      "summary": "Read streams made by zlib.",
+      "lesson": "stages/10-inflate.md",
+      "test": "tests/s10.py",
+      "command": "python main.py inflate IN OUT",
+      "reading": [
+        {
+          "title": "RFC 1951, DEFLATE Compressed Data Format",
+          "url": "https://www.rfc-editor.org/rfc/rfc1951",
+          "where": "Section 3.2.3: the decoding loop in pseudocode, and the note that a copy may cross block boundaries and may overlap itself."
+        },
+        {
+          "title": "RFC 1951, DEFLATE Compressed Data Format",
+          "url": "https://www.rfc-editor.org/rfc/rfc1951",
+          "where": "Section 3.2.4, 'Non-compressed blocks': skipping to a byte boundary, then LEN and NLEN."
+        },
+        {
+          "title": "zlib puff.c, a small readable inflater",
+          "url": "https://github.com/madler/zlib/blob/master/contrib/puff/puff.c",
+          "where": "Functions stored(), decode(), construct() and codes() (about lines 160 to 530): a complete decoder with the error returns, and decode() reads a Huffman code bit by bit using counts per length."
+        },
+        {
+          "title": "zlib puff.c, a small readable inflater",
+          "url": "https://github.com/madler/zlib/blob/master/contrib/puff/puff.c",
+          "where": "Function dynamic() and its leading comment: reading the lengths with repeat codes, and which incomplete codes are legal."
+        },
+        {
+          "title": "Python documentation: zlib",
+          "url": "https://docs.python.org/3/library/zlib.html",
+          "where": "Under zlib.compressobj and Compress.flush, the flush modes Z_SYNC_FLUSH and Z_FULL_FLUSH, which make streams with several blocks to test on, and Decompress.unused_data and eof for checking where a stream ends."
+        }
+      ],
+      "hint": "**The key step.** Write a bit reader that returns one bit at a time, lowest bit of each byte first, and raises an error when the data is used up. To decode a Huffman symbol, start with a code of 0 and for each length 1, 2, 3 and up, shift the code left by one, add the next bit, and check whether it falls among the codes of that length. For each length, keep the first code value and the symbols of that length in canonical order; if the code minus the first code is less than the count of that length, the symbol is that far into the list. For a stored block, drop the rest of the byte, read LEN and NLEN low byte first, and compare. Copy matches one byte at a time from `distance` back in the output. Catch every error in one place and exit with 1.\n\n**Check by hand.** `01 05 00 fa ff` plus `Hello` must give `Hello`. Cut the last byte and your program must exit with a nonzero code. Then make streams with `zlib.compressobj(level, 8, -15)` for levels 0, 1 and 9 and decode each.",
+      "solution_files": [
+        "inflate.py"
+      ]
+    },
+    {
+      "n": 11,
+      "id": "gzip",
+      "title": "Make a real .gz file",
+      "summary": "Add the gzip header and a checksum, then swap files with gzip.",
+      "lesson": "stages/11-gzip.md",
+      "test": "tests/s11.py",
+      "command": "python main.py gzip IN OUT",
+      "reading": [
+        {
+          "title": "RFC 1952, GZIP File Format Specification",
+          "url": "https://www.rfc-editor.org/rfc/rfc1952",
+          "where": "Section 2.3, 'Member format': the picture of header, optional fields in order, compressed blocks, then CRC32 and ISIZE."
+        },
+        {
+          "title": "RFC 1952, GZIP File Format Specification",
+          "url": "https://www.rfc-editor.org/rfc/rfc1952",
+          "where": "Section 2.3.1, the FLG bits and the descriptions of XLEN, the zero ended name and comment, and CRC16; also section 2.1 for 'least significant byte first'."
+        },
+        {
+          "title": "RFC 1952, GZIP File Format Specification",
+          "url": "https://www.rfc-editor.org/rfc/rfc1952",
+          "where": "Section 8, 'Appendix: Sample CRC Code': how the table is made from the constant 0xedb88320, and the start and end of update_crc."
+        },
+        {
+          "title": "Python documentation: gzip",
+          "url": "https://docs.python.org/3/library/gzip.html",
+          "where": "gzip.compress and gzip.decompress: use them from a separate command to make test files and to check yours, never inside your program."
+        },
+        {
+          "title": "Python documentation: zlib",
+          "url": "https://docs.python.org/3/library/zlib.html",
+          "where": "zlib.crc32: for checking your own CRC32 values on a few inputs; calling it with just the data and the default start value of 0 gives the same result as the RFC procedure."
+        }
+      ],
+      "hint": "**The key step.** `gzip` writes the 10 bytes `1f 8b 08 00 00 00 00 00 00 ff`, then your stage 9 stream, then the CRC32 of the original data in 4 bytes low byte first, then the original length in 4 bytes low byte first. For the CRC: start with a value of all 32 bits set; for each byte, XOR it into the low 8 bits, then 8 times shift the value right by one, and if the bit shifted out was 1, XOR in `0xEDB88320`; at the end flip all 32 bits. `gunzip` checks the magic number and method, starts at byte 10, reads the flag byte, and skips in order: the extra field (2 byte length, then that many bytes), the name (to a zero byte), the comment (to a zero byte), and 2 bytes of header CRC. It inflates from there, takes 8 bytes after the end of the stream, and compares both numbers with what it computed.\n\n**Check by hand.** The CRC32 of `123456789` must be `0xCBF43926`, and your file for `abcabcabc` must end with `18 48 2d 46 09 00 00 00`. `python -c \"import gzip; print(gzip.decompress(open('out.gz','rb').read()))\"` must print the original.",
+      "solution_files": [
+        "gzipfile.py",
+        "crc32.py"
+      ]
+    }
+  ]
+}

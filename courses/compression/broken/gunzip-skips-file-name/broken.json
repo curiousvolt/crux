@@ -1,0 +1,4 @@
+{
+  "fails_stage": "gzip",
+  "why": "Assumes the header is always 10 bytes and ignores the optional name field"
+}

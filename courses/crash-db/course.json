@@ -1,0 +1,582 @@
+{
+  "slug": "crash-db",
+  "title": "Build a crash-proof database",
+  "summary": "Start with a small key-value store and finish with three copies that keep every confirmed write when one of them dies.",
+  "stages": [
+    {
+      "n": 1,
+      "id": "memory",
+      "title": "Keep data in memory",
+      "summary": "Answer SET, GET and DEL, and refuse bad commands.",
+      "lesson": "stages/01-memory.md",
+      "test": "tests/s01.py",
+      "command": "python main.py serve DIR",
+      "reading": [
+        {
+          "title": "Python tutorial: Data Structures, Dictionaries",
+          "url": "https://docs.python.org/3/tutorial/datastructures.html#dictionaries",
+          "where": "Read the Dictionaries section: how to store a value under a key, look it up, and delete a pair with del."
+        },
+        {
+          "title": "Python docs: re.fullmatch",
+          "url": "https://docs.python.org/3/library/re.html#re.fullmatch",
+          "where": "Read the entry for re.fullmatch: it returns a match only if the whole string fits the pattern, which is what checking a key or value needs."
+        },
+        {
+          "title": "Python Regular Expression HOWTO",
+          "url": "https://docs.python.org/3/howto/regex.html",
+          "where": "Read Simple patterns, including Matching characters and Repeating things, to write a pattern such as 1 to 100 characters from a set."
+        },
+        {
+          "title": "Python docs: print",
+          "url": "https://docs.python.org/3/library/functions.html#print",
+          "where": "Find the flush parameter: if flush is true the stream is forcibly flushed, which you need after each answer."
+        },
+        {
+          "title": "Python docs: sys.stdin",
+          "url": "https://docs.python.org/3/library/sys.html#sys.stdin",
+          "where": "Read the entry for sys.stdin, sys.stdout and sys.stderr: stdin is a text file object you can loop over line by line."
+        }
+      ],
+      "hint": "Two mistakes cause most failures here. First, splitting the whole line on spaces, which cuts a value that contains spaces. Split once, after the key. Second, forgetting to flush, so no answer appears. Check by hand: run `python main.py serve test_dir`, type `SET a b c`, then `GET a`. You should see `OK`, then `VALUE b c`. Then type `GET` alone, `SET a` and `SET a  b` (two spaces before b). Each must print a line starting with `ERR`, and the program must keep running. If nothing prints at all, add `flush=True` to every `print`.",
+      "solution_files": [
+        "store.py"
+      ]
+    },
+    {
+      "n": 2,
+      "id": "log",
+      "title": "Survive a crash",
+      "summary": "Write every change to a log and rebuild from it.",
+      "lesson": "stages/02-log.md",
+      "test": "tests/s02.py",
+      "command": "python main.py serve DIR",
+      "reading": [
+        {
+          "title": "Python tutorial: Reading and Writing Files",
+          "url": "https://docs.python.org/3/tutorial/inputoutput.html#reading-and-writing-files",
+          "where": "Read about mode b (binary) and about the with keyword, which closes the file for you."
+        },
+        {
+          "title": "Python tutorial: Saving structured data with json",
+          "url": "https://docs.python.org/3/tutorial/inputoutput.html#saving-structured-data-with-json",
+          "where": "Read how json.dumps turns data into text and json.loads turns it back, so one record can be one line."
+        },
+        {
+          "title": "Python docs: io, IOBase.flush",
+          "url": "https://docs.python.org/3/library/io.html#io.IOBase.flush",
+          "where": "Read the entry for flush(): it flushes the write buffers of the stream, which moves bytes out of your program."
+        },
+        {
+          "title": "SQLite: Write-Ahead Logging",
+          "url": "https://www.sqlite.org/wal.html",
+          "where": "Read section 2, How WAL Works: changes are appended to a separate log file and a commit is a special record appended to it."
+        },
+        {
+          "title": "Wikipedia: Write-ahead logging",
+          "url": "https://en.wikipedia.org/wiki/Write-ahead_logging",
+          "where": "Read the opening and the Functionality section on writing the log first so a change can be redone after a crash."
+        }
+      ],
+      "hint": "The usual mistake is answering OK before the record is flushed, or opening the log with mode w, which empties it at every start. Check by hand: start the program on a new folder, type `SET a 1`, wait for OK, then kill it hard (close the window or end the process in Task Manager, do not just end the input). Open DIR/wal.log in a text editor. If it is empty, flush is missing or comes after the answer. If the data is there but `GET a` says NONE after a restart, print each record your replay reads and see which one is skipped. DEL must be in the log too.",
+      "solution_files": [
+        "wal.py",
+        "store.py"
+      ]
+    },
+    {
+      "n": 3,
+      "id": "damage",
+      "title": "Survive a damaged log",
+      "summary": "Spot a torn or changed record with a checksum.",
+      "lesson": "stages/03-damage.md",
+      "test": "tests/s03.py",
+      "command": "python main.py serve DIR",
+      "reading": [
+        {
+          "title": "Python docs: zlib.crc32",
+          "url": "https://docs.python.org/3/library/zlib.html#zlib.crc32",
+          "where": "Read the entry for zlib.crc32: it computes a CRC checksum of the data and returns a number."
+        },
+        {
+          "title": "Wikipedia: Cyclic redundancy check",
+          "url": "https://en.wikipedia.org/wiki/Cyclic_redundancy_check",
+          "where": "Read the Introduction and the Data integrity section: a CRC is used to detect accidental changes to data."
+        },
+        {
+          "title": "SQLite: Atomic Commit In SQLite",
+          "url": "https://www.sqlite.org/atomiccommit.html",
+          "where": "Read section 6.2, Dealing With Garbage Written Into Journal Files: how a checksum on each record finds garbage."
+        },
+        {
+          "title": "SQLite file format",
+          "url": "https://www.sqlite.org/fileformat2.html",
+          "where": "Read section 4.2, Checksum Algorithm, and the table in 4.1, WAL File Format: each frame header holds checksums."
+        },
+        {
+          "title": "Python docs: io, IOBase.truncate",
+          "url": "https://docs.python.org/3/library/io.html#io.IOBase.truncate",
+          "where": "Read the entry for truncate(size): it resizes the file to size bytes, which cuts off a damaged tail."
+        }
+      ],
+      "hint": "Check the second half of the rule first: after a start with a damaged log, write `SET x 1`, stop the program, start it again and ask `GET x`. If it says NONE, you did not cut the damaged tail off the file, so the new record sits behind the bad bytes and is never reached. Then test the damage itself by hand: make a log with three SETs, stop the program, and in Python run `d = open('wal.log','rb').read()` then write back `d[:-3]`, or change one byte in the middle. Start the program: it must not crash, and nothing after the first bad record may appear. An exception from json.loads or from decoding bytes is also a likely cause.",
+      "solution_files": [
+        "wal.py"
+      ]
+    },
+    {
+      "n": 4,
+      "id": "sync",
+      "title": "Survive a power cut",
+      "summary": "Make sure data is on the disk before you say OK.",
+      "lesson": "stages/04-sync.md",
+      "test": "tests/s04.py",
+      "command": "python main.py serve DIR",
+      "reading": [
+        {
+          "title": "PRAGMA synchronous - SQLite",
+          "url": "https://www.sqlite.org/pragma.html#pragma_synchronous",
+          "where": "The section PRAGMA synchronous: what FULL promises, and why WAL mode needs fewer syncs."
+        },
+        {
+          "title": "Python docs: os.fsync",
+          "url": "https://docs.python.org/3/library/os.html#os.fsync",
+          "where": "Read the entry for os.fsync and its note: for a buffered file object f, call f.flush() first and then os.fsync(f.fileno())."
+        },
+        {
+          "title": "LWN: Ensuring data reaches disk",
+          "url": "https://lwn.net/Articles/457667/",
+          "where": "Read the sections I/O buffering and When Should You Fsync?, and the note that a newly created file may also need its directory synced."
+        },
+        {
+          "title": "Dan Luu: Files are hard",
+          "url": "https://danluu.com/file-consistency/",
+          "where": "Read the Crash Consistency section, a worked example of saving data safely and where fsync is needed."
+        },
+        {
+          "title": "SQLite: Atomic Commit In SQLite",
+          "url": "https://www.sqlite.org/atomiccommit.html",
+          "where": "Read section 2, Hardware Assumptions, and section 3.7, Flushing The Rollback Journal File To Mass Storage."
+        },
+        {
+          "title": "SQLite: Atomic Commit In SQLite, incomplete flushes",
+          "url": "https://www.sqlite.org/atomiccommit.html",
+          "where": "Read section 9.2, Incomplete Disk Flushes: what goes wrong when a disk or system lies about a flush."
+        }
+      ],
+      "hint": "The order must be write, flush, fsync, then print OK, and it must hold on every code path that changes a file. Check by hand: temporarily wrap the call, for example `real = os.fsync` and then `os.fsync = lambda fd: (print('fsync', file=sys.stderr), real(fd))[1]`. Run `serve`, type three SETs and watch stderr. You should see one fsync line before each OK. If a SET shows none, a path skips the sync. Also check the code that cuts off a damaged tail: it must sync too. Syncing without flush first can leave data in your own buffer.",
+      "solution_files": [
+        "wal.py"
+      ],
+      "timing": true
+    },
+    {
+      "n": 5,
+      "id": "atomic",
+      "title": "All or nothing",
+      "summary": "Group changes so that a crash never leaves half of them.",
+      "lesson": "stages/05-atomic.md",
+      "test": "tests/s05.py",
+      "command": "python main.py serve DIR",
+      "reading": [
+        {
+          "title": "SQLite: Transaction control",
+          "url": "https://www.sqlite.org/lang_transaction.html",
+          "where": "Read section 2, Transactions: BEGIN starts one and it lasts until COMMIT or ROLLBACK."
+        },
+        {
+          "title": "Wikipedia: ACID",
+          "url": "https://en.wikipedia.org/wiki/ACID",
+          "where": "Read Characteristics, Atomicity, and Examples, Atomicity: a transaction is either fully applied or not at all."
+        },
+        {
+          "title": "SQLite: Atomic Commit In SQLite",
+          "url": "https://www.sqlite.org/atomiccommit.html",
+          "where": "Read section 1, Introduction: what an atomic commit is, and why a crash must not leave half of one."
+        },
+        {
+          "title": "SQLite: Write-Ahead Logging",
+          "url": "https://www.sqlite.org/wal.html",
+          "where": "Read section 2, How WAL Works: a commit happens when one special record is appended to the log."
+        },
+        {
+          "title": "SQLite: Atomic Commit In SQLite, rollback",
+          "url": "https://www.sqlite.org/atomiccommit.html",
+          "where": "Read section 4.1, When Something Goes Wrong, to see how an unfinished change is undone after a crash."
+        }
+      ],
+      "hint": "The likely mistake is that a transaction reaches the log in more than one piece. Check by hand: run `serve` on a new folder, type `BEGIN`, `SET a 1`, `SET b 2` and look at the size of wal.log: it must not have grown. Type `COMMIT` and look again: one record (one write and one sync) must have been added. Then stop the program, cut a few bytes off the end of wal.log and restart: `a` and `b` must both be missing, never just one. Also check that a second BEGIN and a COMMIT with nothing open both print ERR and leave the open transaction as it was.",
+      "solution_files": [
+        "store.py"
+      ]
+    },
+    {
+      "n": 6,
+      "id": "compact",
+      "title": "Throw away old versions",
+      "summary": "Shrink the log without a moment of danger.",
+      "lesson": "stages/06-compact.md",
+      "test": "tests/s06.py",
+      "command": "python main.py serve DIR",
+      "reading": [
+        {
+          "title": "Python docs: os.replace",
+          "url": "https://docs.python.org/3/library/os.html#os.replace",
+          "where": "Read the entry for os.replace: it renames src to dst and replaces dst silently if it exists; a successful rename is atomic."
+        },
+        {
+          "title": "Bitcask design paper (Riak)",
+          "url": "https://riak.com/assets/bitcask-intro.pdf",
+          "where": "Read the part on merging: a process for compaction that merges old data files into new ones holding only live values."
+        },
+        {
+          "title": "Wikipedia: Log-structured merge-tree",
+          "url": "https://en.wikipedia.org/wiki/Log-structured_merge-tree",
+          "where": "Read the Write operation: a merge process consolidates entries and removes obsolete ones."
+        },
+        {
+          "title": "LWN: Ensuring data reaches disk",
+          "url": "https://lwn.net/Articles/457667/",
+          "where": "Read the atomic replace steps under When Should You Fsync?: write the new file, fsync it, rename it over the old one, fsync the directory."
+        },
+        {
+          "title": "Python docs: pathlib, Path.unlink",
+          "url": "https://docs.python.org/3/library/pathlib.html#pathlib.Path.unlink",
+          "where": "Read the entry for unlink and its missing_ok parameter, useful for deleting a leftover file at start."
+        }
+      ],
+      "hint": "Look at three things. One: do you write the new data to a separate file, not into the old log? Two: do you sync that new file and close every open handle on the old log before os.replace? On Windows the replace fails or loses data if you skip this. Three: do you reopen the log afterwards and delete any leftover temporary file at start? Check by hand: write 100 SETs of one key with values of 30 characters, note the folder size, run COMPACT, then add up all files in the folder: they must be at most 4 times the size of the live key and value plus 4096. Then put a junk file named like your temporary file in the folder and start the program: it must start and answer correctly.",
+      "solution_files": [
+        "store.py"
+      ]
+    },
+    {
+      "n": 7,
+      "id": "timeout",
+      "title": "Notice a missing leader",
+      "summary": "Start a cluster member that asks for votes.",
+      "lesson": "stages/07-timeout.md",
+      "test": "tests/s07.py",
+      "command": "python main.py node ID IDS DIR",
+      "reading": [
+        {
+          "title": "The Raft paper (extended version)",
+          "url": "https://raft.github.io/raft.pdf",
+          "where": "Read section 5.1, Raft basics (the three states, terms), then section 5.2, Leader election, up to where it explains randomized election timeouts."
+        },
+        {
+          "title": "The Secret Lives of Data: Raft",
+          "url": "http://thesecretlivesofdata.com/raft/",
+          "where": "Press Continue and read Protocol Overview, then Leader Election: it shows a follower becoming a candidate when its timer runs out."
+        },
+        {
+          "title": "Raft visualization (RaftScope)",
+          "url": "https://raft.github.io/raftscope/index.html",
+          "where": "Open the visualization from the Raft site, watch five servers time out and hold elections, and read the keyboard shortcut panel (? opens help)."
+        },
+        {
+          "title": "Python docs: random.randint",
+          "url": "https://docs.python.org/3/library/random.html#random.randint",
+          "where": "Read the entry for randint(a, b): both ends are included, so randint(10, 20) can return 10 and 20."
+        },
+        {
+          "title": "Python docs: json",
+          "url": "https://docs.python.org/3/library/json.html",
+          "where": "Read the entries for json.dumps and json.loads, and the separators note on compact output."
+        }
+      ],
+      "hint": "Test by hand without any test program. Start `python main.py node 1 1,2,3 d1`, then paste one line `{\"type\": \"tick\"}` at a time. After each line you must see `{\"type\": \"done\"}`. Count the ticks until two vote_request lines appear: it must be a number from 10 to 20, and the next election must come after another 10 to 20 ticks with term higher by one. Repeat the whole run several times: the counts should differ. If the program prints nothing, check that `ready` and every line are flushed. If the first request comes too early or late, check if you count a tick before or after the check.",
+      "solution_files": [
+        "raft.py"
+      ]
+    },
+    {
+      "n": 8,
+      "id": "vote",
+      "title": "Vote safely",
+      "summary": "Give one vote per term, and only to a member with enough data.",
+      "lesson": "stages/08-vote.md",
+      "test": "tests/s08.py",
+      "command": "python main.py node ID IDS DIR",
+      "reading": [
+        {
+          "title": "The Raft paper (extended version)",
+          "url": "https://raft.github.io/raft.pdf",
+          "where": "In Figure 2 find the box RequestVote RPC and its receiver implementation, and the rules for all servers about a higher term."
+        },
+        {
+          "title": "The Raft paper (extended version)",
+          "url": "https://raft.github.io/raft.pdf",
+          "where": "Read section 5.4.1, Election restriction: why a candidate with a less up-to-date log is refused."
+        },
+        {
+          "title": "The Secret Lives of Data: Raft",
+          "url": "http://thesecretlivesofdata.com/raft/",
+          "where": "Read Leader Election: each member votes once, and a majority wins."
+        },
+        {
+          "title": "Students' Guide to Raft",
+          "url": "https://thesquareplanet.com/blog/students-guide-to-raft/",
+          "where": "Read the headings Incorrect RPC handlers and Term confusion: the most common mistakes in vote and term handling."
+        },
+        {
+          "title": "Raft visualization (RaftScope)",
+          "url": "https://raft.github.io/raftscope/index.html",
+          "where": "Open the visualization and press A to align election timers and encourage a split vote, then watch the candidates split the votes."
+        }
+      ],
+      "hint": "Run these lines by hand against a fresh member 2 and compare the answers. A vote_request with term 1, candidate 1 should be granted. The same line again should be granted again. Term 1, candidate 3 should be refused. Term 2, candidate 3 should be granted. A late term 1, candidate 1 should be refused, with your term (2) in the reply. If the term 2 request is refused, you did not clear your vote when the term went up. If the reply shows the old term, update your term before you build the reply. Also check that a grant restarts the election timer.",
+      "solution_files": [
+        "raft.py"
+      ]
+    },
+    {
+      "n": 9,
+      "id": "leader",
+      "title": "Elect a leader",
+      "summary": "Win a majority and keep the others informed.",
+      "lesson": "stages/09-leader.md",
+      "test": "tests/s09.py",
+      "command": "python main.py node ID IDS DIR",
+      "reading": [
+        {
+          "title": "The Raft paper (extended version)",
+          "url": "https://raft.github.io/raft.pdf",
+          "where": "Re-read section 5.2, Leader election: how a candidate wins, how it learns of a leader, and how split votes end."
+        },
+        {
+          "title": "The Secret Lives of Data: Raft",
+          "url": "http://thesecretlivesofdata.com/raft/",
+          "where": "Read Leader Election again, and watch the heartbeats a leader sends to keep followers quiet."
+        },
+        {
+          "title": "MIT 6.5840 Lab 3: Raft",
+          "url": "https://pdos.csail.mit.edu/6.824/labs/lab-raft1.html",
+          "where": "Read Part 3A: leader election, and its hints on heartbeats and election timeouts."
+        },
+        {
+          "title": "Students' Guide to Raft",
+          "url": "https://thesquareplanet.com/blog/students-guide-to-raft/",
+          "where": "Read the Livelocks section: causes of elections that never settle, such as resetting the timer at the wrong moments."
+        },
+        {
+          "title": "The Raft paper (extended version)",
+          "url": "https://raft.github.io/raft.pdf",
+          "where": "Read section 5.6, Timing and availability: why timeouts must be well above message time."
+        }
+      ],
+      "hint": "If elections never stop, look at what resets the election timer: a follower must reset it on every valid append_request, and a leader must send heartbeats at least every 3 ticks. If two leaders appear in one term, you are counting votes from old terms or the same voter twice. Check by hand with `python cluster.py`: type `status` and note the leader and term. Type `kill N` for the leader, wait a few seconds, then `status`: a new leader with a higher term should appear, and the term must stop rising after that. Then `start N`: it must come back as a follower in the same term as the others.",
+      "solution_files": [
+        "raft.py"
+      ]
+    },
+    {
+      "n": 10,
+      "id": "replicate",
+      "title": "Copy the log",
+      "summary": "Give every member the same history.",
+      "lesson": "stages/10-replicate.md",
+      "test": "tests/s10.py",
+      "command": "python main.py node ID IDS DIR",
+      "reading": [
+        {
+          "title": "The Raft paper (extended version)",
+          "url": "https://raft.github.io/raft.pdf",
+          "where": "Read section 5.3, Log replication, including the Log Matching Property and how a leader backs up nextIndex for a follower."
+        },
+        {
+          "title": "The Raft paper (extended version)",
+          "url": "https://raft.github.io/raft.pdf",
+          "where": "In Figure 2 read the AppendEntries RPC box, especially receiver implementation steps 1 to 5."
+        },
+        {
+          "title": "The Secret Lives of Data: Raft",
+          "url": "http://thesecretlivesofdata.com/raft/",
+          "where": "Read Log Replication: how entries flow from the leader to the followers."
+        },
+        {
+          "title": "Students' Guide to Raft",
+          "url": "https://thesquareplanet.com/blog/students-guide-to-raft/",
+          "where": "Read Incorrect RPC handlers: truncating the log only on a real conflict, and what to do with repeated messages."
+        },
+        {
+          "title": "MIT 6.5840 Lab 3: Raft",
+          "url": "https://pdos.csail.mit.edu/6.824/labs/lab-raft1.html",
+          "where": "Read the introduction and Part 3B: log, to see how a log and its indexes are expected to behave."
+        }
+      ],
+      "hint": "The classic mistake is removing entries that should stay. Check by hand with one fresh follower. Send an append_request with prev_index 0 and two entries of term 1: expect ok true and match 2, and status last_index 2. Send one with prev_index 5: expect ok false and match 0. Send the first message again but with only the first entry: expect ok true, match 1 and last_index still 2. If last_index fell to 1, you cut the log without a real conflict. Only remove an entry if the term at the same index is different. On the leader side, after an ok false reply of its term you must see a new append_request at once with prev_index one lower.",
+      "solution_files": [
+        "raft.py"
+      ]
+    },
+    {
+      "n": 11,
+      "id": "commit",
+      "title": "Know what is safe",
+      "summary": "Answer a client only when a majority has the data.",
+      "lesson": "stages/11-commit.md",
+      "test": "tests/s11.py",
+      "command": "python main.py node ID IDS DIR",
+      "reading": [
+        {
+          "title": "The Raft paper (extended version)",
+          "url": "https://raft.github.io/raft.pdf",
+          "where": "Read section 5.4.2, Committing entries from previous terms, with Figure 8, and the rule that only entries of the current term are committed by counting."
+        },
+        {
+          "title": "The Raft paper (extended version)",
+          "url": "https://raft.github.io/raft.pdf",
+          "where": "Read section 5.3 again for the definition of a committed entry and how followers learn the commit index."
+        },
+        {
+          "title": "The Secret Lives of Data: Raft",
+          "url": "http://thesecretlivesofdata.com/raft/",
+          "where": "Read Log Replication again, noting when the leader waits for a majority before it commits."
+        },
+        {
+          "title": "Students' Guide to Raft",
+          "url": "https://thesquareplanet.com/blog/students-guide-to-raft/",
+          "where": "Read Failure to follow The Rules and Applying client operations, on commit and apply order."
+        },
+        {
+          "title": "Raft visualization (RaftScope)",
+          "url": "https://raft.github.io/raftscope/index.html",
+          "where": "Open the visualization, press C to send a client request to the leader and watch the entry spread and commit."
+        }
+      ],
+      "hint": "Check three things by hand. One: in a cluster of 3, a reply must not come before one follower has said ok true. Use `python cluster.py`, `set a 1` and then `get a`: they should answer, and `status` should show committed equal to entries on every member after a moment. Two: a follower's commit must never be above its last_index. Print both on each append_request you handle. Three: the commit rule needs the entry at the new commit index to have the leader's current term. If your leader commits an entry of an older term by counting copies, change the rule. Also check you apply with one counter that only moves up.",
+      "solution_files": [
+        "raft.py",
+        "machine.py"
+      ]
+    },
+    {
+      "n": 12,
+      "id": "restart",
+      "title": "Come back after a crash",
+      "summary": "Save what a member must never forget.",
+      "lesson": "stages/12-restart.md",
+      "test": "tests/s12.py",
+      "command": "python main.py node ID IDS DIR",
+      "reading": [
+        {
+          "title": "The Raft paper (extended version)",
+          "url": "https://raft.github.io/raft.pdf",
+          "where": "In Figure 2 read the Persistent state on all servers box: currentTerm, votedFor and log."
+        },
+        {
+          "title": "The Raft paper (extended version)",
+          "url": "https://raft.github.io/raft.pdf",
+          "where": "Read section 5.5, Follower and candidate crashes, on why RPCs can be repeated safely after a restart."
+        },
+        {
+          "title": "MIT 6.5840 Lab 3: Raft",
+          "url": "https://pdos.csail.mit.edu/6.824/labs/lab-raft1.html",
+          "where": "Read Part 3C: persistence, which says what must be saved and when."
+        },
+        {
+          "title": "Python docs: os.fsync",
+          "url": "https://docs.python.org/3/library/os.html#os.fsync",
+          "where": "Read the note on flush then fsync for a buffered file object."
+        },
+        {
+          "title": "LWN: Ensuring data reaches disk",
+          "url": "https://lwn.net/Articles/457667/",
+          "where": "Read When Should You Fsync? to decide which saves need a sync before you answer."
+        }
+      ],
+      "hint": "The mistake is nearly always the order: save and sync first, print after. Check by hand: start a member, send a vote_request with term 5 for candidate 1 and see granted true. Kill the process hard. Start it again on the same folder and send term 5 for candidate 3: the answer must be granted false, and `status` must show term 5. If it shows term 0, the term and vote were not saved, or were saved after the print, or you never called fsync. Look inside the folder: records must appear after every input line that changed term, vote or log. After a restart, status must show commit 0, then the leader's next message must bring it back.",
+      "solution_files": [
+        "raft.py",
+        "wal.py"
+      ]
+    },
+    {
+      "n": 13,
+      "id": "once",
+      "title": "Do it exactly once",
+      "summary": "Handle a repeated request without repeating its effect.",
+      "lesson": "stages/13-once.md",
+      "test": "tests/s13.py",
+      "command": "python main.py node ID IDS DIR",
+      "reading": [
+        {
+          "title": "The Raft paper (extended version)",
+          "url": "https://raft.github.io/raft.pdf",
+          "where": "Read section 8, Client interaction, the part where clients assign unique serial numbers to requests and the state machine tracks the latest one."
+        },
+        {
+          "title": "Students' Guide to Raft",
+          "url": "https://thesquareplanet.com/blog/students-guide-to-raft/",
+          "where": "Read the sections Applying client operations and Duplicate detection."
+        },
+        {
+          "title": "MIT 6.5840 Lab 4: Fault-tolerant Key/Value Service",
+          "url": "https://pdos.csail.mit.edu/6.824/labs/lab-kvraft1.html",
+          "where": "Read the part on duplicate requests and client resending: a client may re-send, so each request must run only once."
+        },
+        {
+          "title": "Stripe: Designing robust and predictable APIs with idempotency",
+          "url": "https://stripe.com/blog/idempotency",
+          "where": "Read Guaranteeing exactly once semantics: a client retries with the same ID so the server can recognise it."
+        },
+        {
+          "title": "The Raft paper (extended version)",
+          "url": "https://raft.github.io/raft.pdf",
+          "where": "In Figure 2 read the Rules for Servers, All Servers: if commitIndex is above lastApplied, apply the next entry. Then read State Machine Safety in Figure 3."
+        }
+      ],
+      "hint": "Use ADD, since a double effect shows plainly. Check by hand: send `ADD n 5` with client c1, seq 1, then send the same request again with a new id and the same seq. The value must stay 5 and the second reply must say 5. Then the harder case: with a leader and followers driven by hand, send seq 2 twice before the first is committed, so the log gets two entries for the same request. After both are applied, n must have grown once. If it grew twice, you check for repeats only when the request arrives. The check that counts is the one when an entry is applied. After a restart, the table of latest seq per client must be rebuilt by applying the log again.",
+      "solution_files": [
+        "raft.py",
+        "machine.py"
+      ]
+    },
+    {
+      "n": 14,
+      "id": "chaos",
+      "title": "Survive everything",
+      "summary": "Run the whole cluster through kills, power cuts and a broken network.",
+      "lesson": "stages/14-chaos.md",
+      "test": "tests/s14.py",
+      "command": "python main.py node ID IDS DIR",
+      "reading": [
+        {
+          "title": "Jepsen: Linearizability",
+          "url": "https://jepsen.io/consistency/models/linearizable",
+          "where": "Read the opening: every operation appears to take effect atomically in an order that respects real time."
+        },
+        {
+          "title": "Jepsen: etcd 3.4.3",
+          "url": "https://jepsen.io/analyses/etcd-3.4.3",
+          "where": "Read section 2, Test Design, and section 3, Results, to see how a real Raft-based database was tested and what failures were found."
+        },
+        {
+          "title": "Wikipedia: Fallacies of distributed computing",
+          "url": "https://en.wikipedia.org/wiki/Fallacies_of_distributed_computing",
+          "where": "Read the list of fallacies under The fallacies, starting with the network is reliable."
+        },
+        {
+          "title": "Students' Guide to Raft",
+          "url": "https://thesquareplanet.com/blog/students-guide-to-raft/",
+          "where": "Read Debugging Raft and Hairy corner-cases for habits that find the rare bugs."
+        },
+        {
+          "title": "Python docs: subprocess",
+          "url": "https://docs.python.org/3/library/subprocess.html",
+          "where": "Read Popen Objects: Popen.stdin, Popen.stdout and Popen.kill, which is how cluster.py starts and stops your members."
+        }
+      ],
+      "hint": "Do not guess. Read the failure message to see what was run, then repeat it by hand with `python cluster.py` using kill and start. Check the usual causes one by one: is every vote, term and entry saved and synced before the message that depends on it; does a leader step down when it sees a higher term; is an old-term entry never committed by counting copies; are stale replies from old terms ignored; is a repeated request applied only once. Print one line to stderr for every change of role, term and commit, and read the lines before the failure. After each fix run all earlier stages again, because a fix can break one of them.",
+      "solution_files": [
+        "raft.py",
+        "machine.py",
+        "wal.py"
+      ]
+    }
+  ],
+  "self_checks": [
+    "oracle/porcupine_check.py"
+  ]
+}

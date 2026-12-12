@@ -1,0 +1,4 @@
+{
+  "fails_stage": "frequencies",
+  "why": "Prints the counts in the order the bytes first appear instead of increasing byte order"
+}

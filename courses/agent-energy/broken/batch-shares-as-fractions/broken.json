@@ -1,0 +1,4 @@
+{
+  "fails_stage": "batch",
+  "why": "Shares are fractions (0 to 1) instead of percent"
+}

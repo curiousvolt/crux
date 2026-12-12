@@ -1,0 +1,4 @@
+{
+  "fails_stage": "measure",
+  "why": "Subtracts the idle power without multiplying by the seconds"
+}

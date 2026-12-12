@@ -1,0 +1,4 @@
+{
+  "fails_stage": "fast",
+  "why": "Every load and store in Ring uses memory_order_seq_cst, the default, so each publish is a full fence"
+}

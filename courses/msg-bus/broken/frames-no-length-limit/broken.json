@@ -1,0 +1,4 @@
+{
+  "fails_stage": "frames",
+  "why": "Never checks the upper limit of the frame length and waits for the whole body"
+}

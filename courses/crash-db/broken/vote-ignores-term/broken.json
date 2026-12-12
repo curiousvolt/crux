@@ -1,0 +1,4 @@
+{
+  "fails_stage": "vote",
+  "why": "Does not compare the term of the request with its own"
+}

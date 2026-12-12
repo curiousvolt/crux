@@ -1,0 +1,527 @@
+{
+  "slug": "agent-energy",
+  "title": "Build an agent energy calculator",
+  "summary": "Start with one model call and finish with a tool that weighs the energy of agent designs against the quality of their work.",
+  "stages": [
+    {
+      "n": 1,
+      "id": "measure",
+      "title": "Measure one call",
+      "summary": "Turn a GPU's energy counter into the joules a call really used.",
+      "lesson": "stages/01-measure.md",
+      "test": "tests/s01.py",
+      "command": "python main.py measure IN",
+      "reading": [
+        {
+          "title": "NVML API reference: Device Queries",
+          "url": "https://docs.nvidia.com/deploy/nvml-api/api/group__nvmlDeviceQueries.html",
+          "where": "Find nvmlDeviceGetTotalEnergyConsumption: it returns total energy of the GPU in millijoules since the driver was last reloaded, which is the counter used in this stage."
+        },
+        {
+          "title": "OpenStax University Physics Vol. 1, 7.4 Power",
+          "url": "https://openstax.org/books/university-physics-volume-1/pages/7-4-power",
+          "where": "Read the opening definition of power as the rate of doing work and the unit: one watt is one joule per second."
+        },
+        {
+          "title": "U.S. EIA glossary, entry for kilowatthour",
+          "url": "https://www.eia.gov/tools/glossary/index.php?id=K",
+          "where": "Read the kilowatthour entry: one kilowatt kept up for one hour, which is the same idea as the watt-hour column in this course."
+        },
+        {
+          "title": "Python tutorial, 7.2 Reading and Writing Files",
+          "url": "https://docs.python.org/3/tutorial/inputoutput.html",
+          "where": "See the 'with open' pattern and, in 7.2.1, how to read a file line by line with 'for line in f'."
+        },
+        {
+          "title": "Python tutorial, 4.8 Defining Functions",
+          "url": "https://docs.python.org/3/tutorial/controlflow.html",
+          "where": "Read 4.8 for how to define a function that takes values and returns a result."
+        }
+      ],
+      "hint": "The meter counts millijoules, so divide `after - before` by 1000 to get joules. The idle part is `idle_watts * seconds`. Subtract it, then keep the larger of that result and 0.\n\nHand check: `1000000 1250000 10 24`. The meter rose by 250 J. Idle explains 24 * 10 = 240 J. The answer is 10.0. For `5000 5800 2 24` the meter rose 0.8 J, idle is 48 J, so the answer is 0.",
+      "solution_files": [
+        "measure.py"
+      ]
+    },
+    {
+      "n": 2,
+      "id": "context",
+      "title": "Count the looking back",
+      "summary": "Find out how much a model rereads while it writes.",
+      "lesson": "stages/02-context.md",
+      "test": "tests/s02.py",
+      "command": "python main.py context P C",
+      "reading": [
+        {
+          "title": "Hugging Face blog, Continuous batching from first principles",
+          "url": "https://huggingface.co/blog/continuous_batching",
+          "where": "Read the Attention and KV-cache sections for prefill (whole prompt at once) versus decoding (one token at a time)."
+        },
+        {
+          "title": "Hugging Face Transformers, KV cache (Cache strategies)",
+          "url": "https://huggingface.co/docs/transformers/kv_cache",
+          "where": "Read the first two paragraphs: the model predicts one token at a time and a KV cache stores earlier work so it need not be recomputed."
+        },
+        {
+          "title": "Kwon et al., Efficient Memory Management for LLM Serving with PagedAttention (arXiv 2309.06180)",
+          "url": "https://arxiv.org/abs/2309.06180",
+          "where": "Read the abstract: each request's KV cache is large and grows during generation, and wasted memory limits how many requests can be batched."
+        },
+        {
+          "title": "Hugging Face Transformers, Tokenization algorithms",
+          "url": "https://huggingface.co/docs/transformers/tokenizer_summary",
+          "where": "Read the opening paragraphs: text is split into subword pieces, so common words are one token and rare words are several."
+        },
+        {
+          "title": "Python tutorial, 4.2 for Statements",
+          "url": "https://docs.python.org/3/tutorial/controlflow.html",
+          "where": "Read 4.2 for looping over a range of numbers or lines to build a sum."
+        }
+      ],
+      "hint": "For `exact`, loop j from 1 to C and add `P + j - 1` each time. For `formula`, compute `P*C + C*C/2` with no loop. Keep the formula in its own function, since later stages call it.\n\nHand check: P = 3, C = 2. The loop adds 3 and 4, giving 7. The formula gives 3*2 + 2*2/2 = 8.",
+      "solution_files": [
+        "energy.py"
+      ]
+    },
+    {
+      "n": 3,
+      "id": "call",
+      "title": "Price one call",
+      "summary": "Split the energy of a call into reading, writing and looking back.",
+      "lesson": "stages/03-call.md",
+      "test": "tests/s03.py",
+      "command": "python main.py call COEFFS P C",
+      "reading": [
+        {
+          "title": "Wu et al., Prefill, Decode, and Context: A Measured Energy Law for Agentic LLM Serving (NeurIPS 2026 workshop listing)",
+          "url": "https://neurips.cc/virtual/2026/170701",
+          "where": "Read the abstract: a per-call energy model with a prefill term, a decode term and a KV-cache context term, and the remark that a decode token costs hundreds of times a prefill token at batch size 1."
+        },
+        {
+          "title": "Hugging Face Transformers, KV cache (Cache strategies)",
+          "url": "https://huggingface.co/docs/transformers/kv_cache",
+          "where": "Read the first two paragraphs: the model predicts one token at a time and a KV cache stores earlier work so it need not be recomputed."
+        },
+        {
+          "title": "Hugging Face blog, Continuous batching from first principles",
+          "url": "https://huggingface.co/blog/continuous_batching",
+          "where": "Read the Attention and KV-cache sections for prefill (whole prompt at once) versus decoding (one token at a time)."
+        },
+        {
+          "title": "Python tutorial, 15 Floating-Point Arithmetic: Issues and Limitations",
+          "url": "https://docs.python.org/3/tutorial/floatingpoint.html",
+          "where": "Read why 0.1 cannot be stored exactly in binary, which explains digits such as 14.959999999999999 in printed results."
+        },
+        {
+          "title": "Python documentation, json",
+          "url": "https://docs.python.org/3/library/json.html",
+          "where": "See json.load, which reads a JSON file into a dictionary."
+        }
+      ],
+      "hint": "Read the three rates from the JSON. Prefill is `eP*P`. Decode is `eC*C`. Context is `eKV*K`, where K is the stage 2 formula `P*C + C*C/2`, not the exact sum. Total is the three added. Print the four lines in the stated order.\n\nHand check with the sample rates, P = 10, C = 4: K = 10*4 + 8 = 48. Prefill 0.16, decode 21.5, context 48 * 1.7e-5 = 0.000816, total 21.660816.",
+      "solution_files": [
+        "energy.py"
+      ]
+    },
+    {
+      "n": 4,
+      "id": "task",
+      "title": "Add up a task",
+      "summary": "Price a task made of many calls, without the usual mistake.",
+      "lesson": "stages/04-task.md",
+      "test": "tests/s04.py",
+      "command": "python main.py task COEFFS CALLS",
+      "reading": [
+        {
+          "title": "Wu et al., Prefill, Decode, and Context: A Measured Energy Law for Agentic LLM Serving (NeurIPS 2026 workshop listing)",
+          "url": "https://neurips.cc/virtual/2026/170701",
+          "where": "Read the abstract for the three-term law fitted to energy from many calls, which is the law this stage applies to a list of calls."
+        },
+        {
+          "title": "Anthropic, Building effective agents",
+          "url": "https://www.anthropic.com/engineering/building-effective-agents",
+          "where": "Read 'What are agents?' for the idea of a model in a loop that uses tools, which is why a task is a list of calls."
+        },
+        {
+          "title": "Python documentation, json",
+          "url": "https://docs.python.org/3/library/json.html",
+          "where": "See json.load, which reads a JSON file into a dictionary."
+        },
+        {
+          "title": "Python tutorial, 7.2 Reading and Writing Files",
+          "url": "https://docs.python.org/3/tutorial/inputoutput.html",
+          "where": "See the 'with open' pattern and, in 7.2.1, how to read a file line by line with 'for line in f'."
+        },
+        {
+          "title": "Python documentation, built-in functions",
+          "url": "https://docs.python.org/3/library/functions.html",
+          "where": "Look up sum(), max() with its key argument, sorted() and abs(), which cover most of the arithmetic in these stages."
+        }
+      ],
+      "hint": "Go through the lines one at a time. For each call add 1 to the call count, add P to the prompt total, add C to the completion total, and add that call's own `P*C + C*C/2` to reads. Only after the loop work out `total = eP*prompt + eC*completion + eKV*reads`.\n\nHand check: calls `100 10` and `10 100`. Reads are 1050 + 6000 = 7050. Working from the totals (110 and 110) would give 18150, which is wrong.",
+      "solution_files": [
+        "energy.py"
+      ]
+    },
+    {
+      "n": 5,
+      "id": "fit",
+      "title": "Find the rates yourself",
+      "summary": "Work out the three rates from measurements.",
+      "lesson": "stages/05-fit.md",
+      "test": "tests/s05.py",
+      "command": "python main.py fit RECORDS",
+      "reading": [
+        {
+          "title": "Wikipedia, Ordinary least squares",
+          "url": "https://en.wikipedia.org/wiki/Ordinary_least_squares",
+          "where": "Find 'Matrix/vector formulation' for the normal equations, and the paragraph on the constant term about a fit forced through the origin."
+        },
+        {
+          "title": "OpenStax Introductory Statistics, 12.3 The Regression Equation",
+          "url": "https://openstax.org/books/introductory-statistics/pages/12-3-the-regression-equation",
+          "where": "Read how the best line is the one that minimizes the sum of squared errors, and how r squared measures the share of variation explained."
+        },
+        {
+          "title": "OpenStax Algebra and Trigonometry, 11.6 Solving Systems with Gaussian Elimination",
+          "url": "https://openstax.org/books/algebra-and-trigonometry/pages/11-6-solving-systems-with-gaussian-elimination",
+          "where": "See the three row operations and Example 7, a 3 by 3 system solved by row operations and back-substitution."
+        },
+        {
+          "title": "Wikipedia, Gaussian elimination",
+          "url": "https://en.wikipedia.org/wiki/Gaussian_elimination",
+          "where": "Read 'Row operations' for the steps, and '4.2 Numeric instability' for why tiny pivots and very different sizes cause trouble."
+        },
+        {
+          "title": "Python tutorial, 15 Floating-Point Arithmetic: Issues and Limitations",
+          "url": "https://docs.python.org/3/tutorial/floatingpoint.html",
+          "where": "Read why 0.1 cannot be stored exactly in binary, which explains digits such as 14.959999999999999 in printed results."
+        }
+      ],
+      "hint": "Least squares leads to three equations, one per rate. Make a table with 3 rows and 4 columns. Entry at row i, column j (columns 1 to 3) is the sum over all records of column i times column j, where the columns are P, C and K. The fourth entry of row i is the sum over records of column i times E. Solve that table by elimination, swapping in the largest pivot, then back-substitute.\n\nTo bring columns to a similar size, divide each column of P, C, K by its largest value before building the table. After solving, divide each answer by the largest value of its own column to get the real rate.\n\nHand check, unscaled, for the four sample records `1000 100 105000 555.285`, `2000 200 420000 1114.14`, `500 400 280000 2162.76`, `4000 50 201250 336.17125`: row 1 of the table is 21250000, 900000, 1890000000 and 5209630. The final rates are 0.016, 5.375 and 1.7e-5.",
+      "solution_files": [
+        "fit.py"
+      ]
+    },
+    {
+      "n": 6,
+      "id": "score",
+      "title": "Check your law",
+      "summary": "Measure how far your predictions are from the truth.",
+      "lesson": "stages/06-score.md",
+      "test": "tests/s06.py",
+      "command": "python main.py score COEFFS RECORDS",
+      "reading": [
+        {
+          "title": "OpenStax Introductory Statistics, 12.3 The Regression Equation",
+          "url": "https://openstax.org/books/introductory-statistics/pages/12-3-the-regression-equation",
+          "where": "Read how the best line is the one that minimizes the sum of squared errors, and how r squared measures the share of variation explained."
+        },
+        {
+          "title": "Wikipedia, Coefficient of determination",
+          "url": "https://en.wikipedia.org/wiki/Coefficient_of_determination",
+          "where": "In 'Definitions', find R squared as 1 minus the residual sum of squares over the total sum of squares, the formula used in this stage."
+        },
+        {
+          "title": "Wikipedia, Median",
+          "url": "https://en.wikipedia.org/wiki/Median",
+          "where": "In 'Finite set of numbers', see the median of an even count as the mean of the two middle values; 'Uses' covers why the median resists extreme values."
+        },
+        {
+          "title": "Python documentation, statistics.median",
+          "url": "https://docs.python.org/3/library/statistics.html",
+          "where": "Find median(): for an even number of values it averages the two middle ones. Use it to check your own answer, not in your solution."
+        },
+        {
+          "title": "Python documentation, built-in functions",
+          "url": "https://docs.python.org/3/library/functions.html",
+          "where": "Look up sum(), max() with its key argument, sorted() and abs(), which cover most of the arithmetic in these stages."
+        }
+      ],
+      "hint": "For each record the prediction is `eP*P + eC*C + eKV*K`. The error in percent is `abs(prediction - E) / E * 100`. Sort the errors and take the middle one; for an even count take the mean of the two middle ones. For r2, add up `(E - prediction)^2` over the records, add up `(E - meanE)^2`, divide the first by the second and subtract from 1.\n\nHand check with the sample rates and records `1000 100 105000 600`, `2000 200 420000 1100`, `500 400 280000 2200`, `4000 50 201250 330`: sorted errors are 1.2855, 1.6927, 1.8701, 7.4525, so the median is about 1.7814. The two sums are about 3624.27 and 2045675, so r2 is about 0.99823.",
+      "solution_files": [
+        "fit.py"
+      ]
+    },
+    {
+      "n": 7,
+      "id": "loop",
+      "title": "Follow one agent",
+      "summary": "List the calls an agent makes as its history grows.",
+      "lesson": "stages/07-loop.md",
+      "test": "tests/s07.py",
+      "command": "python main.py loop SHAPE",
+      "reading": [
+        {
+          "title": "Anthropic, Building effective agents",
+          "url": "https://www.anthropic.com/engineering/building-effective-agents",
+          "where": "Read 'Agents' (under Building blocks, workflows, and agents): the model uses tools in a loop based on feedback, so each call sees all earlier results."
+        },
+        {
+          "title": "Claude docs, Tool use with Claude",
+          "url": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview",
+          "where": "Read 'How tool use works': the model asks for a tool, your code runs it, and the result is sent back to the model in the next request."
+        },
+        {
+          "title": "Hugging Face Transformers, KV cache: Iterative generation",
+          "url": "https://huggingface.co/docs/transformers/kv_cache",
+          "where": "Read the section 'Iterative generation' for how a chat keeps a cache so it does not reprocess the whole history each turn."
+        },
+        {
+          "title": "Anthropic, How we built our multi-agent research system",
+          "url": "https://www.anthropic.com/engineering/multi-agent-research-system",
+          "where": "Read 'Benefits of a multi-agent system': agents use about 4 times the tokens of chat and multi-agent systems about 15 times, which is why call lists matter."
+        },
+        {
+          "title": "Python tutorial, 4.8 Defining Functions",
+          "url": "https://docs.python.org/3/tutorial/controlflow.html",
+          "where": "Read 4.8 for how to define a function that takes values and returns a result."
+        }
+      ],
+      "hint": "Start with `prompt`. Repeat `steps` times: record the pair `(current prompt, step_tokens)`, then add `step_tokens + tool_tokens` to the current prompt. After the loop record one last pair `(current prompt, answer_tokens)`. With `steps` equal to 0 the loop does nothing and you print only the last pair.\n\nHand check: prompt 100, 2 steps, 10 step tokens, 20 tool tokens, 5 answer tokens gives `100 10`, `130 10`, `160 5`.",
+      "solution_files": [
+        "agent.py"
+      ]
+    },
+    {
+      "n": 8,
+      "id": "cache",
+      "title": "Reuse what was read",
+      "summary": "See what a prompt cache saves.",
+      "lesson": "stages/08-cache.md",
+      "test": "tests/s08.py",
+      "command": "python main.py cache SHAPE",
+      "reading": [
+        {
+          "title": "Claude docs, Prompt caching",
+          "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching",
+          "where": "Read 'How prompt caching works': a cache hit needs an exact match of the prompt prefix, and cache reads cost much less than normal input."
+        },
+        {
+          "title": "Hugging Face Transformers, KV cache: Prefill a cache (prefix caching)",
+          "url": "https://huggingface.co/docs/transformers/kv_cache",
+          "where": "Read the section 'Prefill a cache (prefix caching)' to see a common prompt prefix computed once and reused for several different requests."
+        },
+        {
+          "title": "Kwon et al., PagedAttention (arXiv 2309.06180)",
+          "url": "https://arxiv.org/abs/2309.06180",
+          "where": "In the abstract, note that the KV cache can be shared within and across requests, the idea behind prompt caching."
+        },
+        {
+          "title": "Wu et al., Prefill, Decode, and Context: A Measured Energy Law for Agentic LLM Serving (NeurIPS 2026 workshop listing)",
+          "url": "https://neurips.cc/virtual/2026/170701",
+          "where": "Read the abstract: its setup is prefix-cached, and a decode token costs about 335 times a prefill token there."
+        },
+        {
+          "title": "Hugging Face Transformers, KV cache: Iterative generation",
+          "url": "https://huggingface.co/docs/transformers/kv_cache",
+          "where": "Read the section 'Iterative generation' for how a chat keeps a cache so it does not reprocess the whole history each turn."
+        }
+      ],
+      "hint": "Keep the previous call's prompt, starting at 0. For each call, `hit` is the previous prompt, `new` is this prompt minus the previous prompt, and then this prompt becomes the previous one. The first call therefore has hit 0.\n\nFor energy: prefill is `eP_new*new + eP_hit*hit`, decode is `eC*C`, and context is `eKV*K` with K from `P = new + hit`. Sum each over the calls.\n\nHand check: prompt 100, 2 steps, 10, 20, 5 gives `100 0 10`, `30 100 10`, `30 130 5`. Energy with the sample rates: prefill 7.41, decode 134.375, context 0.0546125, total 141.8396125.",
+      "solution_files": [
+        "agent.py"
+      ]
+    },
+    {
+      "n": 9,
+      "id": "design",
+      "title": "Draw the team",
+      "summary": "List every call made by parallel agents, a manager or a debate.",
+      "lesson": "stages/09-design.md",
+      "test": "tests/s09.py",
+      "command": "python main.py design DESIGN",
+      "reading": [
+        {
+          "title": "Anthropic, Building effective agents",
+          "url": "https://www.anthropic.com/engineering/building-effective-agents",
+          "where": "Read 'Workflow: Parallelization' and 'Workflow: Orchestrator-workers': several model calls at once, or a central model handing parts to workers."
+        },
+        {
+          "title": "Anthropic, How we built our multi-agent research system",
+          "url": "https://www.anthropic.com/engineering/multi-agent-research-system",
+          "where": "Read 'Benefits of a multi-agent system' for the quoted token use of agents and multi-agent systems compared with chat."
+        },
+        {
+          "title": "Wu et al., Prefill, Decode, and Context: A Measured Energy Law for Agentic LLM Serving (NeurIPS 2026 workshop listing)",
+          "url": "https://neurips.cc/virtual/2026/170701",
+          "where": "The abstract names four agent topologies that were measured. Our team models are simpler assumptions, so use it for context only."
+        },
+        {
+          "title": "Hugging Face Transformers, KV cache: Iterative generation",
+          "url": "https://huggingface.co/docs/transformers/kv_cache",
+          "where": "Read the section 'Iterative generation' for how a chat keeps a cache so it does not reprocess the whole history each turn."
+        },
+        {
+          "title": "Python tutorial, 4.8 Defining Functions",
+          "url": "https://docs.python.org/3/tutorial/controlflow.html",
+          "where": "Read 4.8 for how to define a function that takes values and returns a result."
+        }
+      ],
+      "hint": "First write one helper that gives the calls of a single growing conversation for a start prompt and a final completion size (stage 7 then stage 8). Every design is built from it.\n\n- parallel: the helper N times, then one all-new call `(prompt + N*answer, 0, answer)`.\n- debate: for each agent, the helper with final size M, then R extra calls that each write M and read the previous prompt plus N*M; then one all-new call `(prompt + N*M, 0, answer)`.\n- manager: keep a manager prompt. Each round add a manager call writing N*M, then N copies of the helper with start `prompt + M`, then grow the manager prompt by `N*M + N*answer`. After the last round add one call writing `answer`.\n\nHand check (prompt 100, 1 step, 10, 20, 5; N = 2, R = 1, M = 4), manager: `100 0 8`, `18 100 5`, and the worker lines `104 0 10`, `30 104 5` twice. Debate gives 7 calls with token sum 885.",
+      "solution_files": [
+        "designs.py"
+      ]
+    },
+    {
+      "n": 10,
+      "id": "batch",
+      "title": "Share the GPU",
+      "summary": "See how serving many requests at once changes where energy goes.",
+      "lesson": "stages/10-batch.md",
+      "test": "tests/s10.py",
+      "command": "python main.py batch RATES TABLE B SPLIT_CALLS",
+      "reading": [
+        {
+          "title": "Hugging Face blog, Continuous batching from first principles",
+          "url": "https://huggingface.co/blog/continuous_batching",
+          "where": "Read the 'Continuous batching' section to see how several requests share each step on one GPU."
+        },
+        {
+          "title": "Kwon et al., Efficient Memory Management for LLM Serving with PagedAttention (arXiv 2309.06180)",
+          "url": "https://arxiv.org/abs/2309.06180",
+          "where": "Read the abstract: each request's KV cache is large and grows during generation, and wasted memory limits how many requests can be batched."
+        },
+        {
+          "title": "Wu et al., Prefill, Decode, and Context: A Measured Energy Law for Agentic LLM Serving (NeurIPS 2026 workshop listing)",
+          "url": "https://neurips.cc/virtual/2026/170701",
+          "where": "Read the abstract: at batch size 1 a decode token costs about 335 times a prefill token, that falls to about 3.3 under batching, and the KV-context term does not shrink with batch size."
+        },
+        {
+          "title": "Hugging Face Transformers, KV cache (Cache strategies)",
+          "url": "https://huggingface.co/docs/transformers/kv_cache",
+          "where": "Read the first two paragraphs: the model predicts one token at a time and a KV cache stores earlier work so it need not be recomputed."
+        },
+        {
+          "title": "Python tutorial, 15 Floating-Point Arithmetic: Issues and Limitations",
+          "url": "https://docs.python.org/3/tutorial/floatingpoint.html",
+          "where": "Read why 0.1 cannot be stored exactly in binary, which explains digits such as 14.959999999999999 in printed results."
+        }
+      ],
+      "hint": "Work out the stage 8 prefill, decode and context for the calls. Look up `eC(B)` and `eC(1)` in the table (the second column, keyed by the first). Multiply only decode by `eC(B) / eC(1)`. Total is the three added. Shares are `part / total * 100`, or 0 for all if the total is 0. If B is not a key in the table, exit with a nonzero code.\n\nHand check with the sample table, B = 8: the factor is 0.68 / 5.03. On the sample agent decode drops from 6181.25 to about 835.64, and the total becomes about 1275.58.",
+      "solution_files": [
+        "compare.py"
+      ]
+    },
+    {
+      "n": 11,
+      "id": "compare",
+      "title": "Rank the designs",
+      "summary": "Put it together and compare agent designs before you run them.",
+      "lesson": "stages/11-compare.md",
+      "test": "tests/s11.py",
+      "command": "python main.py compare RATES TABLE PLAN",
+      "reading": [
+        {
+          "title": "Wu et al., Prefill, Decode, and Context: A Measured Energy Law for Agentic LLM Serving (NeurIPS 2026 workshop listing)",
+          "url": "https://neurips.cc/virtual/2026/170701",
+          "where": "Read the abstract: single-rate token or dollar accounting can misprice agentic energy by up to about 20 times under serial serving, and about 1.4 times under batch-64 coefficients."
+        },
+        {
+          "title": "Anthropic, How we built our multi-agent research system",
+          "url": "https://www.anthropic.com/engineering/multi-agent-research-system",
+          "where": "Read 'Benefits of a multi-agent system': multi-agent systems use about 15 times the tokens of chat, so only high-value tasks justify them."
+        },
+        {
+          "title": "Anthropic, Building effective agents",
+          "url": "https://www.anthropic.com/engineering/building-effective-agents",
+          "where": "Read 'When (and when not) to use agents': agentic systems often trade latency and cost for better task performance, so ask whether the trade is worth it."
+        },
+        {
+          "title": "Python documentation, built-in functions",
+          "url": "https://docs.python.org/3/library/functions.html",
+          "where": "Look up sum(), max() with its key argument, sorted() and abs(), which cover most of the arithmetic in these stages."
+        },
+        {
+          "title": "U.S. EIA glossary, entry for kilowatthour",
+          "url": "https://www.eia.gov/tools/glossary/index.php?id=K",
+          "where": "Read the kilowatthour entry: one kilowatt kept up for one hour, which is the same idea as the watt-hour column in this course."
+        }
+      ],
+      "hint": "For each design in the plan: get its calls with the stage 9 function and the plan's shape, get the energy with the stage 10 function and the plan's batch, count the calls, and sum `new + hit + C` for the tokens. Divide joules by 3600 for wh. Sort by joules, and set `times = joules / cheapest joules`.\n\nHand check with the sample files and batch 1: solo has 6 calls, 27400 tokens and 6621.19125 joules, so wh is about 1.8392 and times is 1.0. three-parallel has 19 calls and about 3.35 times.",
+      "solution_files": [
+        "compare.py"
+      ]
+    },
+    {
+      "n": 12,
+      "id": "quality",
+      "title": "Measure the quality",
+      "summary": "Turn marked results into a success rate, a likely range and energy per correct answer.",
+      "lesson": "stages/12-quality.md",
+      "test": "tests/s12.py",
+      "command": "python main.py quality RESULTS",
+      "reading": [
+        {
+          "title": "Wikipedia, Binomial proportion confidence interval",
+          "url": "https://en.wikipedia.org/wiki/Binomial_proportion_confidence_interval",
+          "where": "Find the 'Wilson score interval' section: a shifted centre plus or minus a half-width scaled by 1/(1 + z*z/n), the same rule as in this stage."
+        },
+        {
+          "title": "OpenStax Introductory Statistics 2e, 8.3 A Population Proportion",
+          "url": "https://openstax.org/books/introductory-statistics-2e/pages/8-3-a-population-proportion",
+          "where": "Read how a sample proportion plus or minus an error bound forms an interval, and what a 95 percent confidence level means."
+        },
+        {
+          "title": "Anthropic, How we built our multi-agent research system",
+          "url": "https://www.anthropic.com/engineering/multi-agent-research-system",
+          "where": "Read 'Effective evaluation of agents': the authors started with about 20 queries representing real usage, a small set that shows why a range matters."
+        },
+        {
+          "title": "Python documentation, math.sqrt",
+          "url": "https://docs.python.org/3/library/math.html",
+          "where": "Find sqrt(x) under 'Power, exponential and logarithmic functions'."
+        },
+        {
+          "title": "Python documentation, built-in functions",
+          "url": "https://docs.python.org/3/library/functions.html",
+          "where": "Look up sum(), max() with its key argument, sorted() and abs(), which cover most of the arithmetic in these stages."
+        }
+      ],
+      "hint": "Per line: `rate = passed / total`. Then, with `z = 1.96` and `n = total`: `shrink = 1 + z*z/n`, `centre = (rate + z*z/(2*n)) / shrink`, `half = z * sqrt(rate*(1-rate)/n + z*z/(4*n*n)) / shrink`, `low = max(0, centre - half)`, `high = min(1, centre + half)`. `joules_per_correct` is `joules / rate`, or the word `none` when `passed` is 0.\n\nHand check: 16 of 20 gives shrink 1.19208, centre 0.75166, half 0.16768, so low 0.584 and high 0.919. With 10 of 20 and 6621 joules, rate 0.5 and 13242 per correct.",
+      "solution_files": [
+        "choose.py"
+      ]
+    },
+    {
+      "n": 13,
+      "id": "choose",
+      "title": "Choose a design",
+      "summary": "Drop the designs that lose on both counts, then pick the cheapest one that is good enough.",
+      "lesson": "stages/13-choose.md",
+      "test": "tests/s13.py",
+      "command": "python main.py choose TARGET RESULTS",
+      "reading": [
+        {
+          "title": "Wikipedia, Pareto efficiency",
+          "url": "https://en.wikipedia.org/wiki/Pareto_efficiency",
+          "where": "Read 'Pareto order': one option dominates another if it is no worse on every criterion and strictly better on at least one."
+        },
+        {
+          "title": "Wikipedia, Binomial proportion confidence interval",
+          "url": "https://en.wikipedia.org/wiki/Binomial_proportion_confidence_interval",
+          "where": "Find the 'Wilson score interval' section: a shifted centre plus or minus a half-width scaled by 1/(1 + z*z/n), the same rule as in this stage."
+        },
+        {
+          "title": "OpenStax Introductory Statistics 2e, 8.3 A Population Proportion",
+          "url": "https://openstax.org/books/introductory-statistics-2e/pages/8-3-a-population-proportion",
+          "where": "Read how a sample proportion plus or minus an error bound forms an interval, and what a 95 percent confidence level means."
+        },
+        {
+          "title": "Anthropic, How we built our multi-agent research system",
+          "url": "https://www.anthropic.com/engineering/multi-agent-research-system",
+          "where": "Read 'Benefits of a multi-agent system': it says multi-agent systems burn through tokens fast and make economic sense only for high-value tasks, a reason to choose by target."
+        },
+        {
+          "title": "Python documentation, built-in functions",
+          "url": "https://docs.python.org/3/library/functions.html",
+          "where": "Look up sum(), max() with its key argument, sorted() and abs(), which cover most of the arithmetic in these stages."
+        }
+      ],
+      "hint": "Write `beats(a, b)`: a's joules are no higher, a's rate is no lower, and the two (joules, rate) pairs are not identical. A design is kept if no other design beats it. Print the kept ones sorted by joules, then by higher rate.\n\nFor the pick, go through all designs sorted by joules (higher rate first on ties) and take the first whose rate is at least TARGET, or `none`. Print `sure yes` if that design's Wilson `low` is at least TARGET, else `sure no`.\n\nHand check with the sample results: target 0.8 keeps solo, three-parallel and debate-of-three (the manager is beaten by three-parallel), picks three-parallel, and prints `sure no` because its low is 0.584.",
+      "solution_files": [
+        "choose.py"
+      ]
+    }
+  ]
+}

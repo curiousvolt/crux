@@ -1,0 +1,4 @@
+{
+  "fails_stage": "codes",
+  "why": "Prints each code with its bits in reverse order"
+}

@@ -1,0 +1,4 @@
+{
+  "fails_stage": "cache",
+  "why": "`new` is the whole prompt, so the cached part is counted twice"
+}

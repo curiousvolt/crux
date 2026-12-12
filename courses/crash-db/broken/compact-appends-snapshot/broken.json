@@ -1,0 +1,4 @@
+{
+  "fails_stage": "compact",
+  "why": "COMPACT only adds a snapshot to the end of the log, so the old versions stay"
+}

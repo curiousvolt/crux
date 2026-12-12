@@ -1,0 +1,4 @@
+{
+  "fails_stage": "latency",
+  "why": "min() of an empty Histogram returns the largest number instead of 0"
+}

@@ -1,0 +1,4 @@
+{
+  "fails_stage": "frequencies",
+  "why": "The counting loop stops one byte early and never counts the last byte"
+}

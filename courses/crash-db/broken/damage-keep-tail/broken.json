@@ -1,0 +1,4 @@
+{
+  "fails_stage": "damage",
+  "why": "Ignores a damaged end of the log but leaves it in the file, so new records are written behind it and lost"
+}

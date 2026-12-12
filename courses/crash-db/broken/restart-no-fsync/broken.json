@@ -1,0 +1,4 @@
+{
+  "fails_stage": "restart",
+  "why": "Writes its state file but never calls os.fsync"
+}

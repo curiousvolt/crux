@@ -1,0 +1,4 @@
+{
+  "fails_stage": "spsc",
+  "why": "Only the producer index is atomic; the consumer index is a plain integer the producer reads"
+}

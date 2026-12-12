@@ -1,0 +1,4 @@
+{
+  "fails_stage": "spsc",
+  "why": "try_push moves the head index forward before the item is written into the slot"
+}

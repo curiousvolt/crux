@@ -1,0 +1,4 @@
+{
+  "fails_stage": "leader",
+  "why": "Accepts an append_request of an old term as if it were valid"
+}

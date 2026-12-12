@@ -1,0 +1,4 @@
+{
+  "fails_stage": "sync",
+  "why": "Never calls os.fsync, so a power cut removes data that was answered OK"
+}

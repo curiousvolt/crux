@@ -1,0 +1,4 @@
+{
+  "fails_stage": "frames",
+  "why": "Accepts only 32 clients at a time and closes the rest at once"
+}

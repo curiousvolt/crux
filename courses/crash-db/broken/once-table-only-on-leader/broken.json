@@ -1,0 +1,4 @@
+{
+  "fails_stage": "once",
+  "why": "Remembers the latest request of each client only while it is leader"
+}

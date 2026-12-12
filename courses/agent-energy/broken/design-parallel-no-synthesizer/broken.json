@@ -1,0 +1,4 @@
+{
+  "fails_stage": "design",
+  "why": "Parallel agents without the final call that combines the answers"
+}

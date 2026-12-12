@@ -1,0 +1,4 @@
+{
+  "fails_stage": "log",
+  "why": "Collects the records in memory and writes the log only when the input ends"
+}

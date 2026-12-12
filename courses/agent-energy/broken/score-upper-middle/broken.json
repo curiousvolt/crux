@@ -1,0 +1,4 @@
+{
+  "fails_stage": "score",
+  "why": "For an even count takes the upper middle error instead of the mean of the two"
+}

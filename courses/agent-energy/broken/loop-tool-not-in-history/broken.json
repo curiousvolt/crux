@@ -1,0 +1,4 @@
+{
+  "fails_stage": "loop",
+  "why": "The history grows by the step text only, tool results are left out"
+}

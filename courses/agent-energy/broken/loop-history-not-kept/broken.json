@@ -1,0 +1,4 @@
+{
+  "fails_stage": "loop",
+  "why": "Every call starts again from the original prompt"
+}

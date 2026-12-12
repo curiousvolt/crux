@@ -1,0 +1,4 @@
+{
+  "fails_stage": "task",
+  "why": "Crashes on a blank line and on an empty file"
+}

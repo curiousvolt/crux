@@ -1,0 +1,4 @@
+{
+  "fails_stage": "measure",
+  "why": "The 'ping-pong' pushes and pops on one thread, so it measures a function call, not a thread to thread trip"
+}

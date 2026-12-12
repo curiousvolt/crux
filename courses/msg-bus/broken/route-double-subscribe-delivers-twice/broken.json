@@ -1,0 +1,4 @@
+{
+  "fails_stage": "route",
+  "why": "Subscribing twice to a topic delivers each message twice"
+}

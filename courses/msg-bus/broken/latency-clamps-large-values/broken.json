@@ -1,0 +1,4 @@
+{
+  "fails_stage": "latency",
+  "why": "Values of 2^20 and above all land in the last exact slot"
+}

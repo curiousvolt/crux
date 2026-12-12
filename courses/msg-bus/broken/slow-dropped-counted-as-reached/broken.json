@@ -1,0 +1,4 @@
+{
+  "fails_stage": "slow",
+  "why": "publish returns the number of subscribers it tried, including the ones that skipped the message"
+}

@@ -1,0 +1,4 @@
+{
+  "fails_stage": "quality",
+  "why": "Prints 0 instead of none when nothing passed"
+}

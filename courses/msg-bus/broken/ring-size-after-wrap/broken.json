@@ -1,0 +1,4 @@
+{
+  "fails_stage": "ring",
+  "why": "size() subtracts the slot numbers instead of the counts, so it is wrong after the indices wrap"
+}
