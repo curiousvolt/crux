@@ -46,10 +46,13 @@ def build(out):
     for slug in progress.list_slugs():
         course = progress.load_course(slug)
         stages = course["stages"]
-        courses.append({"slug": slug, "title": course["title"], "summary": course["summary"],
+        meta = {"language": course.get("language"), "checked_against": course.get("checked_against", []),
+                "parts": course.get("parts", [])}
+        courses.append({"slug": slug, "title": course["title"], "summary": course["summary"], **meta,
                         "stages_total": len(stages), "stages_passed": 0})
         write(api / "courses" / f"{slug}.json",
-              {"slug": slug, "title": course["title"], "summary": course["summary"], "solution_dir": None,
+              {"slug": slug, "title": course["title"], "summary": course["summary"], **meta, "solution_dir": None,
+               "editor": False,
                "stages": [progress.stage_summary(s, OPEN) for s in stages]})
         for stage in stages:
             detail = progress.stage_detail(course, stage, OPEN)

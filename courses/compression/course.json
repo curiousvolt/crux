@@ -2,6 +2,9 @@
   "slug": "compression",
   "title": "Build your own gzip",
   "summary": "Start by counting bytes and finish with a compressor that real gzip tools can open.",
+  "language": "Python",
+  "checked_against": ["zlib", "gzip"],
+  "parts": [{"title": "Huffman coding", "from": 1}, {"title": "DEFLATE", "from": 6}, {"title": "Reading it back", "from": 10}],
   "stages": [
     {
       "n": 1,

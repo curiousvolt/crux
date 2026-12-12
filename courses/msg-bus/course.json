@@ -2,6 +2,9 @@
   "slug": "msg-bus",
   "title": "Build a low-latency message bus",
   "summary": "Write lock-free queues in C++ and measure them in nanoseconds, then a TCP broker that routes by topic and shrugs off slow clients.",
+  "language": "C++",
+  "checked_against": ["rigtorp queues", "nats-server"],
+  "parts": [{"title": "One queue, two threads", "from": 1}, {"title": "Many threads", "from": 5}, {"title": "Over the network", "from": 9}],
   "stages": [
     {
       "n": 1,

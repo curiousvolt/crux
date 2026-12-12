@@ -1,21 +1,11 @@
 'use strict';
-/* Crux UI. Plain JavaScript. Talks to the local API in CONTRACT.md section 8. */
+/* Crux UI. Plain JavaScript, no build step. Talks to the local API in CONTRACT.md section 8.
+   On the public website (built by site/build.py, <html data-mode="static">) there is no server: pages read
+   static JSON, and running tests, hints and solutions need Crux on the learner's own computer. */
 
 const app = document.getElementById('app');
-/* On the public website (built by site/build.py) there is no local server: lessons come from static JSON
-   files, and running tests, hints and solutions need Crux installed on the learner's own computer. */
 const STATIC = document.documentElement.dataset.mode === 'static';
 const REPO = 'https://github.com/curiousvolt/crux';
-/* A command with a Copy button. The click is handled once, for the whole page, further down. */
-const cmdHtml = text =>
-  '<div class="cmd"><pre><code>' + esc(text) + '</code></pre>' +
-  '<button type="button" class="copy" data-copy="' + esc(text) + '">Copy</button></div>';
-const installHtml = slug =>
-  '<p>Paste this into a terminal. It downloads only this course, sets up your code folder and opens the course in your browser:</p>' +
-  cmdHtml('git clone --filter=blob:none --sparse ' + REPO + '\ncd crux\ngit sparse-checkout set cli ui courses/' + slug +
-    '\npython cli/crux.py start ' + slug) +
-  '<p class="dim">Needs Python 3.14 and Git' + (slug === 'msg-bus' ? ', and g++ (on Windows, from MSYS2)' : '') +
-  '. Next time, from the crux folder, only the last line. New here? Read the <a href="#/guide">guide</a>.</p>';
 
 /* ---------- small helpers ---------- */
 
@@ -23,6 +13,18 @@ const ESC = {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ESC[c]);
 const enc = encodeURIComponent;
 const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
+/* A long folder path, shortened in the middle so its end, the folder's own name, always shows. */
+const shortPath = (p, max) => {
+  p = String(p || '');
+  max = max || 44;
+  if (p.length <= max) return p;
+  const tail = p.slice(-(max - 6));
+  const cut = tail.search(/[\\/]/);
+  return p.slice(0, 3) + '…' + (cut >= 0 ? tail.slice(cut) : tail);
+};
+const pathHtml = (p, max) => '<div class="codeline"><span class="label">Your code</span><span class="pathrow"><code title="' + esc(p) + '">' +
+  esc(shortPath(p, max)) + '</code><button type="button" class="copy inline" data-copy="' + esc(p) + '">Copy</button></span></div>';
+const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const store = {
   get(k) { try { return localStorage.getItem('crux:' + k) || ''; } catch (e) { return ''; } },
@@ -151,7 +153,7 @@ function splitLesson(src) {
     : {before: '', after: join(rest), explain: explainText};
 }
 
-/* ---------- shared view pieces ---------- */
+/* ---------- shared pieces ---------- */
 
 const ICON_PATHS = {
   compression: '<path d="M5 5h22M8 11h16M12 16h8M8 21h16M5 27h22"/>',
@@ -161,23 +163,70 @@ const ICON_PATHS = {
 };
 const ICON_DEFAULT = '<path d="M4 10l12-6 12 6-12 6zM4 16l12 6 12-6M4 22l12 6 12-6"/>';
 const icon = (slug, size) =>
-  '<svg width="' + size + '" height="' + size + '" viewBox="0 0 32 32" aria-hidden="true" focusable="false" fill="none" stroke="#f2a541" stroke-width="2.2">' +
+  '<svg width="' + size + '" height="' + size + '" viewBox="0 0 32 32" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' +
   (ICON_PATHS[slug] || ICON_DEFAULT) + '</svg>';
+const tile = (slug, cls) => '<span class="tile ' + (cls || '') + '">' + icon(slug, cls === 'lg' ? 28 : 22) + '</span>';
+
+const SVG = (d, size) => '<svg width="' + (size || 16) + '" height="' + (size || 16) + '" viewBox="0 0 16 16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + d + '</svg>';
+const I = {
+  arrow: SVG('<path d="M3 8h10M9 4l4 4-4 4"/>'),
+  back: SVG('<path d="M13 8H3M7 4L3 8l4 4"/>'),
+  check: SVG('<path d="M3.5 8.5l3 3 6-7"/>', 12),
+  lock: SVG('<rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/>', 12),
+  info: SVG('<circle cx="8" cy="8" r="6.2"/><path d="M8 7.2v3.6M8 5.1v.1"/>'),
+  folder: SVG('<path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3l1.5 1.5h4.5A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5z"/>'),
+  code: SVG('<path d="M6 4L2 8l4 4M10 4l4 4-4 4"/>'),
+  play: SVG('<path d="M5 3.5v9l7-4.5z" fill="currentColor"/>')
+};
+
+/* The marker in front of a stage: passed, up next, open to read, or locked. */
+const mark = status => '<span class="mark ' + esc(status) + '" aria-hidden="true">' +
+  (status === 'passed' ? I.check : status === 'locked' ? I.lock : '') + '</span>';
 
 const STATUS_TEXT = {passed: 'Passed', current: 'Up next', locked: 'Locked', open: 'Open to read'};
-
 const statusOf = s => STATUS_TEXT[s] || s;
+
+/* Stages grouped by the course's parts; one group with no title when the course has none. */
+function groups(course) {
+  const stages = course.stages || [];
+  const parts = (course.parts || []).slice().sort((a, b) => a.from - b.from);
+  if (!parts.length) return [{title: '', stages}];
+  return parts.map((p, i) => ({
+    title: p.title,
+    stages: stages.filter(s => s.n >= p.from && (i + 1 >= parts.length || s.n < parts[i + 1].from))
+  })).filter(g => g.stages.length);
+}
+const partOf = (course, n) => {
+  const g = groups(course).find(gr => gr.stages.some(s => s.n === n));
+  return g ? g.title : '';
+};
+
+/* A command with a Copy button. The click is handled once, for the whole page, further down. */
+const cmdHtml = text =>
+  '<div class="cmd"><pre><code>' + esc(text) + '</code></pre>' +
+  '<button type="button" class="copy" data-copy="' + esc(text) + '">Copy</button></div>';
+
+const installHtml = slug =>
+  '<p>Paste this into a terminal. It downloads only this course, sets up your code folder and opens the course in your browser.</p>' +
+  cmdHtml('git clone --filter=blob:none --sparse ' + REPO + '\ncd crux\ngit sparse-checkout set cli ui courses/' + slug +
+    '\npython cli/crux.py start ' + slug) +
+  '<p class="dim small">Needs Python 3.14 and Git' + (slug === 'msg-bus' ? ', and g++ (on Windows, from MSYS2)' : '') +
+  '. Next time, from the crux folder, only the last line. New here? Read the <a href="#/guide">guide</a>.</p>';
+
+const againHtml = slug =>
+  '<p>Tests run on your own computer. Set up once with the four lines on the <a href="#/c/' + enc(slug) + '">course page</a>, then from the crux folder:</p>' +
+  cmdHtml('python cli/crux.py start ' + slug) + '<p class="dim small">New here? Read the <a href="#/guide">guide</a>.</p>';
 
 function setBars(root) {
   root.querySelectorAll('[data-w]').forEach(el => { el.style.width = el.dataset.w + '%'; });
   root.querySelectorAll('[data-i]').forEach(el => { el.style.setProperty('--i', el.dataset.i); });
 }
 
-function setTitle(text) { document.title = text ? text + ' - Crux' : 'Crux'; }
+function setTitle(text) { document.title = text ? text + ' · Crux' : 'Crux'; }
 
-function setNav(on) {
-  document.getElementById('nav-courses').classList.toggle('on', on);
-  document.getElementById('nav-guide').classList.toggle('on', !on);
+function setNav(which) {
+  document.getElementById('nav-courses').classList.toggle('on', which === 'courses');
+  document.getElementById('nav-guide').classList.toggle('on', which === 'guide');
 }
 
 function show(html, focus) {
@@ -189,16 +238,15 @@ function show(html, focus) {
 }
 
 function offlineView() {
-  show('<div class="wrap"><h1>Cannot reach the Crux server</h1>' +
-    '<div class="notice err"><p>This page needs the Crux server, and it is not answering.</p>' +
-    '<p>Start it in a terminal, from the Crux folder:</p><pre><code>python cli/crux.py serve</code></pre>' +
-    '<p>Then open <code>http://127.0.0.1:8787</code> and press the button below.</p>' +
-    '<p><button type="button" class="btn s" id="retry">Try again</button></p></div></div>');
+  show('<div class="wrap narrow"><h1 class="page-title">Cannot reach the Crux server</h1>' +
+    '<div class="notice err"><p>This page needs the Crux server on your computer, and it is not answering. Start it in a terminal, from the crux folder:</p>' +
+    cmdHtml('python cli/crux.py serve') +
+    '<p>Then press the button below.</p><p><button type="button" class="btn s" id="retry">Try again</button></p></div></div>');
   document.getElementById('retry').addEventListener('click', route);
 }
 
 function errorView(err, back) {
-  show('<div class="wrap"><h1>Something went wrong</h1><div class="notice err"><p>' + esc(err.message) + '</p>' +
+  show('<div class="wrap narrow"><h1 class="page-title">Something went wrong</h1><div class="notice err"><p>' + esc(err.message) + '</p>' +
     (back ? '<p><a href="' + back.href + '">' + esc(back.text) + '</a></p>' : '') + '</div></div>');
 }
 
@@ -211,35 +259,39 @@ function handleError(err, back) {
 async function catalogue() {
   const my = navId;
   setTitle('Courses');
-  setNav(true);
+  setNav('courses');
   let data;
   try { data = await api('/courses'); } catch (e) { if (my === navId) handleError(e); return; }
   if (my !== navId) return;
   const list = data.courses || [];
-  const cards = list.map(c =>
-    '<a class="card course" href="#/c/' + enc(c.slug) + '">' + icon(c.slug, 32) +
-    '<h2>' + esc(c.title) + '</h2><p>' + esc(c.summary) + '</p>' +
-    '<footer><span>' + plural(c.stages_total, 'stage', 'stages') + '</span>' +
-    (STATIC ? '' : '<span>' + c.stages_passed + ' of ' + c.stages_total + ' passed</span>') + '</footer></a>').join('');
-  show('<div class="wrap"><h1>Courses</h1>' +
-    (STATIC
-      ? '<p class="intro">Each course is one real project that you build yourself, stage by stage. The tests run on your own computer and check your work against real tools such as zlib, SQLite and nats-server. You can read every lesson here.</p>'
-      : '<p class="intro">Each course is one project that you build stage by stage. A stage opens when the test for the stage before it passes.</p>') +
-    (list.length ? '<div class="grid">' + cards + '</div>' : '<p class="dim">The server has no courses.</p>') +
-    (STATIC ? '<section class="card how"><h2>How it works</h2><ol>' +
-      '<li><b>Pick a course</b><span>Read any lesson here first. Nothing to install to look around.</span></li>' +
-      '<li><b>Paste four lines</b><span>Each course page has them. They download that course only and open it.</span></li>' +
-      '<li><b>Build and test</b><span>Write the code in your own editor. The tests run on your computer.</span></li>' +
-      '</ol><p class="dim how-more">Everything else, from what to install to what to do when you finish: <a href="#/guide">read the guide</a>.</p></section>' : '') + '</div>');
+  const cards = list.map((c, i) => {
+    const pct = c.stages_total ? Math.round(c.stages_passed * 100 / c.stages_total) : 0;
+    const progressHtml = STATIC ? '' : c.stages_passed
+      ? '<span class="mini"><span class="bar sm"><i data-w="' + pct + '"></i></span>' + c.stages_passed + '/' + c.stages_total + '</span>'
+      : '<span>Not started</span>';
+    return '<a class="card course" data-i="' + i + '" href="#/c/' + enc(c.slug) + '">' +
+      '<div class="course-top">' + tile(c.slug) + '<span class="go" aria-hidden="true">' + I.arrow + '</span></div>' +
+      '<h2>' + esc(c.title) + '</h2><p>' + esc(c.summary) + '</p>' +
+      '<footer>' + (c.language ? '<span class="tag">' + esc(c.language) + '</span>' : '') +
+      '<span>' + plural(c.stages_total, 'stage', 'stages') + '</span>' + progressHtml + '</footer></a>';
+  }).join('');
+  const how = STATIC ? '<section class="panel how"><h2>How it works</h2><ol>' +
+    '<li><b>Pick a course</b><span>Read any lesson here first. Nothing to install to look around.</span></li>' +
+    '<li><b>Paste four lines</b><span>Each course page has them. They download that course only and open it.</span></li>' +
+    '<li><b>Build and test</b><span>Write the code in your own editor. The tests run on your computer.</span></li>' +
+    '</ol></section>' : '';
+  show('<div class="wrap"><div class="page-head"><h1 class="page-title">Courses</h1>' +
+    '<p class="intro">Each course is one real project that you build yourself, stage by stage. The tests run on your computer, and many compare your work with a real tool such as zlib, SQLite or nats-server.</p></div>' +
+    '<a class="banner" href="#/guide">' + I.info + '<span><b>New here?</b> The guide covers what to install, how a stage works and what to do when something goes wrong.</span><span class="go">' + I.arrow + '</span></a>' +
+    (list.length ? '<div class="grid">' + cards + '</div>' : '<p class="dim">There are no courses here yet.</p>') + how + '</div>');
 }
 
 /* ---------- guide ---------- */
 
-/* GUIDE.md, with a list of its sections that stays beside it on wide screens. */
 async function guidePage() {
   const my = navId;
   setTitle('Guide');
-  setNav(false);
+  setNav('guide');
   let data;
   try { data = await api('/guide'); } catch (e) { if (my === navId) handleError(e); return; }
   if (my !== navId) return;
@@ -253,45 +305,61 @@ async function guidePage() {
   const slugOf = t => 'g-' + t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   const toc = heads.map(h => '<a href="#/guide" data-to="' + esc(slugOf(h)) + '">' + esc(h) + '</a>').join('');
   show('<div class="wrap guide"><aside class="guide-toc" aria-label="On this page"><p class="label">On this page</p>' + toc + '</aside>' +
-    '<div class="guide-main"><h1>How Crux works</h1><p class="lead">Everything from what to install to what to do when you finish a course.</p>' +
+    '<div class="guide-main"><h1 class="page-title">How Crux works</h1><p class="lead">Everything from what to install to what to do when you finish a course.</p>' +
     '<div class="md">' + (md ? markdown(md) : '<p class="dim">The guide is not written yet.</p>') + '</div></div></div>');
   app.querySelectorAll('.guide-main .md h2').forEach(h => { h.id = slugOf(h.textContent); });
   app.querySelectorAll('.guide-main .md pre').forEach(pre => {
     const text = pre.textContent;
     if (/^(git|python|cd) /m.test(text) && !/^crux\//.test(text)) pre.outerHTML = cmdHtml(text);
   });
-  app.querySelectorAll('.guide-toc a').forEach(a => a.addEventListener('click', e => {
+  const links = [...app.querySelectorAll('.guide-toc a')];
+  links.forEach(a => a.addEventListener('click', e => {
     e.preventDefault();
     const target = document.getElementById(a.dataset.to);
-    if (target) target.scrollIntoView({behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
+    if (target) target.scrollIntoView({behavior: reduceMotion() ? 'auto' : 'smooth'});
   }));
+  /* Mark the section being read in the list on the left. */
+  const sections = [...app.querySelectorAll('.guide-main .md h2')];
+  const onScroll = () => {
+    if (!document.body.contains(app.querySelector('.guide'))) { window.removeEventListener('scroll', onScroll); return; }
+    let cur = sections[0];
+    sections.forEach(h => { if (h.getBoundingClientRect().top < 120) cur = h; });
+    links.forEach(a => a.classList.toggle('on', cur && a.dataset.to === cur.id));
+  };
+  window.addEventListener('scroll', onScroll, {passive: true});
+  onScroll();
 }
 
 /* ---------- course page ---------- */
 
-/* Before setup: how to create the solution folder. After: where it is. */
-/* On the website: the short reminder for the side panels. The full set-up sits on the course page. */
-const againHtml = slug =>
-  '<p>Tests run on your own computer. Set up once with the four lines on the <a href="#/c/' + enc(slug) + '">course page</a>. After that, from the crux folder:</p>' +
-  cmdHtml('python cli/crux.py start ' + slug) + '<p class="dim">New here? Read the <a href="#/guide">guide</a>.</p>';
-
-function setupHtml(c) {
-  if (STATIC) return '<h2>Already set up?</h2><p>From the crux folder:</p>' + cmdHtml('python cli/crux.py start ' + c.slug) +
-    '<p class="dim">New here? Read the <a href="#/guide">guide</a>.</p>';
-  if (c.solution_dir) {
-    return '<h2>Your code</h2><p class="dim">The tests run the program in this folder.</p>' +
-      cmdHtml(c.solution_dir) +
-      '<p class="dim">You can also test from a terminal in the Crux folder:</p>' +
-      cmdHtml('python cli/crux.py test --course ' + c.slug);
+function codeHtml(c) {
+  if (STATIC) return '';
+  if (!c.solution_dir) {
+    return '<section class="panel"><h2>Start</h2><p>One click makes your code folder with the starter files, in <code>solutions/' + esc(c.slug) + '</code>.</p>' +
+      '<button type="button" class="btn block" data-start="' + esc(c.slug) + '">Start this course</button><div class="starterr" role="alert"></div></section>';
   }
-  return '<h2>Start</h2><p>One click makes your code folder with the starter files.</p>' +
-    '<button type="button" class="btn s" data-start="' + esc(c.slug) + '">Start this course</button>' +
-    '<p class="dim">The folder is <code>solutions/' + esc(c.slug) + '</code> inside the Crux folder.</p><div class="starterr" role="alert"></div>';
+  return '<section class="panel">' + pathHtml(c.solution_dir, 36) + openButtons(c) +
+    '<p class="dim small">Run tests on each stage page, or from a terminal in the crux folder with <code>python cli/crux.py test --course ' + esc(c.slug) + '</code>.</p></section>';
+}
+
+const openButtons = c => '<div class="actions">' +
+  (c.editor ? '<button type="button" class="btn s ghost" data-open="code" data-slug="' + esc(c.slug) + '">' + I.code + 'Open in VS Code</button>' : '') +
+  '<button type="button" class="btn s ghost" data-open="folder" data-slug="' + esc(c.slug) + '">' + I.folder + 'Open folder</button></div><div class="openerr" role="alert"></div>';
+
+function stageRow(slug, s) {
+  const state = s.status === 'passed' ? '<span class="state ok">Passed</span>'
+    : s.status === 'current' ? '<span class="state warn">Up next' + (s.attempts ? ' · ' + plural(s.attempts, 'try', 'tries') : '') + '</span>'
+    : s.status === 'locked' ? '<span class="vh">Locked</span>' : '';
+  const body = mark(s.status) + '<span class="n">' + s.n + '</span><span class="what"><b>' + esc(s.title) + '</b>' +
+    '<span class="meta">' + esc(s.summary) + '</span></span>' + state;
+  return '<li data-i="' + s.n + '">' + (s.status === 'locked'
+    ? '<div class="stage locked">' + body + '</div>'
+    : '<a class="stage ' + esc(s.status) + '" href="#/c/' + enc(slug) + '/s/' + enc(s.id) + '">' + body + '</a>') + '</li>';
 }
 
 async function coursePage(slug) {
   const my = navId;
-  setNav(true);
+  setNav('courses');
   let c;
   try { c = await api('/courses/' + enc(slug)); } catch (e) {
     if (my === navId) handleError(e, {href: '#/', text: 'Back to courses'});
@@ -304,67 +372,64 @@ async function coursePage(slug) {
   const total = stages.length;
   const cur = stages.find(s => s.status === 'current');
   const pct = total ? Math.round(passed * 100 / total) : 0;
-  let go = '';
-  if (STATIC && stages.length) {
-    go = '<a class="btn" href="#/c/' + enc(slug) + '/s/' + enc(stages[0].id) + '">Read stage 1</a>';
-  } else if (cur) {
-    go = '<a class="btn" href="#/c/' + enc(slug) + '/s/' + enc(cur.id) + '">' +
-      (passed ? 'Continue with stage ' : 'Start with stage ') + cur.n + '</a>';
-  } else if (total && passed === total) {
-    go = '<span class="pill ok">All stages passed</span>';
+
+  const chips = (c.language ? '<span class="chip">' + esc(c.language) + '</span>' : '') +
+    '<span class="chip">' + plural(total, 'stage', 'stages') + '</span>' +
+    ((c.checked_against || []).length ? '<span class="chip">Checked against ' + esc(c.checked_against.join(', ')) + '</span>' : '');
+
+  const list = groups(c).map(g =>
+    (g.title ? '<div class="part-head"><span>' + esc(g.title) + '</span></div>' : '') +
+    '<ol class="stages">' + g.stages.map(s => stageRow(slug, s)).join('') + '</ol>').join('');
+
+  let side;
+  if (STATIC) {
+    side = '<section class="panel"><h2>' + plural(total, 'stage', 'stages') + '</h2>' +
+      (stages.length ? '<a class="btn block" href="#/c/' + enc(slug) + '/s/' + enc(stages[0].id) + '">Read stage 1</a>' : '') + '</section>' +
+      '<section class="panel"><h2>Already set up?</h2><p>From the crux folder:</p>' + cmdHtml('python cli/crux.py start ' + slug) +
+      '<p class="dim small">New here? Read the <a href="#/guide">guide</a>.</p></section>';
+  } else {
+    const go = cur
+      ? '<a class="btn block" href="#/c/' + enc(slug) + '/s/' + enc(cur.id) + '">' + (passed ? 'Continue with stage ' : 'Start with stage ') + cur.n + '</a>'
+      : total && passed === total ? '<p class="ok"><b>All stages passed.</b> See Going further in the last stage.</p>' : '';
+    side = '<section class="panel"><div class="row"><h2>Progress</h2><span class="dim">' + passed + ' of ' + total + '</span></div>' +
+      '<div class="bar" role="progressbar" aria-label="Stages passed" aria-valuemin="0" aria-valuemax="' + total +
+      '" aria-valuenow="' + passed + '"><i data-w="' + pct + '"></i></div>' + go + '</section>' + codeHtml(c);
   }
-  const stageHtml = stages.map(s => {
-    const state = s.status === 'passed'
-      ? '<small class="ok"><span aria-hidden="true">&#10003;</span><span class="vh">Passed</span></small>'
-      : s.status === 'locked' ? '<small class="vh">Locked</small>'
-      : s.status === 'open' ? ''
-      : '<small class="pill warn">' + statusOf(s.status) + (s.attempts ? ', ' + plural(s.attempts, 'failed try', 'failed tries') : '') + '</small>';
-    const body = '<span class="n">' + s.n + '</span><span class="what"><b>' + esc(s.title) + '</b><span class="meta">' +
-      esc(s.summary) + '</span></span>' + state;
-    return '<li data-i="' + s.n + '">' + (s.status === 'locked'
-      ? '<div class="stage locked">' + body + '</div>'
-      : '<a class="stage ' + esc(s.status) + '" href="#/c/' + enc(slug) + '/s/' + enc(s.id) + '">' + body + '</a>') + '</li>';
-  }).join('');
-  show('<div class="wrap course-page"><div class="course-main">' +
-    '<a class="crumb" href="#/">&larr; All courses</a>' +
-    '<h1>' + esc(c.title) + '</h1><p class="lead">' + esc(c.summary) + '</p>' +
-    (STATIC ? '<section class="card setup"><h2>Start this course</h2>' + installHtml(c.slug) + '</section>' : '') +
-    '<h2>Stages</h2><p class="dim">' + (STATIC ? 'On your own computer, each stage opens when you pass the one before it.' : 'Each stage opens when you pass the one before it.') + '</p>' +
-    '<ol class="stages">' + stageHtml + '</ol></div>' +
-    '<aside class="course-side" aria-label="Progress and setup"><section>' +
-    (STATIC ? '<h2>' + plural(total, 'stage', 'stages') + '</h2>' :
-    '<h2 class="row"><span>Progress</span><span class="dim">' + passed + ' of ' + total + '</span></h2>' +
-    '<div class="bar" role="progressbar" aria-label="Stages passed" aria-valuemin="0" aria-valuemax="' + total +
-    '" aria-valuenow="' + passed + '"><i data-w="' + pct + '"></i></div>') + go + '</section>' +
-    '<section>' + setupHtml(c) + '</section></aside></div>');
+
+  show('<div class="wrap">' +
+    '<a class="crumb" href="#/">' + I.back + 'All courses</a>' +
+    '<div class="hero">' + tile(slug, 'lg') + '<div><h1 class="page-title">' + esc(c.title) + '</h1><p class="lead">' + esc(c.summary) + '</p>' +
+    '<div class="chips">' + chips + '</div></div></div>' +
+    '<div class="course-page"><div class="course-main">' +
+    (STATIC ? '<section class="panel setup"><h2>Start this course</h2>' + installHtml(slug) + '</section>' : '') +
+    '<section class="panel stage-list"><div class="row"><h2>Stages</h2><span class="dim small">Each stage opens when you pass the one before it</span></div>' + list + '</section>' +
+    '</div><aside class="course-side" aria-label="Progress and setup">' + side + '</aside></div></div>');
 }
 
 /* ---------- stage page ---------- */
 
 function railHtml(course, id) {
   const slug = course.slug;
-  const items = (course.stages || []).map(s => {
-    const tick = s.status === 'passed' ? '<span class="tick ok"><span aria-hidden="true">&#10003;</span><span class="vh">Passed</span></span>'
-      : s.status === 'locked' ? '<span class="vh">Locked</span>' : '';
-    const inner = '<span class="n">' + s.n + '</span><span>' + esc(s.title) + '</span>' + tick;
-    return s.status === 'locked'
-      ? '<span class="item locked">' + inner + '</span>'
-      : '<a href="#/c/' + enc(slug) + '/s/' + enc(s.id) + '" class="' + (s.id === id ? 'on' : '') + '"' +
-        (s.id === id ? ' aria-current="page"' : '') + '>' + inner + '</a>';
-  }).join('');
+  const items = groups(course).map(g =>
+    (g.title ? '<p class="rail-part">' + esc(g.title) + '</p>' : '') + g.stages.map(s => {
+      const inner = mark(s.status) + '<span class="rn">' + s.n + '</span><span class="rt">' + esc(s.title) + '</span>';
+      return s.status === 'locked'
+        ? '<span class="item locked">' + inner + '<span class="vh">Locked</span></span>'
+        : '<a href="#/c/' + enc(slug) + '/s/' + enc(s.id) + '" class="item' + (s.id === id ? ' on' : '') + '"' +
+          (s.id === id ? ' aria-current="page"' : '') + '>' + inner + '</a>';
+    }).join('')).join('');
   const open = window.matchMedia('(max-width:760px)').matches ? '' : ' open';
   return '<details class="rail"' + open + '><summary>All stages</summary><nav aria-label="Stages">' +
-    '<a class="back" href="#/c/' + enc(slug) + '">&larr; Back to course</a>' + items + '</nav></details>';
+    '<a class="back" href="#/c/' + enc(slug) + '">' + I.back + '<span>' + esc(course.title) + '</span></a>' + items + '</nav></details>';
 }
 
 function lockedView(course, id) {
   const stages = course.stages || [];
-  const idx = stages.findIndex(s => s.id === id);
-  const s = stages[idx];
+  const s = stages.find(st => st.id === id);
   const cur = stages.find(st => st.status === 'current');
   setTitle('Locked stage');
-  show('<div class="work"><div id="railbox">' + railHtml(course, id) + '</div><div class="doc"><h1>' +
-    (s ? 'Stage ' + s.n + ': ' + esc(s.title) : 'Stage locked') + '</h1>' +
+  show('<div class="work"><div id="railbox">' + railHtml(course, id) + '</div><div class="doc"><div class="doc-head">' +
+    '<p class="eyebrow">' + (s ? 'Stage ' + s.n + ' of ' + stages.length : 'Stage') + '</p><h1>' + (s ? esc(s.title) : 'Stage locked') + '</h1></div>' +
     '<div class="notice"><h2>This stage is locked</h2><p>It opens when the stage before it passes.</p>' +
     (cur ? '<p><a class="btn s" href="#/c/' + enc(course.slug) + '/s/' + enc(cur.id) + '">Go to stage ' + cur.n + ': ' + esc(cur.title) + '</a></p>' : '') +
     '</div></div></div>');
@@ -389,17 +454,28 @@ function resultBlock(r, extra) {
   return parts.join('') + (extra || '');
 }
 
+function pagerHtml(course, id) {
+  const stages = course.stages || [];
+  const i = stages.findIndex(s => s.id === id);
+  const prev = stages[i - 1], next = stages[i + 1];
+  const link = (s, dir) => '<a class="pg ' + dir + '" href="#/c/' + enc(course.slug) + '/s/' + enc(s.id) + '"><span class="dim small">' +
+    (dir === 'prev' ? 'Previous' : 'Next') + '</span><b>' + s.n + '. ' + esc(s.title) + '</b></a>';
+  const nextHtml = !next ? '<span></span>'
+    : next.status === 'locked' ? '<span class="pg next locked"><span class="dim small">Next</span><b>' + next.n + '. ' + esc(next.title) + '</b><span class="dim small">Opens when this stage passes</span></span>'
+    : link(next, 'next');
+  return '<nav class="pager" aria-label="Stages">' + (prev ? link(prev, 'prev') : '<span></span>') + nextHtml + '</nav>';
+}
+
 async function stagePage(slug, id) {
   const my = navId;
   const stale = () => my !== navId;
-  setNav(true);
+  setNav('courses');
   const [cr, sr] = await Promise.allSettled([api('/courses/' + enc(slug)), api('/courses/' + enc(slug) + '/stages/' + enc(id))]);
   if (stale()) return;
   if (cr.status === 'rejected') return handleError(cr.reason, {href: '#/', text: 'Back to courses'});
   let course = cr.value;
   if (sr.status === 'rejected') {
     const e = sr.reason;
-    if (stale()) return;
     if (e.status === 403) return lockedView(course, id);
     return handleError(e, {href: '#/c/' + enc(slug), text: 'Back to the course'});
   }
@@ -419,30 +495,34 @@ async function stagePage(slug, id) {
     lessonBottom = '<section class="part"><h2>The command</h2><p>Your program must accept this command. <code>IN</code> and <code>OUT</code> stand for file paths that the tester gives your program.</p>' +
       '<pre><code>' + esc(st.command) + '</code></pre></section>';
   }
+  const total = (course.stages || []).length;
+  const part = partOf(course, st.n);
+
+  const testsSection = STATIC
+    ? '<section><h2>Tests</h2>' + againHtml(slug) + '</section>'
+    : '<section><h2>Tests</h2><div id="codebox"></div>' +
+      '<button type="button" class="btn block" id="run">' + I.play + 'Run tests</button>' +
+      '<p class="dim small kbd-hint">or press <kbd>Ctrl</kbd> + <kbd>Enter</kbd></p>' +
+      '<div class="running" id="running" role="status"><span class="dot" aria-hidden="true"></span><span>Running. This can take a few seconds.</span></div>' +
+      '<div id="result" aria-live="polite"></div><div id="nextbox"></div></section><section id="help"></section>';
 
   show('<div class="work"><div id="railbox"></div><div class="doc">' +
-    '<h1>Stage ' + st.n + ': ' + esc(st.title) + '</h1>' +
-    '<p class="lead">' + esc(st.summary) + ' <span class="pill" id="statuspill"></span></p>' +
+    '<div class="doc-head"><p class="eyebrow">Stage ' + st.n + ' of ' + total + (part ? ' · ' + esc(part) : '') + '</p>' +
+    '<h1>' + esc(st.title) + '</h1><p class="lead">' + esc(st.summary) + ' <span class="pill" id="statuspill"></span></p></div>' +
     lessonTop + readingCard + lessonBottom +
-    '<section class="part" id="solbox" hidden></section></div>' +
-    '<aside class="side" aria-label="Your work">' +
-    (STATIC ? '<section><h2>Tests</h2>' + againHtml(slug) + '<div id="nextbox"></div></section>' :
-    '<section><h2>Tests</h2><div id="nodir"></div>' +
-    '<button type="button" class="btn" id="run">Run tests</button>' +
-    '<div class="running" id="running" role="status"><span class="dot" aria-hidden="true"></span><span>Running. This can take a few seconds.</span></div>' +
-    '<div id="result" aria-live="polite"></div><div id="nextbox"></div></section>' +
-    '<section id="help"></section>') +
-    '<section><h2><label for="notes">Notes</label></h2><textarea id="notes"></textarea></section>' +
+    '<section class="part" id="solbox" hidden></section><div id="pagerbox"></div></div>' +
+    '<aside class="side" aria-label="Your work">' + testsSection +
     '<section><h2><label for="explain">Explain it back</label></h2>' +
     (explainPrompt || '<p>Write in your own words what this stage does and why it works.</p>') +
-    '<textarea id="explain"></textarea><p class="dim small">Notes and answers are saved in this browser only.</p></section>' +
+    '<textarea id="explain" placeholder="Your answer"></textarea></section>' +
+    '<section><h2><label for="notes">Notes</label></h2><textarea id="notes" placeholder="Anything to remember"></textarea>' +
+    '<p class="dim small">Notes and answers are saved in this browser only.</p></section>' +
     '</aside></div>');
 
   const $ = sel => app.querySelector(sel);
   let hintHtml = null;
   let solHtml = null;
 
-  /* notes and explain-it-back */
   [['notes', 'notes:'], ['explain', 'explain:']].forEach(([elId, prefix]) => {
     const el = $('#' + elId);
     const key = prefix + slug + ':' + id;
@@ -459,14 +539,18 @@ async function stagePage(slug, id) {
   }
 
   function drawStatic() {
-    $('#railbox').outerHTML = '<div id="railbox">' + railHtml(course, id) + '</div>';
+    $('#railbox').innerHTML = railHtml(course, id);
+    const here = $('#railbox .item.on');
+    if (here) here.scrollIntoView({block: 'nearest'});
+    $('#pagerbox').innerHTML = pagerHtml(course, id);
     const pill = $('#statuspill');
-    if (STATIC) { pill.remove(); drawNext(null); return; }
+    if (STATIC) { if (pill) pill.remove(); return; }
     pill.textContent = statusOf(st.status);
     pill.className = 'pill ' + (st.status === 'passed' ? 'ok' : st.status === 'current' ? 'warn' : '');
-    $('#nodir').innerHTML = course.solution_dir ? '' :
-      '<div class="notice"><p><strong>No code folder yet.</strong> Start the course first.</p>' +
-      '<button type="button" class="btn s" data-start="' + esc(slug) + '">Start this course</button><div class="starterr" role="alert"></div></div>';
+    $('#codebox').innerHTML = course.solution_dir
+      ? pathHtml(course.solution_dir, 40) + openButtons(course)
+      : '<div class="notice"><p><strong>No code folder yet.</strong> Start the course first.</p>' +
+        '<button type="button" class="btn s" data-start="' + esc(slug) + '">Start this course</button><div class="starterr" role="alert"></div></div>';
     if (st.status === 'passed' && !$('#nextbox').innerHTML) drawNext(null);
   }
 
@@ -475,11 +559,13 @@ async function stagePage(slug, id) {
     const nxt = unlockedId ? stages.find(s => s.id === unlockedId) : nextStageOf();
     const box = $('#nextbox');
     if (!nxt || nxt.status === 'locked') { box.innerHTML = ''; return; }
-    box.innerHTML = '<p class="dim small">' + (unlockedId ? 'Unlocked: ' : 'Next: ') + esc(nxt.title) + '</p>' +
-      '<a class="btn" href="#/c/' + enc(slug) + '/s/' + enc(nxt.id) + '">Go to stage ' + nxt.n + '</a>';
+    box.innerHTML = '<a class="btn block next" href="#/c/' + enc(slug) + '/s/' + enc(nxt.id) + '">' +
+      (unlockedId ? 'Unlocked: ' : 'Next: ') + 'stage ' + nxt.n + I.arrow + '</a>';
   }
 
-  async function open(btn, what, use) {
+  if (STATIC) { drawStatic(); return; }
+
+  async function openHelp(btn, what, use) {
     btn.disabled = true;
     try {
       const data = await api('/courses/' + enc(slug) + '/stages/' + enc(id) + '/' + what);
@@ -498,8 +584,8 @@ async function stagePage(slug, id) {
     const used = st.attempts || 0;
     const line = (name, available, after, btnId, shown) => '<div class="helprow"><span>' + name + '</span>' +
       (shown ? '<span class="dim">' + shown + '</span>'
-        : available ? '<button type="button" class="btn s" id="' + btnId + '">Show ' + name.toLowerCase() + '</button>'
-        : '<span class="dim">opens after ' + plural(Math.max(0, after - used), 'more failed try', 'more failed tries') + '</span>') + '</div>';
+        : available ? '<button type="button" class="btn s ghost" id="' + btnId + '">Show ' + name.toLowerCase() + '</button>'
+        : '<span class="dim">after ' + plural(Math.max(0, after - used), 'more try', 'more tries') + '</span>') + '</div>';
     $('#help').innerHTML = '<h2>Help</h2>' +
       '<div class="helprow" title="A try is a failed run after you changed your code. Running the same code again does not count."><span>Failed tries</span><span class="dim">' + used + '</span></div>' +
       line('Hint', st.hint_available, st.hint_after || 7, 'showhint', hintHtml && 'open') +
@@ -507,11 +593,11 @@ async function stagePage(slug, id) {
       line('Solution', st.solution_available, st.solution_after || 10, 'showsol', solHtml && 'below the lesson') +
       '<div id="helperr" role="alert"></div>';
     const hb = $('#showhint');
-    if (hb) hb.addEventListener('click', () => open(hb, 'hint', h => {
+    if (hb) hb.addEventListener('click', () => openHelp(hb, 'hint', h => {
       hintHtml = h.hint && h.hint.trim() ? markdown(h.hint) : '<p class="dim">There is no hint written for this stage yet.</p>';
     }));
     const sb = $('#showsol');
-    if (sb) sb.addEventListener('click', () => open(sb, 'solution', data => {
+    if (sb) sb.addEventListener('click', () => openHelp(sb, 'solution', data => {
       const files = data.files || [];
       solHtml = files.length
         ? files.map(f => '<div class="file"><div class="name">' + esc(f.name) + '</div><pre><code>' + esc(f.content) + '</code></pre></div>').join('')
@@ -519,7 +605,7 @@ async function stagePage(slug, id) {
       const box = $('#solbox');
       box.innerHTML = '<h2 tabindex="-1">Solution</h2>' + solHtml;
       box.hidden = false;
-      box.scrollIntoView({behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
+      box.scrollIntoView({behavior: reduceMotion() ? 'auto' : 'smooth'});
       box.querySelector('h2').focus({preventScroll: true});
     }));
   }
@@ -531,8 +617,8 @@ async function stagePage(slug, id) {
     if (!last) { box.innerHTML = '<div class="result fault"><h3>No result</h3><p>The server returned no test results.</p></div>'; return; }
     const earlier = results.slice(0, -1);
     const earlierHtml = earlier.length
-      ? '<ul class="earlier">' + earlier.map(r => '<li>' + (r.passed ? 'Passed' : 'Failed') + ': earlier stage ' + esc(r.stage) + '</li>').join('') + '</ul>' : '';
-    const dur = last.duration_ms != null ? '<p class="dim">Took ' + (last.duration_ms / 1000).toFixed(1) + ' seconds.</p>' : '';
+      ? '<ul class="earlier">' + earlier.map(r => '<li class="' + (r.passed ? 'ok' : 'bad') + '">' + (r.passed ? 'Passed' : 'Failed') + ': stage ' + esc(r.stage) + '</li>').join('') + '</ul>' : '';
+    const dur = last.duration_ms != null ? '<p class="dim small">Took ' + (last.duration_ms / 1000).toFixed(1) + ' seconds.</p>' : '';
     if (resp.regression) {
       const bad = results.find(r => !r.passed) || last;
       const stg = (course.stages || []).find(s => s.id === bad.stage);
@@ -544,8 +630,7 @@ async function stagePage(slug, id) {
         '<p>This is a problem in the test, not in your code. It did not use a try. Run the tests again. If it keeps happening, the test needs fixing.</p>' +
         resultBlock(last) + earlierHtml + '</div>';
     } else if (last.passed) {
-      box.innerHTML = '<div class="result pass"><h3>Passed</h3>' +
-        '<p>Your program gave the right answers.</p>' + dur + earlierHtml + '</div>';
+      box.innerHTML = '<div class="result pass"><h3>Passed</h3><p>Your program gave the right answers.</p>' + dur + earlierHtml + '</div>';
     } else {
       box.innerHTML = '<div class="result fail"><h3>Failed</h3>' + resultBlock(last, dur) + earlierHtml + '</div>';
     }
@@ -557,9 +642,9 @@ async function stagePage(slug, id) {
     try { course = await api('/courses/' + enc(slug)); } catch (e) { /* keep old list */ }
   }
 
-  if (STATIC) { drawStatic(); return; }
   const runBtn = $('#run');
-  runBtn.addEventListener('click', async () => {
+  async function runTests() {
+    if (runBtn.disabled) return;
     runBtn.disabled = true;
     runBtn.setAttribute('aria-busy', 'true');
     $('#running').classList.add('on');
@@ -577,7 +662,7 @@ async function stagePage(slug, id) {
     } catch (e) {
       if (stale()) return;
       const msg = e.status === 0
-        ? '<h3>Cannot reach the Crux server</h3><p>The tests did not run. Check that <code>python cli/crux.py serve</code> is still running, then try again.</p>'
+        ? '<h3>Cannot reach the Crux server</h3><p>The tests did not run. Check that Crux is still running in its terminal, then try again.</p>'
         : '<h3>The tests did not run</h3><p>' + esc(e.message) + '</p>' +
           (!course.solution_dir ? '<p>Start the course first with the Start this course button.</p>' : '');
       $('#result').innerHTML = '<div class="result fault" role="alert">' + msg + '</div>';
@@ -588,7 +673,9 @@ async function stagePage(slug, id) {
         $('#running').classList.remove('on');
       }
     }
-  });
+  }
+  runBtn.addEventListener('click', runTests);
+  runShortcut = runTests;
 
   drawStatic();
   drawSide();
@@ -596,27 +683,37 @@ async function stagePage(slug, id) {
     const lr = st.last_result;
     if (lr && typeof lr === 'object' && lr.stage) {
       drawResult({results: [lr], regression: false});
-      $('#result').insertAdjacentHTML('afterbegin', '<p class="dim label">Last run</p>');
+      $('#result').insertAdjacentHTML('afterbegin', '<p class="label">Last run</p>');
     }
   }
 }
+
+/* Ctrl+Enter (Cmd+Enter on a Mac) runs the tests of the stage on screen. */
+let runShortcut = null;
+document.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && runShortcut && app.querySelector('#run')) {
+    e.preventDefault();
+    runShortcut();
+  }
+});
 
 window.matchMedia('(max-width:760px)').addEventListener('change', e => {
   const r = app.querySelector('details.rail');
   if (r) r.open = !e.matches;
 });
 
-/* Copy buttons and Start buttons, for every page. */
+/* Copy, Start and Open buttons, for every page. */
 app.addEventListener('click', async e => {
   const copy = e.target.closest('[data-copy]');
   if (copy) {
     try {
       await navigator.clipboard.writeText(copy.dataset.copy);
       copy.textContent = 'Copied';
+      copy.classList.add('done');
     } catch (err) {
       copy.textContent = 'Select and copy';
     }
-    setTimeout(() => { copy.textContent = 'Copy'; }, 1600);
+    setTimeout(() => { copy.textContent = 'Copy'; copy.classList.remove('done'); }, 1600);
     return;
   }
   const start = e.target.closest('[data-start]');
@@ -628,8 +725,21 @@ app.addEventListener('click', async e => {
     } catch (err) {
       start.disabled = false;
       const box = start.parentElement.querySelector('.starterr');
-      if (box) box.innerHTML = '<p class="bad">' + esc(err.status === 0 ? 'The Crux server cannot be reached.' : err.message) + '</p>';
+      if (box) box.innerHTML = '<p class="bad small">' + esc(err.status === 0 ? 'The Crux server cannot be reached.' : err.message) + '</p>';
     }
+    return;
+  }
+  const open = e.target.closest('[data-open]');
+  if (open) {
+    open.disabled = true;
+    const box = open.closest('.actions').nextElementSibling;
+    try {
+      await api('/courses/' + enc(open.dataset.slug) + '/open', {with: open.dataset.open});
+      if (box) box.innerHTML = '';
+    } catch (err) {
+      if (box) box.innerHTML = '<p class="bad small">' + esc(err.status === 0 ? 'The Crux server cannot be reached.' : err.message) + '</p>';
+    }
+    setTimeout(() => { open.disabled = false; }, 800);
   }
 });
 
@@ -638,6 +748,7 @@ app.addEventListener('click', async e => {
 let navId = 0;
 function route() {
   const my = ++navId;
+  runShortcut = null;
   const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
   let p;
   if (parts[0] === 'guide') p = guidePage();

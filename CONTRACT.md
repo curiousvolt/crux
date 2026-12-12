@@ -97,6 +97,7 @@ JSON, served with the UI from the same origin. Reject any request whose `Host` i
 | `GET /api/courses/{slug}/stages/{id}/hint` | `{"hint": "Markdown"}` or 403 |
 | `GET /api/courses/{slug}/stages/{id}/solution` | `{"files":[{"name","content"}]}` or 403 |
 | `GET /api/guide` | `{"guide": "Markdown"}`, the contents of `GUIDE.md` |
+| `POST /api/courses/{slug}/open` body `{"with": "code" or "folder"}` | Opens the code folder in VS Code (if its `code` command exists) or in the file manager. `{"ok": true}` |
 | `POST /api/courses/{slug}/start` body `{}` | Sets up the solution folder if there is none (`solutions/{slug}` in the Crux folder, or the recorded one), then returns the course object above |
 | `POST /api/courses/{slug}/test` body `{"stage": "id"}` | `{"results":[result, ...],"regression":false,"unlocked":"next-id or null","stage": the stage object above}` |
 
@@ -105,3 +106,7 @@ JSON, served with the UI from the same origin. Reject any request whose `Host` i
 ## 9. Lessons
 
 Markdown limited to: `##` and `###` headings, paragraphs, `-` and `1.` lists, fenced code, inline code, bold, links, and simple tables. Sections in order: What you are building, The idea, Your task, How it is tested, Common mistakes, Explain it back. The last stage of a course adds a final section, Going further: untested next steps, including what the tests cannot catch on the machine they were built on and where else the project could run. The UI escapes all HTML. Reading links and hints live in `course.json`.
+
+## Optional course details
+
+`course.json` may also have `"language"` (for example `"Python"`), `"checked_against"` (names of the real tools the tests compare with) and `"parts"` (`[{"title", "from"}]`: a section title and the stage number where it starts). The catalogue, course and stage pages show them. `GET /api/courses` and `GET /api/courses/{slug}` include them, and the course object also has `"editor"`: whether VS Code's `code` command was found.

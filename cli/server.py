@@ -29,6 +29,42 @@ def api_guide():
     return {"guide": path.read_text(encoding="utf-8") if path.is_file() else ""}
 
 
+def course_meta(course):
+    """Optional course details shown on cards and course pages."""
+    return {"language": course.get("language"), "checked_against": course.get("checked_against", []),
+            "parts": course.get("parts", [])}
+
+
+def editor_path():
+    """VS Code's command, if it is installed."""
+    import shutil
+    return shutil.which("code")
+
+
+def api_open(slug, body):
+    """Open the learner's code folder in VS Code ("with": "code") or in the file manager ("with": "folder")."""
+    import subprocess
+    how = body.get("with")
+    if how not in ("code", "folder"):
+        raise CruxError('"with" must be "code" or "folder".', 400)
+    folder = progress.course_entry(progress.load_progress(), slug).get("solution_dir")
+    progress.load_course(slug)
+    if not folder or not Path(folder).is_dir():
+        raise CruxError("This course has no code folder yet. Start the course first.", 400)
+    if how == "code":
+        code = editor_path()
+        if not code:
+            raise CruxError("VS Code was not found. Open the folder yourself, or install VS Code with its `code` command.", 400)
+        command = ["cmd", "/c", code, folder] if os.name == "nt" else [code, folder]
+        subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    elif os.name == "nt":
+        os.startfile(folder)
+    else:
+        opener = "open" if sys.platform == "darwin" else "xdg-open"
+        subprocess.Popen([opener, folder], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return {"ok": True}
+
+
 def api_courses():
     data = progress.load_progress()
     out = []
@@ -38,7 +74,7 @@ def api_courses():
         except CruxError:
             continue
         state = progress.states(course, progress.course_entry(data, slug))
-        out.append({"slug": slug, "title": course["title"], "summary": course["summary"],
+        out.append({"slug": slug, "title": course["title"], "summary": course["summary"], **course_meta(course),
                     "stages_total": len(course["stages"]),
                     "stages_passed": sum(s["status"] == "passed" for s in state.values())})
     return {"courses": out}
@@ -48,8 +84,8 @@ def api_course(slug):
     course = progress.load_course(slug)
     entry = progress.course_entry(progress.load_progress(), slug)
     state = progress.states(course, entry)
-    return {"slug": slug, "title": course["title"], "summary": course["summary"],
-            "solution_dir": entry.get("solution_dir"),
+    return {"slug": slug, "title": course["title"], "summary": course["summary"], **course_meta(course),
+            "solution_dir": entry.get("solution_dir"), "editor": bool(editor_path()),
             "stages": [progress.stage_summary(s, state[s["id"]]) for s in course["stages"]]}
 
 
@@ -192,6 +228,10 @@ class Handler(BaseHTTPRequestHandler):
             if method != "POST":
                 raise CruxError("Method not allowed.", 405)
             return api_test(slug, self.read_json_body())
+        if parts[2] == "open" and len(parts) == 3:
+            if method != "POST":
+                raise CruxError("Method not allowed.", 405)
+            return api_open(slug, self.read_json_body())
         if parts[2] == "start" and len(parts) == 3:
             if method != "POST":
                 raise CruxError("Method not allowed.", 405)

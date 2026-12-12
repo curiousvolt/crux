@@ -2,6 +2,9 @@
   "slug": "crash-db",
   "title": "Build a crash-proof database",
   "summary": "Start with a small key-value store and finish with three copies that keep every confirmed write when one of them dies.",
+  "language": "Python",
+  "checked_against": ["SQLite", "Porcupine"],
+  "parts": [{"title": "One machine", "from": 1}, {"title": "A replicated cluster", "from": 7}],
   "stages": [
     {
       "n": 1,
