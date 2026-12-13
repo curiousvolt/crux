@@ -1,0 +1,4 @@
+{
+  "fails_stage": "tokens",
+  "why": "detokenize prints the vocabulary strings as they are, without mapping their characters back to bytes"
+}

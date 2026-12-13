@@ -1,0 +1,4 @@
+{
+  "fails_stage": "threads",
+  "why": "set_threads does nothing: every matvec runs on one thread"
+}

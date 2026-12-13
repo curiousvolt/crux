@@ -1,0 +1,4 @@
+{
+  "fails_stage": "weights",
+  "why": "Moves to row R of a q8_0 tensor by R * length bytes, forgetting that 32 values take 34 bytes"
+}

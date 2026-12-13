@@ -1,0 +1,4 @@
+{
+  "fails_stage": "simd",
+  "why": "Turns every weight and input into a float and multiplies one pair at a time"
+}

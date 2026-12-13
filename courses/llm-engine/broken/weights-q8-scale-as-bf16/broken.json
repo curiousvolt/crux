@@ -1,0 +1,4 @@
+{
+  "fails_stage": "weights",
+  "why": "Reads the q8_0 block scale as a bfloat16 instead of a half float"
+}

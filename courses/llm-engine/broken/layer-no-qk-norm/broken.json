@@ -1,0 +1,4 @@
+{
+  "fails_stage": "layer",
+  "why": "Skips Qwen3's RMSNorm on each query and key head"
+}

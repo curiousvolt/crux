@@ -1,0 +1,4 @@
+{
+  "fails_stage": "tokens",
+  "why": "Merges the first pair that has any merge, not the pair with the lowest rank"
+}

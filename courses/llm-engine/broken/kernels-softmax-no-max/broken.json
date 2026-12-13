@@ -1,0 +1,4 @@
+{
+  "fails_stage": "kernels",
+  "why": "Takes exp of the raw values, which overflows for large inputs"
+}

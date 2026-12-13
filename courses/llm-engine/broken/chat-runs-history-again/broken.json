@@ -1,0 +1,4 @@
+{
+  "fails_stage": "chat",
+  "why": "Encodes the whole conversation again each turn and runs it from the start"
+}

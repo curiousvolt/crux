@@ -1,0 +1,4 @@
+{
+  "fails_stage": "sample",
+  "why": "Applies the temperature before top-p and min-p instead of last"
+}

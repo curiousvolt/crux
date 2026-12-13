@@ -1,0 +1,4 @@
+{
+  "fails_stage": "weights",
+  "why": "Turns subnormal half floats into zero"
+}

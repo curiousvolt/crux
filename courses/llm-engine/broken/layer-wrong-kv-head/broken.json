@@ -1,0 +1,4 @@
+{
+  "fails_stage": "layer",
+  "why": "In the model, query head h reads key-value head h % 8 instead of h / 2"
+}

@@ -1,0 +1,4 @@
+{
+  "fails_stage": "kernels",
+  "why": "Divides by the root of the sum of squares instead of their mean"
+}

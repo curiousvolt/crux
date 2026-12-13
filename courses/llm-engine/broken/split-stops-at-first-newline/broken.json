@@ -1,0 +1,4 @@
+{
+  "fails_stage": "split",
+  "why": "Ends white space at the first newline instead of the last one"
+}

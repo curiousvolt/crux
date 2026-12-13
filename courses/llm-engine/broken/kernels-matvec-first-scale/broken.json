@@ -1,0 +1,4 @@
+{
+  "fails_stage": "kernels",
+  "why": "Uses the scale of a row's first block for every block of the row"
+}

@@ -1,0 +1,4 @@
+{
+  "fails_stage": "sample",
+  "why": "Top-p keeps the tokens before the one that reaches p, not that one too"
+}

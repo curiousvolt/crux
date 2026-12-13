@@ -1,0 +1,7 @@
+HF Transformers 5.27.1, torch 2.15.0+cpu, Qwen/Qwen3-0.6B @ c1899de2
+prompt | tokens | hidden rel. diff (last layer) | top-1 agreement | median |logit gap diff| (top 5)
+'The capital of France is Paris' | 11 | median 0.0183 max 0.0239 | 0.91 | 0.036 (max 1.501)
+'def fibonacci(n):\n    if n < 2' | 11 | median 0.0221 max 0.0311 | 0.82 | 0.051 (max 1.808)
+'<|im_start|>user\nWrite a haiku' | 19 | median 0.0282 max 0.0548 | 0.89 | 0.071 (max 1.297)
+'Once upon a time, in a small v' | 15 | median 0.0212 max 0.0481 | 0.93 | 0.054 (max 2.892)
+'1, 1, 2, 3, 5, 8, 13,' | 21 | median 0.0186 max 0.0286 | 0.95 | 0.043 (max 1.953)

@@ -1,0 +1,4 @@
+{
+  "fails_stage": "gguf",
+  "why": "Always aligns the tensor data to 32 bytes, ignoring general.alignment"
+}

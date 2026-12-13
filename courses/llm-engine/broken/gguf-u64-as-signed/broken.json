@@ -1,0 +1,4 @@
+{
+  "fails_stage": "gguf",
+  "why": "Prints unsigned integers as signed, so values above 2^63 come out negative"
+}

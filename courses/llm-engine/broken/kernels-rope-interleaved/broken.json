@@ -1,0 +1,4 @@
+{
+  "fails_stage": "kernels",
+  "why": "Rotates neighbouring pairs (2k, 2k+1), the GPT-J layout, instead of k with k + head_dim/2"
+}

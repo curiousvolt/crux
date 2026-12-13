@@ -1,0 +1,586 @@
+{
+  "slug": "llm-engine",
+  "title": "Build an LLM inference engine",
+  "summary": "Load a real language model from its file, turn text into tokens, run it and chat with it, in C++, then make it fast and measure it against llama.cpp.",
+  "language": "C++",
+  "checked_against": [
+    "llama.cpp",
+    "HF Transformers"
+  ],
+  "parts": [
+    {
+      "title": "The model file",
+      "from": 1
+    },
+    {
+      "title": "Text to tokens",
+      "from": 3
+    },
+    {
+      "title": "Fast arithmetic",
+      "from": 5
+    },
+    {
+      "title": "The model",
+      "from": 8
+    },
+    {
+      "title": "Talking",
+      "from": 11
+    },
+    {
+      "title": "Measured",
+      "from": 14
+    }
+  ],
+  "stages": [
+    {
+      "n": 1,
+      "id": "gguf",
+      "title": "Read the model file",
+      "summary": "Parse a GGUF header: keys, values and the list of tensors.",
+      "lesson": "stages/01-gguf.md",
+      "test": "tests/s01.py",
+      "command": "llm.exe info MODEL",
+      "reading": [
+        {
+          "title": "GGUF specification (ggml)",
+          "url": "https://github.com/ggml-org/ggml/blob/master/docs/gguf.md",
+          "where": "Read 'File Structure': the header struct, the metadata value types, the tensor info struct and the alignment rule (general.alignment, zero padding). It gives the exact byte layout you parse."
+        },
+        {
+          "title": "GGUF specification: standardized key-value pairs",
+          "url": "https://github.com/ggml-org/ggml/blob/master/docs/gguf.md#standardized-key-value-pairs",
+          "where": "Skim the 'General' and 'Tokenizer' parts to see what keys such as general.architecture and tokenizer.ggml.tokens mean. Stage 4 needs the tokenizer keys."
+        },
+        {
+          "title": "UTF-8 (Wikipedia)",
+          "url": "https://en.wikipedia.org/wiki/UTF-8",
+          "where": "Read 'Description', the table of code point ranges and byte patterns. Strings in the file are UTF-8 bytes and you need this in stage 3 as well."
+        },
+        {
+          "title": "std::memcpy (cppreference)",
+          "url": "https://en.cppreference.com/w/cpp/string/byte/memcpy",
+          "where": "Read the description: copying bytes into an integer variable is the safe way to read a number from a byte buffer."
+        }
+      ],
+      "hint": "Most failures come from three things: reading a u64 as signed (print it unsigned), using alignment 32 even when general.alignment says otherwise (read all keys before you work out where the data starts), and mishandling arrays, especially an array of arrays or of strings, so every later key is read from the wrong byte. Check by hand with `xxd -l 64` on the model: it must start with GGUF, then 03 00 00 00, then 0x136 (310 tensors) and 0x1c (28 keys), and the first key is the 20-byte string general.architecture with the value qwen3. Every absolute tensor offset you print must be the data start plus the stored offset, and the first one for the real model is 5951136, a multiple of 32.",
+      "solution_files": [
+        "gguf.hpp",
+        "main.cpp"
+      ]
+    },
+    {
+      "n": 2,
+      "id": "weights",
+      "title": "Turn bytes into numbers",
+      "summary": "Read any row of a tensor stored as f32, f16 or 8-bit blocks.",
+      "lesson": "stages/02-weights.md",
+      "test": "tests/s02.py",
+      "command": "llm.exe row MODEL TENSOR R",
+      "reading": [
+        {
+          "title": "Half-precision floating-point format (Wikipedia)",
+          "url": "https://en.wikipedia.org/wiki/Half-precision_floating-point_format",
+          "where": "Read 'Exponent encoding' and 'Half-precision examples': the rule for exponent 0 (subnormals) and 31 (infinity and NaN), and the table that lists 0x0001 and 0x03FF as the smallest and largest subnormals."
+        },
+        {
+          "title": "GGUF specification (ggml): tensor info",
+          "url": "https://github.com/ggml-org/ggml/blob/master/docs/gguf.md",
+          "where": "Re-read 'File Structure' for the tensor info fields: the first dimension is the row length, and offsets are relative to the data section."
+        },
+        {
+          "title": "llama.cpp ggml-quants.c",
+          "url": "https://github.com/ggml-org/llama.cpp/blob/master/ggml/src/ggml-quants.c",
+          "where": "Find dequantize_row_q8_0: one scale times each signed byte of a 32-value block. Also find quantize_row_q8_0_ref (about line 273) to see how such a block is made. This is the format of the 8-bit weights."
+        },
+        {
+          "title": "Qwen3-0.6B-GGUF on Hugging Face",
+          "url": "https://huggingface.co/Qwen/Qwen3-0.6B-GGUF",
+          "where": "The model card of the file the course uses: it lists the Q8_0 file and what the model is."
+        }
+      ],
+      "hint": "The usual failures are subnormal half floats (exponent field 0 has no hidden leading 1, the value is fraction times 2^-24), the wrong row size for Q8_0 (a row of n values is n/32 blocks of 34 bytes, not n bytes), and printing with too few digits (use %.9g). Check by hand: the first Q8_0 block of token_embd.weight starts with bytes 9f 13 f6 ..., so the scale is 0x139F = 0.00093031 and the first weight is -10 times that, -0.0093031; `llm.exe row MODEL token_embd.weight 0` must start with -0.00930309296. Also check that half 0x0001 gives 5.96046448e-08 and 0x3C00 gives 1.",
+      "solution_files": [
+        "gguf.hpp"
+      ]
+    },
+    {
+      "n": 3,
+      "id": "split",
+      "title": "Cut text into pieces",
+      "summary": "Split text the way Qwen's tokenizer does before BPE.",
+      "lesson": "stages/03-split.md",
+      "test": "tests/s03.py",
+      "command": "llm.exe split",
+      "reading": [
+        {
+          "title": "Lookahead and lookbehind zero-length assertions (regular-expressions.info)",
+          "url": "https://www.regular-expressions.info/lookaround.html",
+          "where": "Read 'Positive and Negative Lookahead', the q(?!u) example. It shows how (?!\\S) in the white-space alternative checks the next character without consuming it."
+        },
+        {
+          "title": "Tokenization algorithms (Hugging Face Transformers docs)",
+          "url": "https://huggingface.co/docs/transformers/tokenizer_summary",
+          "where": "Read the 'Byte pair encoding (BPE)' part: step 1 says a pre-tokenizer first splits the text into words, and BPE then works inside each piece. This is why this stage exists."
+        },
+        {
+          "title": "minbpe regex tokenizer (Karpathy)",
+          "url": "https://github.com/karpathy/minbpe/blob/master/minbpe/regex.py",
+          "where": "Look at GPT4_SPLIT_PATTERN near the top: a pattern of the same family as Qwen's, with the same alternatives for contractions, letters, digits, symbols and white space. Note it cuts digits in groups of 1 to 3; Qwen cuts single digits."
+        },
+        {
+          "title": "UTF-8 (Wikipedia)",
+          "url": "https://en.wikipedia.org/wiki/UTF-8",
+          "where": "Read 'Description', the code point to bytes table. You decode UTF-8 into code points to classify each character as letter, number or white space."
+        }
+      ],
+      "hint": "Most failures: trying the alternatives in the wrong order, treating the white-space rule `\\s+(?!\\S)` as 'all the white space' (it leaves the last character for the next piece unless the run ends the text), and working on bytes instead of code points. Check by hand: `printf 'a   b' | llm.exe split` must print 61, then 2020 (two spaces), then 2062 (space and b); and `printf 'x = 12345' | llm.exe split` must print x, ' =', a lone space and then five one-digit pieces.",
+      "solution_files": [
+        "tokenizer.hpp"
+      ]
+    },
+    {
+      "n": 4,
+      "id": "tokens",
+      "title": "Text to tokens",
+      "summary": "Byte-level BPE that matches llama.cpp token for token.",
+      "lesson": "stages/04-tokens.md",
+      "test": "tests/s04.py",
+      "command": "llm.exe tokenize MODEL",
+      "reading": [
+        {
+          "title": "Byte-Pair Encoding tokenization (Hugging Face LLM course, chapter 6)",
+          "url": "https://huggingface.co/learn/llm-course/chapter6/5",
+          "where": "Read 'Tokenization algorithm': new text is split into characters and the learned merges are applied in order. This is the loop you write; the 'Training algorithm' part explains where the merge list came from."
+        },
+        {
+          "title": "Byte pair encoding (Wikipedia)",
+          "url": "https://en.wikipedia.org/wiki/Byte-pair_encoding",
+          "where": "Read 'Modified algorithm' and its 'Byte-level BPE' subsection: why starting from bytes means no text is ever unknown."
+        },
+        {
+          "title": "GPT-2 encoder.py (OpenAI)",
+          "url": "https://github.com/openai/gpt-2/blob/master/src/encoder.py",
+          "where": "Read bytes_to_unicode(): the byte-to-character table that turns a space into the character shown as G with a dot, and the bpe() method, which merges the pair with the lowest rank (bpe_ranks)."
+        },
+        {
+          "title": "Tokenization algorithms (Hugging Face Transformers docs)",
+          "url": "https://huggingface.co/docs/transformers/tokenizer_summary",
+          "where": "Read the 'Byte-level BPE' subsection: a base vocabulary of 256 bytes, and the GPT-2 vocabulary of 256 byte tokens plus 50,000 merges plus one special token."
+        },
+        {
+          "title": "minbpe (Karpathy)",
+          "url": "https://github.com/karpathy/minbpe",
+          "where": "Read the README sections on the RegexTokenizer and on special tokens (register_special_tokens, allowed_special): why special tokens are looked for first and why they need care."
+        }
+      ],
+      "hint": "The usual failures: merging the first pair found instead of the pair with the lowest rank (position in the merges list), not mapping bytes through GPT-2's byte-to-character table before merging (a space must become the character U+0120), and not finding special tokens (type 3 and 4, such as <|im_start|>) in the text before cutting it into pieces. Check by hand: `printf 'Hello, world!' | llm.exe tokenize MODEL` must print 9707 11 1879 0, token 1879 must be the 6 bytes ' world' (leading space), and `printf '<|im_start|>' | llm.exe tokenize MODEL` must print the single id 151644. Then `echo 9707 11 1879 0 | llm.exe detokenize MODEL` must print the text back.",
+      "solution_files": [
+        "tokenizer.hpp"
+      ]
+    },
+    {
+      "n": 5,
+      "id": "kernels",
+      "title": "The small pieces",
+      "summary": "RMSNorm, softmax, SiLU, rotary positions and a matrix-vector product on 8-bit weights.",
+      "lesson": "stages/05-kernels.md",
+      "test": "tests/s05.py",
+      "command": "compiled by the test with llm.hpp",
+      "reading": [
+        {
+          "title": "Root Mean Square Layer Normalization (Zhang and Sennrich)",
+          "url": "https://arxiv.org/abs/1910.07467",
+          "where": "Read the abstract and then the definition of RMSNorm in section 3: divide by the root mean square instead of subtracting a mean, then scale by a learned gain. This is the whole formula you write."
+        },
+        {
+          "title": "RoFormer: Enhanced Transformer with Rotary Position Embedding (Su et al.)",
+          "url": "https://arxiv.org/abs/2104.09864",
+          "where": "Read the abstract and section 3 on the rotary embedding: the 2D rotation of pairs of numbers by position times frequency. The NeoX pairing in this course pairs element k with k + head_dim/2."
+        },
+        {
+          "title": "Softmax function (Wikipedia)",
+          "url": "https://en.wikipedia.org/wiki/Softmax_function",
+          "where": "Read the 'Numerical algorithms' part on the safe softmax: subtracting the maximum keeps the exponentials from overflowing without changing the result."
+        },
+        {
+          "title": "Half-precision floating-point format (Wikipedia)",
+          "url": "https://en.wikipedia.org/wiki/Half-precision_floating-point_format",
+          "where": "Re-read 'Exponent encoding' for the subnormal rule that your half_to_float must follow."
+        },
+        {
+          "title": "llama.cpp ggml-quants.c",
+          "url": "https://github.com/ggml-org/llama.cpp/blob/master/ggml/src/ggml-quants.c",
+          "where": "Read quantize_row_q8_0_ref (about line 273): per block of 32, amax / 127 as the scale and rounded values. That is the 8-bit rounding of x that matvec may use and the test allows for."
+        }
+      ],
+      "hint": "Most failures: softmax without subtracting the maximum (NaN for inputs near 1000), rmsnorm that writes into out before it has summed all of x (breaks the out == x case), and RoPE with neighbouring pairs (2k, 2k+1) or a float angle instead of pairing k with k + head_dim/2 and a double angle. Check by hand: softmax of [1, 2, 3] is [0.0900, 0.2447, 0.6652]; rmsnorm of [3, 4] with weights [1, 1] and eps 0 is [0.8485, 1.1314]; rope with head_dim 4, theta 10000, pos 1 on [1, 0, 0, 0] gives [0.5403, 0, 0.8415, 0]; silu(1) is 0.7311.",
+      "solution_files": [
+        "kernels.hpp"
+      ]
+    },
+    {
+      "n": 6,
+      "id": "threads",
+      "title": "Use every core",
+      "summary": "Share each matrix-vector product between threads and measure the speed-up.",
+      "lesson": "stages/06-threads.md",
+      "test": "tests/s06.py",
+      "command": "compiled by the test with llm.hpp",
+      "reading": [
+        {
+          "title": "std::thread (cppreference)",
+          "url": "https://en.cppreference.com/w/cpp/thread/thread",
+          "where": "Read the member list: the constructor starts a thread, join waits for it, and the static hardware_concurrency reports the number of logical processors (more than physical cores with hyper-threading)."
+        },
+        {
+          "title": "std::condition_variable (cppreference)",
+          "url": "https://en.cppreference.com/w/cpp/thread/condition_variable",
+          "where": "Read the description of wait with a predicate, notify_one and notify_all, and the note on spurious wakeups. This is the sleeping and waking of a worker in a thread pool."
+        },
+        {
+          "title": "std::memory_order (cppreference)",
+          "url": "https://en.cppreference.com/w/cpp/atomic/memory_order",
+          "where": "Read the 'Release-Acquire ordering' section and its producer/consumer example: what a release store promises to an acquire load. You need it only if you spin on atomics instead of a condition variable."
+        },
+        {
+          "title": "Thread pool (Wikipedia)",
+          "url": "https://en.wikipedia.org/wiki/Thread_pool",
+          "where": "Read the introduction and 'Performance': why keeping threads alive and waiting for tasks beats creating one per task."
+        },
+        {
+          "title": "Memory bandwidth (Wikipedia)",
+          "url": "https://en.wikipedia.org/wiki/Memory_bandwidth",
+          "where": "Read the opening definition: the rate at which data can be read from memory, which is what limits a program that streams 639 MB of weights per token."
+        }
+      ],
+      "hint": "The usual failures: threads that start but where the caller still does all the work (check that each worker really runs its own rows), a split that skips the last rows when rows is not divisible by the thread count (the last chunk must end at rows), and not waiting for every worker before matvec returns. A pool that is never stopped can also hang at exit. Check by hand: print the begin and end of each chunk for rows = 10 and 4 threads (they must cover 0 to 10 once), and compare the first 5 outputs of matvec with set_threads(1) and set_threads(4): they must be identical.",
+      "solution_files": [
+        "kernels.hpp"
+      ],
+      "timing": true
+    },
+    {
+      "n": 7,
+      "id": "simd",
+      "title": "Eight-bit arithmetic",
+      "summary": "Round inputs to 8 bits and multiply 32 at a time with AVX2, timed next to llama.cpp.",
+      "lesson": "stages/07-simd.md",
+      "test": "tests/s07.py",
+      "command": "compiled by the test with llm.hpp",
+      "reading": [
+        {
+          "title": "llama.cpp x86 quantized kernels (quants.c)",
+          "url": "https://github.com/ggml-org/llama.cpp/blob/master/ggml/src/ggml-cpu/arch/x86/quants.c",
+          "where": "Find mul_sum_i8_pairs_float: the _mm256_sign_epi8, _mm256_maddubs_epi16 and _mm256_madd_epi16 sequence you write, the same trick this stage teaches. Read only that helper, not the whole file."
+        },
+        {
+          "title": "llama.cpp ggml-quants.c",
+          "url": "https://github.com/ggml-org/llama.cpp/blob/master/ggml/src/ggml-quants.c",
+          "where": "Read quantize_row_q8_0_ref (about line 273): how the input is rounded to 8 bits per block of 32 before the integer dot product."
+        },
+        {
+          "title": "Single instruction, multiple data (Wikipedia)",
+          "url": "https://en.wikipedia.org/wiki/Single_instruction,_multiple_data",
+          "where": "Read the lead and the 'Hardware' and 'Software' parts: one instruction on a wide register applies the same operation to many numbers at once."
+        },
+        {
+          "title": "Advanced Vector Extensions (Wikipedia)",
+          "url": "https://en.wikipedia.org/wiki/Advanced_Vector_Extensions",
+          "where": "Read the 'Advanced Vector Extensions 2' section: AVX2 widens integer instructions to 256 bits; then the 'AVX-512' heading, to see why llama.cpp can be faster than AVX2 code on processors that have it."
+        },
+        {
+          "title": "Memory bandwidth (Wikipedia)",
+          "url": "https://en.wikipedia.org/wiki/Memory_bandwidth",
+          "where": "Read the opening definition: once the arithmetic is fast, the speed at which weights stream from memory is the limit."
+        }
+      ],
+      "hint": "The usual failures: rounding x to 8 bits inside the row loop (once per row) instead of once per matvec call, aligned loads (use _mm256_loadu_si256, blocks are 34 bytes apart), and feeding two signed vectors to _mm256_maddubs_epi16, which treats its first operand as unsigned (use sign_epi8(w, w) and sign_epi8(x, w)). Also keep x within -127..127 so a 16-bit pair sum cannot overflow. Check the trick by hand: w = [-3, 5, 0, 2], x = [10, -4, 7, 6] gives |w| = [3, 5, 0, 2] and signed x = [-10, -4, 0, 6], pair sums -50 and 12, total -38, equal to -30 - 20 + 0 + 12. Time one matvec call before and after rounding x once: the call should get several times faster.",
+      "solution_files": [
+        "kernels.hpp"
+      ],
+      "timing": true
+    },
+    {
+      "n": 8,
+      "id": "attention",
+      "title": "Attention",
+      "summary": "One position looks back over the key-value cache, with grouped heads.",
+      "lesson": "stages/08-attention.md",
+      "test": "tests/s08.py",
+      "command": "compiled by the test with llm.hpp",
+      "reading": [
+        {
+          "title": "The Illustrated Transformer (Jay Alammar)",
+          "url": "https://jalammar.github.io/illustrated-transformer/",
+          "where": "Read 'Self-Attention in Detail' and 'Matrix Calculation of Self-Attention': query, key and value vectors, dot-product scores, division by the square root of the key size, softmax, weighted sum of values. Then 'The Beast With Many Heads' for why there are several heads."
+        },
+        {
+          "title": "Attention Is All You Need (Vaswani et al.)",
+          "url": "https://arxiv.org/abs/1706.03762",
+          "where": "Section 3.2, subsection 3.2.1 'Scaled Dot-Product Attention': the formula softmax(QK^T / sqrt(d_k))V and the short argument for why the scores are scaled."
+        },
+        {
+          "title": "GQA: Training Generalized Multi-Query Transformer Models (Ainslie et al.)",
+          "url": "https://arxiv.org/abs/2305.13245",
+          "where": "The abstract and introduction: grouped-query attention uses more than one but fewer key-value heads than query heads, between multi-query and multi-head attention. This is the 16 query heads sharing 8 key-value heads of Qwen3-0.6B."
+        },
+        {
+          "title": "llama2.c run.c (Andrej Karpathy)",
+          "url": "https://github.com/karpathy/llama2.c/blob/master/run.c",
+          "where": "The forward() function: the key_cache and value_cache layout (layer, position, kv_dim), kv_mul = n_heads / n_kv_heads and (h / kv_mul) * head_size to pick the shared head, then the loop of scores, softmax and weighted sum of values."
+        },
+        {
+          "title": "Hugging Face Transformers: modeling_qwen3.py",
+          "url": "https://github.com/huggingface/transformers/blob/main/src/transformers/models/qwen3/modeling_qwen3.py",
+          "where": "Class Qwen3Attention: the same attention with num_key_value_heads, written in PyTorch. Compare its shapes with your cache layout."
+        }
+      ],
+      "hint": "Most failures are one of three things: forgetting the 1/sqrt(head_dim) scale, using the wrong key-value head (it is h / (n_head / n_kv_head), not h % n_kv_head), and indexing the cache with head_dim instead of kv_dim as the row length (element d of kv head g at position t is k_cache[t * kv_dim + g * head_dim + d]). Overflow without subtracting the maximum in softmax fails the large-score case, and the test pre-fills out with 12345, so write the result, do not add to it. By hand: with q=(1,0), k0=(1,0), k1=(0,1), v0=(10,0), v1=(0,10), head_dim 2, the output must be about (6.70, 3.30); with a single position the output must equal that position's value vector exactly.",
+      "solution_files": [
+        "kernels.hpp"
+      ]
+    },
+    {
+      "n": 9,
+      "id": "layer",
+      "title": "One layer at a time",
+      "summary": "Run the 28 transformer layers and match exact hidden states.",
+      "lesson": "stages/09-layer.md",
+      "test": "tests/s09.py",
+      "command": "llm.exe hidden MODEL L",
+      "reading": [
+        {
+          "title": "Hugging Face Transformers: modeling_qwen3.py",
+          "url": "https://github.com/huggingface/transformers/blob/main/src/transformers/models/qwen3/modeling_qwen3.py",
+          "where": "Qwen3DecoderLayer.forward (norm, attention, add residual, norm, MLP, add residual), Qwen3Attention.forward (q_norm and k_norm per head, applied before the rotary embedding), Qwen3MLP (gate_proj, up_proj, down_proj with SiLU) and Qwen3RMSNorm. This is the layer you are writing, in PyTorch."
+        },
+        {
+          "title": "Qwen3-0.6B config.json",
+          "url": "https://huggingface.co/Qwen/Qwen3-0.6B/blob/main/config.json",
+          "where": "The whole file: hidden_size 1024, intermediate_size 3072, 16 attention heads, 8 key-value heads, head_dim 128, rope_theta 1000000, rms_norm_eps 1e-06 and tie_word_embeddings true. Compare with the keys that `llm.exe info` shows in the GGUF."
+        },
+        {
+          "title": "RoFormer: Enhanced Transformer with Rotary Position Embedding (Su et al.)",
+          "url": "https://arxiv.org/abs/2104.09864",
+          "where": "The abstract, then the section that defines the rotary embedding: pairs of dimensions are rotated by an angle that grows with position, so a query-key dot product depends on the distance between positions."
+        },
+        {
+          "title": "Qwen3 Technical Report",
+          "url": "https://arxiv.org/abs/2505.09388",
+          "where": "The architecture part of the model description (Section 2): grouped-query attention, SwiGLU, rotary embeddings, RMSNorm, and the per-head normalisation of queries and keys that Qwen3 adds."
+        },
+        {
+          "title": "llama2.c run.c (Andrej Karpathy)",
+          "url": "https://github.com/karpathy/llama2.c/blob/master/run.c",
+          "where": "forward(): a complete, short C version of the same layer loop (rmsnorm, q k v, rope, attention, residual, SwiGLU feed-forward, residual). It lacks the per-head norm of Qwen3, so spot that difference."
+        }
+      ],
+      "hint": "Three mistakes cause most failures: (1) rotary pairing, where element k pairs with element k + 64 for a 128-wide head, not k + 1, and the first prompt token is position 0; (2) Qwen3's per-head RMSNorm on q and k with the 128-number weights, applied before the rotation and not on v; (3) not adding to the residual, or continuing with the normed vector instead of the un-normed x. GGUF dims are [columns, rows], so attn_q.weight has 2048 rows of 1024. By hand: `hidden MODEL 0` with one id must print the same numbers as `llm.exe row MODEL token_embd.weight ID`; with one token the attention output of head h must equal the value vector of kv head h / 2; and if L=1 already fails, the bug is inside one layer, not in the loop over layers.",
+      "solution_files": [
+        "model.hpp"
+      ]
+    },
+    {
+      "n": 10,
+      "id": "logits",
+      "title": "The next-token scores",
+      "summary": "Finish the forward pass and match exact logits.",
+      "lesson": "stages/10-logits.md",
+      "test": "tests/s10.py",
+      "command": "llm.exe logits MODEL K",
+      "reading": [
+        {
+          "title": "Hugging Face Transformers: modeling_qwen3.py",
+          "url": "https://github.com/huggingface/transformers/blob/main/src/transformers/models/qwen3/modeling_qwen3.py",
+          "where": "Qwen3Model.forward (the final self.norm after the decoder layers) and Qwen3ForCausalLM (lm_head from hidden size to vocabulary, tied to model.embed_tokens through _tied_weights_keys)."
+        },
+        {
+          "title": "Qwen3-0.6B config.json",
+          "url": "https://huggingface.co/Qwen/Qwen3-0.6B/blob/main/config.json",
+          "where": "tie_word_embeddings: true. This is why the GGUF has no output.weight and you use token_embd.weight as the output matrix."
+        },
+        {
+          "title": "The Illustrated Transformer (Jay Alammar)",
+          "url": "https://jalammar.github.io/illustrated-transformer/",
+          "where": "The section 'The Final Linear and Softmax Layer': the last vector becomes one score per vocabulary word (the logits), and softmax turns them into probabilities."
+        },
+        {
+          "title": "Efficient Streaming Language Models with Attention Sinks (Xiao et al.)",
+          "url": "https://arxiv.org/abs/2309.17453",
+          "where": "The abstract and introduction: the first tokens draw strong attention scores even when they carry little meaning (the attention sink). This is why the first position is special."
+        },
+        {
+          "title": "Massive Activations in Large Language Models (Sun et al.)",
+          "url": "https://arxiv.org/abs/2402.17762",
+          "where": "The abstract: a few activations are far larger than all the others, stay almost constant across inputs and concentrate attention on their tokens. This is the huge number you see in the first token's hidden state."
+        }
+      ],
+      "hint": "Most failures: forgetting the final RMSNorm with output_norm.weight before the output matrix; printing only the last position (the command prints one line per input position); and sorting wrongly (highest logit first, equal logits smaller id first, format `id logit` with %.4f). The output matrix is token_embd.weight itself, 151936 rows of 1024, so each logit is one row dotted with the normed hidden state. Check by hand: for the ids `785 6722 315 9625 374` (The capital of France is) the last line must start with `12095` (' Paris') with a logit near 17.5, and line 2 must start with 315 (' of'). The first position has odd logits (best around 7 instead of 17 to 19): that is normal.",
+      "solution_files": [
+        "model.hpp",
+        "main.cpp"
+      ]
+    },
+    {
+      "n": 11,
+      "id": "generate",
+      "title": "Generate text",
+      "summary": "Greedy decoding with a key-value cache, checked against llama.cpp.",
+      "lesson": "stages/11-generate.md",
+      "test": "tests/s11.py",
+      "command": "llm.exe generate MODEL N",
+      "reading": [
+        {
+          "title": "llama2.c run.c (Andrej Karpathy)",
+          "url": "https://github.com/karpathy/llama2.c/blob/master/run.c",
+          "where": "The generate() loop (feed the prompt token by token, then take the next token and feed it back) and, in forward(), how the key and value of the current position are written into the cache and attention reads positions 0 to pos."
+        },
+        {
+          "title": "The Illustrated Transformer (Jay Alammar)",
+          "url": "https://jalammar.github.io/illustrated-transformer/",
+          "where": "The section 'The Decoder Side': the model emits one token at a time and the output is fed back in until an end-of-sequence symbol."
+        },
+        {
+          "title": "llama.cpp server README",
+          "url": "https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md",
+          "where": "The /completion endpoint: temperature, n_predict, n_probs (the log-probabilities the test uses to find near ties) and cache_prompt, with its note that reusing the cache can change results slightly. Also /tokenize with parse_special."
+        },
+        {
+          "title": "The Curious Case of Neural Text Degeneration (Holtzman et al.)",
+          "url": "https://arxiv.org/abs/1904.09751",
+          "where": "The abstract: maximising likelihood (greedy-style decoding) gives bland and repetitive text. This is why stage 12 adds sampling."
+        }
+      ],
+      "hint": "The mistakes behind most failures: using position 0 (or the wrong position) for the new token's rotary embedding, instead of the number of tokens already in the cache; running the whole text again for every new token, which passes the output checks and fails the 3 times timing rule; and counting or printing the stop token (151645 or 151643). Rotate keys once and store them rotated. By hand: for `The capital of France is` with N=12 the output must be `12095 13 576 6722 315 15344 374 21718 13 576 6722 315` (' Paris. The capital of Italy is Rome. The capital of'). A cache bug shows as your own `logits` over prompt plus output giving a different top token than your generate printed.",
+      "solution_files": [
+        "model.hpp",
+        "main.cpp"
+      ]
+    },
+    {
+      "n": 12,
+      "id": "sample",
+      "title": "Sampling",
+      "summary": "Top-k, top-p, min-p and temperature in llama.cpp's order.",
+      "lesson": "stages/12-sample.md",
+      "test": "tests/s12.py",
+      "command": "llm.exe sample",
+      "reading": [
+        {
+          "title": "The Curious Case of Neural Text Degeneration (Holtzman et al.)",
+          "url": "https://arxiv.org/abs/1904.09751",
+          "where": "The abstract and the nucleus sampling (top-p) section: sample from the smallest set of tokens whose probability adds up to p, which cuts the unreliable tail."
+        },
+        {
+          "title": "Turning Up the Heat: Min-p Sampling (Nguyen et al.)",
+          "url": "https://arxiv.org/abs/2407.01082",
+          "where": "The abstract and the method section: the cut-off is min_p times the probability of the top token, so it adapts to how confident the model is."
+        },
+        {
+          "title": "llama.cpp server README",
+          "url": "https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md",
+          "where": "The /completion options temperature, top_k, top_p, min_p, seed and samplers: the default order of the sampler chain is top_k, top_p, min_p, then temperature (among others that are off by default)."
+        },
+        {
+          "title": "Qwen3-0.6B model card",
+          "url": "https://huggingface.co/Qwen/Qwen3-0.6B",
+          "where": "The 'Best Practices' part: suggested sampling settings for non-thinking replies (temperature 0.7, top-p 0.8, top-k 20, min-p 0) and for thinking mode, with its warning against greedy decoding."
+        },
+        {
+          "title": "llama2.c run.c (Andrej Karpathy)",
+          "url": "https://github.com/karpathy/llama2.c/blob/master/run.c",
+          "where": "sample_mult (draw a coin in [0, 1) and return the first token where the running total passes it) and sample_topp (top-p sampling in C)."
+        }
+      ],
+      "hint": "Failures usually come from the order or the probabilities used: apply top-k, then top-p, then min-p, each on probabilities at temperature 1 computed over the tokens still in the list (renormalise after every filter), and only at the end compute the final probabilities at TEMP over the survivors. Sort by logit highest first, equal logits smaller id first. Top-p keeps the token that makes the total reach p (so a tiny p still keeps one token), and the pick is the first token where the running total exceeds U. By hand: logits `1 0 3 2` with `0.5 0 0.8 0.0 0.9` must give `2 0.880797`, `3 0.119203`, `pick 3`. Create the random generator once from the seed, and keep --temp 0 on the plain argmax path.",
+      "solution_files": [
+        "model.hpp",
+        "main.cpp"
+      ]
+    },
+    {
+      "n": 13,
+      "id": "chat",
+      "title": "Chat",
+      "summary": "Qwen's chat format, keeping the conversation in the cache.",
+      "lesson": "stages/13-chat.md",
+      "test": "tests/s13.py",
+      "command": "llm.exe chat MODEL N",
+      "reading": [
+        {
+          "title": "Hugging Face: Chat templates",
+          "url": "https://huggingface.co/docs/transformers/chat_templating",
+          "where": "The opening explanation (a chat is a token sequence with control tokens), the ChatML example with <|im_start|> and <|im_end|>, and the 'add_generation_prompt' section: why the prompt ends with the start of the assistant turn."
+        },
+        {
+          "title": "Qwen3-0.6B model card",
+          "url": "https://huggingface.co/Qwen/Qwen3-0.6B",
+          "where": "The part on enable_thinking=False (a hard switch that gives no think content) and the note that the provided template keeps thinking content out of multi-turn history. This is the difference described in the lesson."
+        },
+        {
+          "title": "llama.cpp server README",
+          "url": "https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md",
+          "where": "The /tokenize endpoint with parse_special (the test uses it to count the tokens of a turn) and the /completion option cache_prompt, which re-uses the key-value cache of the previous request."
+        },
+        {
+          "title": "llama2.c run.c (Andrej Karpathy)",
+          "url": "https://github.com/karpathy/llama2.c/blob/master/run.c",
+          "where": "The chat() function: a single position counter that is never reset between turns, so each new turn continues the same sequence and the same key-value cache."
+        },
+        {
+          "title": "Qwen3 Technical Report",
+          "url": "https://arxiv.org/abs/2505.09388",
+          "where": "The abstract and the post-training part: a single model with a thinking mode and a non-thinking mode, which is why an empty think block selects the quick mode."
+        }
+      ],
+      "hint": "Usual failures: the exact turn text (`<|im_start|>user\\nMSG<|im_end|>\\n<|im_start|>assistant\\n<think>\\n\\n</think>\\n\\n`, with `<|im_end|>\\n` in front from the second turn on, never the first); tokenizing the special tokens as plain text; and running the whole conversation again each turn, which prints a prefill that is too large. The stop token is not fed to the model, so the next turn must supply it. If a reply ends at the length limit, its last token still has to be in the cache. By hand: the message `Hi` as the first turn must print `prefill 13` (12 frame tokens plus 1), and `What is 2+2?` as the second message prints `prefill 21`.",
+      "solution_files": [
+        "main.cpp"
+      ]
+    },
+    {
+      "n": 14,
+      "id": "prefill",
+      "title": "Fast prompts, measured",
+      "summary": "Process the whole prompt at once, then compare decode and prefill speed with llama.cpp.",
+      "lesson": "stages/14-prefill.md",
+      "test": "tests/s14.py",
+      "command": "llm.exe bench MODEL",
+      "reading": [
+        {
+          "title": "llama-bench README (llama.cpp)",
+          "url": "https://github.com/ggml-org/llama.cpp/blob/master/tools/llama-bench/README.md",
+          "where": "The test types: pp (prompt processing, option -p) and tg (text generation, option -n), the -r repetitions and the avg_ts field, which is tokens per second. This is what the test reads."
+        },
+        {
+          "title": "Roofline model (Wikipedia)",
+          "url": "https://en.wikipedia.org/wiki/Roofline_model",
+          "where": "'Arithmetic intensity' under Related terms, and 'Naive Roofline': a kernel is memory-bound or compute-bound depending on how much arithmetic it does per byte moved. Decode and prefill are the two cases."
+        },
+        {
+          "title": "Loop nest optimization (Wikipedia)",
+          "url": "https://en.wikipedia.org/wiki/Loop_nest_optimization",
+          "where": "The sections 'Tiling size' and 'Example: matrix multiplication': loop blocking so that a block of data is reused while it is still in cache. This is the row-and-token tiling of the lesson."
+        },
+        {
+          "title": "llama2.c run.c (Andrej Karpathy)",
+          "url": "https://github.com/karpathy/llama2.c/blob/master/run.c",
+          "where": "The matmul() function: the plain one-vector version your decode starts from. Note that every weight is read once per token, which is why decode is memory-bound."
+        },
+        {
+          "title": "llama.cpp server README",
+          "url": "https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md",
+          "where": "The /completion option cache_prompt and the notes on batch size: how a real engine processes a prompt in batches."
+        }
+      ],
+      "hint": "Most failures: a 'batched' matmul that still loops token by token over the whole weight matrix (so every weight is read once per token and prefill stays near decode speed, about 0.13 of llama.cpp); computing logits for every prompt token instead of only the last (the output matrix is about a quarter of the work); and timing the file load. Inside the batch, token j is at position pos + j, the keys and values of all tokens must be in the cache before attention, and token j sees only positions up to pos + j. Check by hand: after changing forward, run the stage 9, 10 and 11 tests again, because stage 14's test does not check correctness; and compare `prefill_tok_s` with `decode_tok_s` from your bench: if prefill is not at least about 2 times faster than decode, the batching is not working. Use CRUX_SKIP_TIMING=1 while developing, and time on a quiet machine.",
+      "solution_files": [
+        "kernels.hpp",
+        "model.hpp"
+      ],
+      "timing": true
+    }
+  ]
+}

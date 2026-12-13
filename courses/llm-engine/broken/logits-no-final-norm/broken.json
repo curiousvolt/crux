@@ -1,0 +1,4 @@
+{
+  "fails_stage": "logits",
+  "why": "Skips the final RMSNorm before the output matrix"
+}

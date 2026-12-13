@@ -1,0 +1,4 @@
+{
+  "fails_stage": "split",
+  "why": "Takes a whole run of spaces, instead of leaving the last one for the next word"
+}

@@ -1,0 +1,4 @@
+{
+  "fails_stage": "attention",
+  "why": "Picks key-value head h % n_kv_head instead of h / (n_head / n_kv_head)"
+}

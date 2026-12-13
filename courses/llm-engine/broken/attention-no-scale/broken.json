@@ -1,0 +1,4 @@
+{
+  "fails_stage": "attention",
+  "why": "Forgets to divide the scores by sqrt(head_dim)"
+}

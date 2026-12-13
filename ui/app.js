@@ -159,6 +159,7 @@ const ICON_PATHS = {
   compression: '<path d="M5 5h22M8 11h16M12 16h8M8 21h16M5 27h22"/>',
   'agent-energy': '<path d="M5 27h22M8 27v-7M13.3 27v-12M18.7 27v-9M24 27V5"/>',
   'msg-bus': '<circle cx="6" cy="16" r="3"/><circle cx="26" cy="7" r="3"/><circle cx="26" cy="16" r="3"/><circle cx="26" cy="25" r="3"/><path d="M9 16h14M9 15l14-7M9 17l14 7"/>',
+  'llm-engine': '<rect x="9" y="9" width="14" height="14" rx="2"/><path d="M13 9V4M19 9V4M13 28v-5M19 28v-5M9 13H4M9 19H4M28 13h-5M28 19h-5M13 16h6"/>',
   'crash-db': '<ellipse cx="16" cy="8" rx="9" ry="3.5"/><path d="M7 8v8c0 1.9 4 3.5 9 3.5s9-1.6 9-3.5V8M7 16v8c0 1.9 4 3.5 9 3.5s9-1.6 9-3.5v-8"/>'
 };
 const ICON_DEFAULT = '<path d="M4 10l12-6 12 6-12 6zM4 16l12 6 12-6M4 22l12 6 12-6"/>';
@@ -217,7 +218,7 @@ const installHtml = slug =>
   '<p>Paste this into a terminal. It downloads only this course, sets up your code folder and opens the course in your browser.</p>' +
   cmdHtml('git clone --filter=blob:none --sparse ' + REPO + '\ncd crux\ngit sparse-checkout set cli ui courses/' + slug +
     '\npython cli/crux.py start ' + slug) +
-  '<p class="dim small">Needs Python 3.14 and Git' + (slug === 'msg-bus' ? ', and g++ (on Windows, from MSYS2)' : '') +
+  '<p class="dim small">Needs Python 3.14 and Git' + (slug === 'msg-bus' || slug === 'llm-engine' ? ', and g++ (on Windows, from MSYS2)' : '') +
   '. Next time, from the crux folder, only the last line. New here? Read the <a href="#/guide">guide</a>.</p>';
 
 const againHtml = slug =>

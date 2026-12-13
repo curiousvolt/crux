@@ -1,0 +1,4 @@
+{
+  "fails_stage": "prefill",
+  "why": "Runs the prompt through the model one token at a time"
+}

@@ -1,0 +1,4 @@
+{
+  "fails_stage": "gguf",
+  "why": "Prints string values as they are, so a newline in a string breaks the line"
+}

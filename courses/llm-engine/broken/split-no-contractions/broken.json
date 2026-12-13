@@ -1,0 +1,4 @@
+{
+  "fails_stage": "split",
+  "why": "Leaves out the contractions ('s, 't, 're ...), the first part of the pattern"
+}

@@ -1,0 +1,4 @@
+{
+  "fails_stage": "layer",
+  "why": "Uses the usual rotary base 10000 instead of the file's 1000000"
+}

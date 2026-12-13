@@ -1,0 +1,4 @@
+{
+  "fails_stage": "chat",
+  "why": "Starts the next turn without <|im_end|>, so the model never sees the reply end"
+}
