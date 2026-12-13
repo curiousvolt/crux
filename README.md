@@ -8,6 +8,7 @@
 <p align="center">
   <a href="https://github.com/curiousvolt/crux/actions/workflows/validate.yml"><img alt="validate" src="https://github.com/curiousvolt/crux/actions/workflows/validate.yml/badge.svg"></a>
   <img alt="Python 3.14" src="https://img.shields.io/badge/python-3.14-3776ab">
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-2ea44f"></a>
   <img alt="Platforms: Windows and Linux" src="https://img.shields.io/badge/platforms-Windows%20%7C%20Linux-555">
   <a href="https://crux.curiousvolt.workers.dev"><img alt="Website" src="https://img.shields.io/badge/website-crux.curiousvolt.workers.dev-f2a541"></a>
 </p>
@@ -127,3 +128,8 @@ specification. To check a course:
 python cli/crux.py validate llm-engine   # reference passes all, each broken solution fails where it says
 CRUX_SKIP_TIMING=1 CRUX_JOBS=2 python cli/crux.py validate llm-engine   # skip speed stages, 2 jobs at once
 ```
+
+## License
+
+[MIT](LICENSE). Use it, change it and build your own courses on it. The tools and model the tests download
+(llama.cpp, nats-server, Qwen3 and others) keep their own licenses.
