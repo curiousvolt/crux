@@ -1,52 +1,129 @@
-# Crux
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/crux-banner-dark.svg">
+    <img alt="Crux: build real systems, stage by stage" src=".github/assets/crux-banner-light.svg" width="560">
+  </picture>
+</p>
 
-Build real systems yourself, stage by stage. Each course is one project. You write the code; the tests run on
-your own computer and check your work, often against a real tool that already exists.
+<p align="center">
+  <a href="https://github.com/curiousvolt/crux/actions/workflows/validate.yml"><img alt="validate" src="https://github.com/curiousvolt/crux/actions/workflows/validate.yml/badge.svg"></a>
+  <img alt="Python 3.14" src="https://img.shields.io/badge/python-3.14-3776ab">
+  <img alt="Platforms: Windows and Linux" src="https://img.shields.io/badge/platforms-Windows%20%7C%20Linux-555">
+  <a href="https://crux.curiousvolt.workers.dev"><img alt="Website" src="https://img.shields.io/badge/website-crux.curiousvolt.workers.dev-f2a541"></a>
+</p>
 
-| Course | You build | Checked against |
-|---|---|---|
-| `compression` | Your own gzip, from counting bytes to a `.gz` file real tools can open | zlib and Python's `gzip` |
-| `crash-db` | A key-value store that survives crashes and power cuts, then a 3 or 5 member Raft cluster | SQLite (durable write speed), a linearizability check cross-checked with Porcupine |
-| `msg-bus` | Lock-free queues in C++, measured in nanoseconds, then a TCP broker | rigtorp's SPSCQueue and MPMCQueue, nats-server |
-| `llm-engine` | An inference engine for the real Qwen3-0.6B model in C++: file format, tokenizer, AVX2 kernels, threads, the transformer, sampling and chat | llama.cpp (tokens, greedy text, speed), logits from an exact computation checked against HF Transformers |
-| `agent-energy` | A calculator that predicts the energy of LLM agent designs and weighs it against quality | Measured GPU runs |
+<p align="center">
+  <a href="https://crux.curiousvolt.workers.dev"><b>Website</b></a> ·
+  <a href="GUIDE.md"><b>Guide</b></a> ·
+  <a href="#courses"><b>Courses</b></a> ·
+  <a href="#quick-start"><b>Quick start</b></a> ·
+  <a href="CONTRIBUTING.md"><b>Add a course</b></a>
+</p>
 
-Every course is validated before release: a full reference solution passes every stage, and dozens of
-deliberately broken solutions must each fail at exactly the stage that should catch them.
+---
 
-## Start
+**Crux** is a set of courses where you build one real project each, one stage at a time. You write all the code
+yourself, in your own editor. After each stage, tests run on your own computer and check your program, often
+against a real tool that already exists: zlib, SQLite, nats-server, llama.cpp. When a stage passes, the next one
+opens.
 
-**New here? Read [GUIDE.md](GUIDE.md)**: what to install, how a stage works, the folder layout, testing from
-a terminal and what to do when something goes wrong. The same guide is on the
-[website](https://crux.curiousvolt.workers.dev/#/guide).
+- **Real projects, not exercises.** Your own gzip, a crash-proof database with Raft, lock-free queues, an LLM
+  inference engine.
+- **Checked against real tools.** Your gzip must open with zlib and Python's `gzip`; your LLM engine must produce the same tokens as
+  llama.cpp on the same model file.
+- **Every course is proven before release.** A full reference solution passes every stage, and dozens of
+  deliberately broken solutions must each fail at exactly the stage meant to catch them. CI runs this on every
+  push.
+- **Local and private.** No account, no server. Progress, hints and solutions stay on your computer.
 
-You need Python 3.14 and Git. For `msg-bus` and `llm-engine` you also need g++ (on Windows, from [MSYS2](https://www.msys2.org)).
-To download only the course you want (here `compression`):
+## Courses
 
-```
+| Course | You build | Language | Stages | Checked against |
+|---|---|---|:-:|---|
+| [`compression`](courses/compression) | Your own gzip, from counting bytes to a `.gz` file real tools can open | Python | 11 | zlib, Python's `gzip` |
+| [`crash-db`](courses/crash-db) | A key-value store that survives crashes and power cuts, then a 3 or 5 member Raft cluster | Python | 14 | SQLite (durable write speed), a linearizability check cross-checked with Porcupine |
+| [`msg-bus`](courses/msg-bus) | Lock-free queues measured in nanoseconds, then a TCP broker | C++ | 12 | rigtorp's SPSCQueue and MPMCQueue, nats-server |
+| [`llm-engine`](courses/llm-engine) | An inference engine for the real Qwen3-0.6B model: file format, tokenizer, AVX2 kernels, threads, the transformer, sampling and chat | C++ | 14 | llama.cpp (tokens, text, speed), an exact computation checked against HF Transformers |
+| [`agent-energy`](courses/agent-energy) | A calculator that predicts the energy of LLM agent designs and weighs it against quality | Python | 13 | Measured GPU runs |
+
+Each lesson explains the idea, gives the task, says exactly how it is tested, lists common mistakes, and links 4 to
+5 exact pages to read. Hints open after 7 tries and the reference solution after 10.
+
+## Quick start
+
+You need **Python 3.14** and **Git**. For `msg-bus` and `llm-engine` you also need **g++** (on Windows, from
+[MSYS2](https://www.msys2.org)). Download only the course you want, here `compression`:
+
+```sh
 git clone --filter=blob:none --sparse https://github.com/curiousvolt/crux
 cd crux
 git sparse-checkout set cli ui courses/compression
 python cli/crux.py start compression
 ```
 
-This sets up your code folder (`solutions/compression`), starts the local site and opens the course in your
-browser. Next time, run only the last line. `python cli/crux.py start crash-db` downloads and starts another
-course.
+This creates your code folder (`solutions/compression`), starts the local site and opens the course in your
+browser. Next time, run only the last line. New to the terminal? **[GUIDE.md](GUIDE.md)** covers installing,
+how a stage works, the folder layout and what to do when something goes wrong.
 
-Progress, hints and solutions stay on your computer. Nothing is sent anywhere, except that some tests download
-the third-party tools they compare against from GitHub once, at pinned versions with checked SHA-256 hashes.
+You can also test from the terminal:
+
+```sh
+python cli/crux.py test             # earlier stages, then the current one
+python cli/crux.py test --stage lz77
+python cli/crux.py status           # your progress
+```
+
+## How it works
+
+```
+ lesson ──> you write code ──> crux test ──> pass ──> next stage opens
+                                   │
+                                   └──> fail: what was run, what was expected, what came back
+```
+
+Each stage runs your program as a separate process and checks its output, so the tests do not care how your
+code is organised. A stage that measures speed compares you with the real tool on the same machine, as a ratio,
+so the bar is fair on slow and fast computers alike.
+
+Nothing is sent anywhere. The only network use is a one-time download of the tools some tests compare against
+(and the model for `llm-engine`), from pinned versions with checked SHA-256 hashes.
 
 ## Platforms
 
-Windows is the main platform; the Python courses also run on Linux. `msg-bus` is Windows-only for now (Winsock
-and Windows thread pinning), and so is `llm-engine` (its tests use the Windows build of llama.cpp; it downloads the
-639 MB model once, and needs a processor with AVX2). Each course has a Future scope page (`courses/<course>/future.md`) with what the tests
-cannot check on this hardware, and where else to try it.
+| | Windows | Linux |
+|---|:-:|:-:|
+| `compression`, `crash-db`, `agent-energy` | yes | yes |
+| `msg-bus` | yes | not yet (Winsock and Windows thread pinning) |
+| `llm-engine` | yes | not yet (tests use the Windows build of llama.cpp) |
 
-## For course authors
+`llm-engine` downloads a 639 MB model once and needs a processor with AVX2. Each course has a Future scope page
+(`courses/<course>/future.md`) on what its tests cannot check on this hardware and where else to take the project.
 
-`python cli/crux.py validate COURSE` checks a course: the reference must pass every stage and each broken
-solution must fail where its `broken.json` says. Set `CRUX_SKIP_TIMING=1` to skip speed stages on noisy machines,
-and `CRUX_JOBS` to limit parallel jobs. `python site/build.py` builds the read-only website into `dist/`. See
-`CONTRACT.md` for the rules every course follows.
+## Repository layout
+
+```
+cli/            the crux command, the stage runner and the local site's server
+ui/             the local site (plain HTML, CSS and JavaScript)
+site/           builds the read-only website into dist/
+courses/<name>/
+  course.json   stages, reading lists, hints
+  stages/       one lesson per stage
+  tests/        one test file per stage
+  reference/    a full solution
+  broken/       wrong solutions, each failing at a named stage
+  starter/      what the learner begins with
+  future.md     untested next steps
+CONTRACT.md     the rules every course follows
+GUIDE.md        the learner's guide
+```
+
+## Build on Crux
+
+Crux has no dependencies beyond the Python standard library, so a new course is a folder of Markdown, JSON and
+test files. **[CONTRIBUTING.md](CONTRIBUTING.md)** walks through adding one, and `CONTRACT.md` is the full
+specification. To check a course:
+
+```sh
+python cli/crux.py validate llm-engine   # reference passes all, each broken solution fails where it says
+CRUX_SKIP_TIMING=1 CRUX_JOBS=2 python cli/crux.py validate llm-engine   # skip speed stages, 2 jobs at once
+```
