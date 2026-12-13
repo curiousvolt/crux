@@ -3,6 +3,7 @@
 Compiles the learner's C++ (main.cpp, or a harness around llm.hpp), downloads the pinned model and llama.cpp,
 and runs llama.cpp as the yardstick. Everything works from the course contract only.
 """
+import contextlib
 import hashlib
 import json
 import os
@@ -196,6 +197,35 @@ VENDOR = {
 _lock = threading.Lock()
 
 
+@contextlib.contextmanager
+def _vendor_lock():
+    """Held while a pinned file is checked, downloaded or unpacked. `crux validate` runs several test
+    processes at once, and on a fresh machine they would all start the same download: this lock lets the
+    first one fetch the file while the others wait for it. The OS releases it if a process dies."""
+    with _lock, open(vendor_dir() / ".lock", "a+b") as f:
+        if sys.platform == "win32":
+            import msvcrt
+            while True:
+                try:
+                    f.seek(0)
+                    msvcrt.locking(f.fileno(), msvcrt.LK_LOCK, 1)  # retries for about 10 s, then raises
+                    break
+                except OSError:
+                    pass
+            try:
+                yield
+            finally:
+                f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(f, fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(f, fcntl.LOCK_UN)
+
+
 def vendor_dir():
     folder = Path(os.environ.get("CRUX_VENDOR") or Path.home() / ".crux" / "vendor")
     folder.mkdir(parents=True, exist_ok=True)
@@ -216,7 +246,7 @@ def vendor(name):
     url, sha = VENDOR[name]
     path = vendor_dir() / name
     ok = path.with_name(path.name + ".ok")
-    with _lock:
+    with _vendor_lock():
         if path.exists() and ok.exists() and ok.read_text().strip() == f"{sha} {path.stat().st_size}":
             return path
         if path.exists() and _sha256(path) == sha:
@@ -249,13 +279,18 @@ def model_path():
 def llama_dir():
     zip_path = vendor("llama-b13171-bin-win-cpu-x64.zip")
     folder = vendor_dir() / "llama-b13171-cpu"
-    with _lock:
+    with _vendor_lock():
         if not (folder / "llama-server.exe").exists():
             if sys.platform != "win32":
                 raise RuntimeError("The llama.cpp yardstick used by this stage is the Windows build. "
                                    "This is a limit of the course on this system, not a problem with your code.")
+            # Unpack beside it and rename at the end, so an interrupted unpack never looks finished.
+            part = folder.with_name(folder.name + ".part")
+            shutil.rmtree(part, ignore_errors=True)
             with zipfile.ZipFile(zip_path) as z:
-                z.extractall(folder)
+                z.extractall(part)
+            shutil.rmtree(folder, ignore_errors=True)
+            os.replace(part, folder)
     return folder
 
 
