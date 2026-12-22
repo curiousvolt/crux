@@ -3,10 +3,17 @@
   "private": true,
   "version": "0.1.0",
   "description": "Crux website and app. Contributor tooling only: learners never need Node.",
-  "workspaces": ["packages/*", "apps/*"],
-  "engines": { "node": ">=22" },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "catalog": "python3 ../cli/catalog.py generated/catalog.json",
-    "check": "npm run catalog && git diff --exit-code -- generated/catalog.json"
+    "check": "npm run catalog && git diff --exit-code -- generated/catalog.json",
+    "build:site": "npm run catalog && npm run build -w @crux/site",
+    "dev:site": "npm run dev -w @crux/site"
   }
 }

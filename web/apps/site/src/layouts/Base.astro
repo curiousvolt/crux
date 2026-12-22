@@ -1,0 +1,46 @@
+---
+import "@crux/design";
+import "../styles/site.css";
+import Nav from "../components/Nav.astro";
+import Footer from "../components/Footer.astro";
+const { title, description = "Build real systems stage by stage: gzip, a crash-proof database, a message bus, an LLM inference engine. Tested on your own computer against the real tools.", path = Astro.url.pathname } = Astro.props;
+const full = title === "Crux" ? "Crux · Build the real thing" : `${title} · Crux`;
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{full}</title>
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#09090b" />
+    <link rel="icon" href="/logo.svg" type="image/svg+xml" />
+    <script is:inline>
+      // Set the theme before first paint so there is no flash.
+      try { var t = localStorage.getItem("crux-theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <Nav path={path} />
+    <main id="main"><slot /></main>
+    <Footer />
+    <script is:inline>
+      document.querySelectorAll("[data-theme-toggle]").forEach(function (b) {
+        b.addEventListener("click", function () {
+          var cur = document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+          var next = cur === "light" ? "dark" : "light";
+          document.documentElement.dataset.theme = next;
+          try { localStorage.setItem("crux-theme", next); } catch (e) {}
+        });
+      });
+      document.querySelectorAll("[data-copy]").forEach(function (b) {
+        b.addEventListener("click", function () {
+          navigator.clipboard && navigator.clipboard.writeText(b.getAttribute("data-copy")).then(function () {
+            var old = b.textContent; b.textContent = "copied"; setTimeout(function () { b.textContent = old; }, 1400);
+          });
+        });
+      });
+    </script>
+  </body>
+</html>

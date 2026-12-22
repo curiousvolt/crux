@@ -1,0 +1,12 @@
+---
+import Base from "../layouts/Base.astro";
+const entries = [
+  { v: "0.1", date: "Dec 2026", items: ["New website and app design, dark and light.", "Course catalog and a versioned API (/api/v1).", "Five courses: gzip, crash-proof database, message bus, LLM inference engine, agent energy calculator."] },
+];
+---
+<Base title="Changelog" description="What changed in Crux.">
+  <div class="wrap"><div class="two" style="padding-top:var(--s-8)"><article class="prose">
+    <span class="eyebrow">Changelog</span><h1 style="margin-top:12px">What changed</h1>
+    {entries.map((e) => (<section><h2>v{e.v} <small class="mono" style="font-size:.8rem;color:var(--c-dim);font-weight:400">{e.date}</small></h2><ul>{e.items.map((i) => <li>{i}</li>)}</ul></section>))}
+  </article><span></span></div></div>
+</Base>

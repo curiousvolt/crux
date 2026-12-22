@@ -10,8 +10,8 @@
           mask-image: linear-gradient(to bottom, #000 0%, transparent 85%);
 }
 .tx-dots.tx-dots--right::before {
-  -webkit-mask-image: radial-gradient(ellipse 70% 80% at 85% 20%, #000, transparent 75%);
-          mask-image: radial-gradient(ellipse 70% 80% at 85% 20%, #000, transparent 75%);
+  -webkit-mask-image: radial-gradient(ellipse 85% 90% at 80% 15%, #000 10%, transparent 80%);
+          mask-image: radial-gradient(ellipse 85% 90% at 80% 15%, #000 10%, transparent 80%);
 }
 
 /* The blueprint column: hairlines down both sides of a centred column, "+" marks where a row line meets them. */

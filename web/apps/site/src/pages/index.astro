@@ -1,0 +1,110 @@
+---
+import Base from "../layouts/Base.astro";
+import Demo from "../components/Demo.astro";
+import { courses, catalog, brokenTotal, installCommand } from "../data/catalog";
+const first = courses[0];
+const stage4 = courses.find((c) => c.slug === "llm-engine")!.stages[3];
+const names = (c) => c.title.replace(/^Build (a |an |your own )?/, "");
+const hex = ["<b>47 47 55 46</b> 03 00 00 00", "36 01 00 00 00 00 00 00", "1c 00 00 00 00 00 00 00", "14 00 00 00 00 00 00 00"];
+---
+<Base title="Crux">
+  <div class="hero tx-dots tx-dots--right">
+    <div class="wrap">
+      <span class="pill">Open source · Python &amp; C++ · Runs offline</span>
+      <h1>Build the real thing. Understand the <span class="accent-word">crux.</span></h1>
+      <p class="lead">Five hands-on courses where you build a gzip, a crash-proof database, a message bus, an LLM inference engine and an energy calculator for AI agents. Every stage is checked by tests against the real tool, on your own machine.</p>
+      <div class="actions">
+        <a class="btn btn-primary" href="#courses">Start building <span aria-hidden="true">→</span></a>
+        <a class="btn btn-secondary" href="/guide">Read the guide</a>
+        <span class="cmd"><span class="ps">$</span><code>{installCommand(first.slug)}</code><button type="button" data-copy={installCommand(first.slug)}>copy</button></span>
+      </div>
+      <div class="small-screen">Crux's app needs a larger screen. Open this page on a desktop or laptop to start a course. Reading the courses and the guide works here.</div>
+
+      <div class="shot" role="img" aria-label="The Crux stage screen: the lesson on the left, the test results on the right">
+        <div class="shot-bar"><i></i><i></i><i></i><span>crux · llm-engine / stage 04</span></div>
+        <div class="shot-grid">
+          <div class="shot-rail">
+            <h6>Part 1 · The model file</h6><div class="st done"><b>01</b>Read the model file</div><div class="st done"><b>02</b>Turn bytes into numbers</div>
+            <h6>Part 2 · Text to tokens</h6><div class="st done"><b>03</b>Cut text into pieces</div><div class="st now"><b>04</b>{stage4.title}</div>
+            <h6>Part 3 · Fast arithmetic</h6><div class="st"><b>05</b>The small pieces</div><div class="st"><b>06</b>Use every core</div>
+          </div>
+          <div class="shot-main">
+            <div class="eyebrow">Part 2 · Text to tokens · Stage 04</div>
+            <h3>{stage4.title}</h3>
+            <p>{stage4.summary}</p>
+            <pre><span class="ps">$</span> llm.exe tokenize MODEL "some text"</pre>
+            <p>It prints one token id per line, then the count, and every id has to equal what llama.cpp prints for the same text.</p>
+          </div>
+          <div class="shot-tests">
+            <div class="top"><span class="run">Run tests →</span><span class="badge">2 of 5 passing</span></div>
+            <div class="t ok">Splits a plain word</div><div class="t ok">Splits digits one at a time</div><div class="t no">Merges the lowest rank first</div><div class="t wait">Handles bytes above 127</div>
+            <div class="diff"><span class="m">− 9707 1879 4</span><span class="p">+ 9707 1879 11</span></div>
+          </div>
+        </div>
+      </div>
+      <p class="shot-caption">Your output next to llama.cpp's. One line differs, and that line is the crux.</p>
+    </div>
+  </div>
+
+  <section class="sec"><div class="wrap">
+    <div class="sec-head"><span class="eyebrow">How it works</span><h2>One stage at a time, tested for real.</h2></div>
+    <div class="steps">
+      <div><span class="n">01</span><h3>Read a short lesson</h3><p>What you are building, the idea, your task, and which docs to read. No videos.</p></div>
+      <div><span class="n">02</span><h3>Write it your way</h3><p>Use your own editor, in the course's language. Crux never edits your code.</p></div>
+      <div><span class="n">03</span><h3>Run the tests</h3><p>Your program runs against the real tool. A failure shows what was expected and what came back.</p></div>
+    </div>
+  </div></section>
+
+  <section class="sec"><div class="wrap">
+    <div class="sec-head"><span class="eyebrow">Why Crux</span><h2>Small on purpose. Checked against the real thing.</h2></div>
+    <div class="bento">
+      <div class="card c-4 tx-dots"><h3>Checked against real tools</h3><p>zlib, gzip, SQLite, llama.cpp. Your program's output is compared with theirs, not with a mock.</p><div class="hexdump" aria-hidden="true"><Fragment set:html={hex.map((h) => h + "\n").join("")} /></div></div>
+      <div class="card c-2"><div class="big">{brokenTotal}<small>deliberately wrong solutions across {catalog.courses.length} courses, each caught by the tests</small></div></div>
+      <div class="card c-2"><h3>Local and offline</h3><p>It runs on your machine. No account, no server, nothing uploaded.</p></div>
+      <div class="card c-2"><h3>Honest hints</h3><p>A hint opens after {catalog.hint_after} tries. The solution opens after {catalog.solution_after}. Never earlier.</p></div>
+      <div class="card c-2"><h3>Open source</h3><p>MIT licensed. Add a course by adding a folder.</p></div>
+    </div>
+  </div></section>
+
+  <section class="sec" id="courses"><div class="wrap">
+    <div class="sec-head"><span class="eyebrow">Courses</span><h2>{catalog.stages_total} stages. Five real systems.</h2></div>
+    <div class="courses">
+      {courses.map((c, i) => (
+        <a class="course" href={`/courses/${c.slug}`}>
+          <span class="num">{String(i + 1).padStart(2, "0")}</span>
+          <div><h3>{c.title}</h3><p>{c.summary}</p></div>
+          <span class="tag">{c.language}</span>
+          <span class="meta">{c.stages_total} stages<br />{c.checked_against.join(" · ")}</span>
+          <span class="go" aria-hidden="true">→</span>
+        </a>
+      ))}
+    </div>
+  </div></section>
+
+  <section class="sec"><div class="wrap demo-grid">
+    <div>
+      <span class="eyebrow">Cruxie</span>
+      <h2 style="margin-top:12px">A tutor in a terminal. Not a chat box.</h2>
+      <p style="font-size:1.05rem;margin:16px 0 0">Bring your own model key. Cruxie reads your lesson and test output, asks before it tells, and never reveals a solution before try {catalog.solution_after}. Slash commands change what it does.</p>
+      <ul>
+        <li><code>/guide</code><span>Pick a project and set goals.</span></li>
+        <li><code>/coach</code><span>Starts by itself inside a course.</span></li>
+        <li><code>/goal</code><span>Set or check your goal.</span></li>
+        <li><code>/hint</code><span>Opens at try {catalog.hint_after}.</span></li>
+      </ul>
+    </div>
+    <Demo />
+  </div></section>
+
+  <section class="install" id="install"><div class="wrap">
+    <span class="eyebrow">Get started</span>
+    <h2>Three commands. Then you are building.</h2>
+    <div class="steps-install">
+      <span class="cmd"><span class="ps">$</span><code>git clone --filter=blob:none --sparse https://github.com/curiousvolt/crux</code></span>
+      <span class="cmd"><span class="ps">$</span><code>cd crux &amp;&amp; git sparse-checkout add courses/compression</code></span>
+      <span class="cmd"><span class="ps">$</span><code>python cli/crux.py start compression</code><button type="button" data-copy="python cli/crux.py start compression">copy</button></span>
+    </div>
+    <div class="actions"><a class="btn btn-primary" href="/guide">Read the full guide</a><a class="btn btn-secondary" href="/courses">Browse the courses</a></div>
+    <p style="margin-top:20px;font-size:.9rem;color:var(--c-dim)">Needs Python 3.14 and Git. Two courses also need g++. The guide covers each system.</p>
+  </div></section>
+</Base>

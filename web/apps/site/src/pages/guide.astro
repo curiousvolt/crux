@@ -1,0 +1,26 @@
+---
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { marked } from "marked";
+import Base from "../layouts/Base.astro";
+// GUIDE.md at the top of the repo is the one source; the app serves the same file.
+const md = readFileSync(resolve(process.cwd(), "../../../GUIDE.md"), "utf-8");
+const slug = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+const toc: { id: string; text: string }[] = [];
+const renderer = new marked.Renderer();
+renderer.heading = function ({ tokens, depth }) {
+  const text = this.parser.parseInline(tokens);
+  const plain = text.replace(/<[^>]+>/g, "");
+  if (depth === 2) { toc.push({ id: slug(plain), text: plain }); return `<h2 id="${slug(plain)}">${text}</h2>`; }
+  return `<h${depth}>${text}</h${depth}>`;
+};
+const html = marked.parse(md, { renderer, async: false }) as string;
+---
+<Base title="Guide" description="Install Python, get a course and run your first stage.">
+  <div class="wrap">
+    <div class="two" style="padding-top:var(--s-8)">
+      <article class="prose" set:html={html} />
+      <nav class="toc" aria-label="On this page">{toc.map((t) => <a href={`#${t.id}`}>{t.text}</a>)}</nav>
+    </div>
+  </div>
+</Base>

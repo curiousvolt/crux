@@ -1,0 +1,39 @@
+/* The Cruxie terminal. Used by the website demo and by the app, so both look identical.
+   Amber is only for what you type and what Cruxie says; green is only for what it read; the rest is dim. */
+.term { display: flex; flex-direction: column; background: var(--c-code-bg); border: 1px solid var(--c-line-strong);
+  border-radius: var(--r-lg); overflow: hidden; box-shadow: var(--shadow-pop); font: 400 12.5px/1.55 var(--font-mono); color: var(--c-text); text-align: left; }
+.term-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--c-line); }
+.term-bar .who { display: flex; align-items: center; gap: 8px; font-weight: 500; font-size: 12px; }
+.term-bar .who svg { width: 16px; height: 16px; }
+.term-bar .meta { color: var(--c-dim); font-size: 10.5px; display: flex; gap: 12px; align-items: center; }
+.term-badge { padding: 2px 7px; border: 1px solid var(--c-accent); border-radius: 4px; background: var(--c-accent-soft); color: var(--c-accent-text); font-size: 9.5px; letter-spacing: .06em; }
+.term-body { display: flex; flex-direction: column; gap: 10px; padding: 14px; }
+.term-banner { display: flex; align-items: center; gap: 14px; padding: 14px; border: 1px solid var(--c-line-strong); border-radius: var(--r-md); }
+.term-banner svg { width: 46px; height: 46px; flex: none; }
+.term-banner b { display: block; font-weight: 500; font-size: 13px; margin-bottom: 4px; }
+.term-banner span { display: block; color: var(--c-dim); font-size: 11px; line-height: 1.4; }
+.ln { display: flex; gap: 8px; }
+.ln > i { font-style: normal; flex: none; width: 1ch; }
+.ln.you > i { color: var(--c-accent-text); }
+.ln.tool > i { color: var(--c-ok); }
+.ln.tool, .ln.detail { color: var(--c-dim); }
+.ln.detail { padding-left: 2ch; } .ln.detail > i { color: var(--c-faint); }
+.ln.reply > i { color: var(--c-accent); }
+.term-route { border: 1px solid var(--c-line-strong); border-radius: 6px; background: var(--c-surface); }
+.term-route .opt { display: flex; gap: 12px; align-items: center; padding: 9px 12px; }
+.term-route .opt + .opt { border-top: 1px solid var(--c-line); }
+.term-route .opt.sel { background: var(--c-accent-soft); }
+.term-route .opt em { font-style: normal; color: var(--c-accent-text); }
+.term-route .opt small { display: block; color: var(--c-dim); font-size: 10.5px; }
+.term-foot { display: flex; flex-direction: column; gap: 10px; padding: 14px; background: var(--c-surface); border-top: 1px solid var(--c-line); }
+.term-foot .cta { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.term-foot p { margin: 0; color: var(--c-dim); font: 400 11.5px/1.4 var(--font-sans); }
+.term-status { display: flex; justify-content: space-between; gap: 12px; padding: 8px 14px; border-top: 1px solid var(--c-line); background: var(--c-surface); font-size: 10.5px; color: var(--c-body); }
+.term-status .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--c-accent); margin-right: 8px; }
+.term-status span:last-child { color: var(--c-faint); }
+.term .cursor { display: inline-block; width: 7px; height: 14px; background: var(--c-accent); vertical-align: -2px; animation: blink 1.1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.term [data-step] { transition: opacity .25s var(--ease), transform .25s var(--ease); }
+.term.playing [data-step].pending { opacity: 0; transform: translateY(4px); }
+.term .replay { font: inherit; color: var(--c-dim); background: transparent; border: 0; padding: 2px 4px; cursor: pointer; border-radius: 4px; }
+.term .replay:hover { color: var(--c-text); }

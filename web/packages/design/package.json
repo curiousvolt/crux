@@ -10,7 +10,8 @@
     "./fonts.css": "./src/fonts.css",
     "./base.css": "./src/base.css",
     "./textures.css": "./src/textures.css",
-    "./logo.svg": "./src/logo.svg"
+    "./logo.svg": "./src/logo.svg",
+    "./terminal.css": "./src/terminal.css"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.2.0",

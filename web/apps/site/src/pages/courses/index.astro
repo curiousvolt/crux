@@ -1,0 +1,20 @@
+---
+import Base from "../../layouts/Base.astro";
+import { courses, catalog } from "../../data/catalog";
+---
+<Base title="Courses" description="Five courses, 64 stages: build a gzip, a crash-proof database, a message bus, an LLM inference engine and an agent energy calculator.">
+  <div class="wrap">
+    <div class="page-head"><span class="eyebrow">Courses</span><h1>{courses.length} courses. {catalog.stages_total} stages.</h1><p>Each one builds a real system and is tested against the real tool. Start with any course; the first stage of each is small.</p></div>
+    <div class="courses">
+      {courses.map((c, i) => (
+        <a class="course" href={`/courses/${c.slug}`}>
+          <span class="num">{String(i + 1).padStart(2, "0")}</span>
+          <div><h3>{c.title}</h3><p>{c.summary}</p></div>
+          <span class="tag">{c.language}</span>
+          <span class="meta">{c.stages_total} stages<br />{c.checked_against.join(" · ")}</span>
+          <span class="go" aria-hidden="true">→</span>
+        </a>
+      ))}
+    </div>
+  </div>
+</Base>
