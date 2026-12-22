@@ -463,6 +463,38 @@ class ApiTests(Base):
         self.assertEqual(self.call("POST", "/api/courses/fake/test", {"stage": "alpha"}, ok)[0], 200)
         self.assertEqual(progress.load_progress()["courses"]["fake"]["stages"]["alpha"]["status"], "passed")
 
+    def test_website_origin_is_allowed_and_others_are_not(self):
+        site = "https://crux.curiousvolt.com"
+        # preflight from the website: allowed, with the private-network header Chrome asks for
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        conn.request("OPTIONS", "/api/v1/ping", headers={"Origin": site, "Access-Control-Request-Method": "POST",
+                                                          "Access-Control-Request-Private-Network": "true"})
+        response = conn.getresponse(); response.read(); conn.close()
+        self.assertEqual(response.status, 204)
+        self.assertEqual(response.getheader("Access-Control-Allow-Origin"), site)
+        self.assertEqual(response.getheader("Access-Control-Allow-Private-Network"), "true")
+        # a simple read from the website carries the allow header
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        conn.request("GET", "/api/v1/ping", headers={"Origin": site})
+        response = conn.getresponse(); body = json.loads(response.read()); conn.close()
+        self.assertEqual(response.status, 200); self.assertTrue(body["crux"])
+        self.assertEqual(response.getheader("Access-Control-Allow-Origin"), site)
+        # a post from the website is accepted (it would be 403 from any other site)
+        status, _ = self.call("POST", "/api/courses/fake/test", {"stage": "alpha"}, {"Origin": site})
+        self.assertEqual(status, 200)
+        # another site gets no allow header and cannot preflight or post
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        conn.request("OPTIONS", "/api/v1/ping", headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "POST"})
+        response = conn.getresponse(); response.read(); conn.close()
+        self.assertEqual(response.status, 403)
+        self.assertIsNone(response.getheader("Access-Control-Allow-Origin"))
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        conn.request("GET", "/api/v1/ping", headers={"Origin": "https://evil.example"})
+        response = conn.getresponse(); response.read(); conn.close()
+        self.assertIsNone(response.getheader("Access-Control-Allow-Origin"))
+        status, _ = self.call("POST", "/api/courses/fake/test", {"stage": "alpha"}, {"Origin": "https://evil.example"})
+        self.assertEqual(status, 403)
+
     def test_body_too_large(self):
         status, _ = self.call("POST", "/api/courses/fake/test", raw=b" " * (server.MAX_BODY + 1),
                               headers={"Content-Type": "application/json"})

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { router, go } from "./router.svelte";
-  import { api } from "./api";
+  import { api, isLocal, runnerBase, setRunner, DEFAULT_RUNNER } from "./api";
+  import { onMount } from "svelte";
   import Logo from "./lib/Logo.svelte";
   import Library from "./pages/Library.svelte";
   import Course from "./pages/Course.svelte";
@@ -18,6 +19,17 @@
   let palette = $state(false);
   let theme = $state(getTheme());
   const r = $derived(router.route);
+
+  // On the website the app needs the Crux runner on this computer. Ping it, and keep trying while it is away.
+  let link = $state<"checking" | "ok" | "down">(isLocal ? "ok" : "checking");
+  let runnerAddr = $state(runnerBase() || DEFAULT_RUNNER);
+  let linkNote = $state("");
+  async function ping() {
+    try { await api("/ping"); link = "ok"; linkNote = ""; }
+    catch { link = "down"; }
+  }
+  function reconnect() { setRunner(runnerAddr.trim().replace(/\/$/, "")); link = "checking"; linkNote = "Trying " + runnerAddr + " …"; ping(); }
+  onMount(() => { if (isLocal) return; ping(); const t = setInterval(() => { if (link !== "ok") ping(); }, 2500); return () => clearInterval(t); });
   const onStage = $derived(r.name === "stage");
 
   function cycle() { theme = theme === "system" ? "dark" : theme === "dark" ? "light" : "system"; setTheme(theme); }
@@ -36,7 +48,20 @@
 
 <svelte:window onkeydown={key} />
 
-{#if small}
+{#if !isLocal && link !== "ok"}
+  <div class="gate tx-dots">
+    <Logo size={40} />
+    <h1>{link === "checking" ? "Looking for Crux on this computer…" : "Start Crux on your computer."}</h1>
+    <p>Your code and tests run on your own machine, so the app needs the Crux runner. It keeps your progress in plain files and never sends them anywhere. Run this in your Crux folder, then come back here. This page connects by itself.</p>
+    <code class="cmd2">python cli/crux.py start</code>
+    <form class="runner" onsubmit={(e) => { e.preventDefault(); reconnect(); }}>
+      <label>Runner address <input bind:value={runnerAddr} spellcheck="false" aria-label="Runner address" /></label>
+      <button class="btn btn-secondary" type="submit">Connect</button>
+    </form>
+    {#if linkNote}<p class="dim small">{linkNote}</p>{/if}
+    <p class="dim small">No Crux yet? <a href="/guide">Read the guide</a>. Safari blocks this kind of connection; use Chrome, Edge or Firefox, or open the same app at the address the runner prints.</p>
+  </div>
+{:else if small}
   <div class="gate tx-dots">
     <Logo size={40} />
     <h1>Crux works on a larger screen.</h1>
@@ -54,7 +79,7 @@
     </div>
     <button type="button" class="search" onclick={() => (palette = true)}><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg><span>Search courses and stages</span><kbd>⌘K</kbd></button>
     <div class="chips">
-      <span class="chip"><i class="dot"></i>offline · local</span>
+      <span class="chip"><i class="dot"></i>{isLocal ? "offline · local" : "runner · " + runnerAddr.replace(/^https?:\/\//, "")}</span>
       <button type="button" class="icon-btn" onclick={cycle} aria-label={"Theme: " + theme + ". Click to change."} title={"Theme: " + theme}>
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="5.25"/><path d="M8 2.75v10.5"/><path d="M8 2.75a5.25 5.25 0 0 1 0 10.5z" fill="currentColor"/></svg>
       </button>

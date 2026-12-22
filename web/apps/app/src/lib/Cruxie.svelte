@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick } from "svelte";
   import { router } from "../router.svelte";
-  import { api, message } from "../api";
+  import { api, apiUrl, message } from "../api";
   import { store } from "../store";
   import Logo from "./Logo.svelte";
 
@@ -62,7 +62,7 @@
     const reply: Line = { kind: "reply", text: "" };
     try {
       const notes = cfg.sees?.notes && stageId ? store.get(`notes:${r.slug}:${stageId}`) : "";
-      const res = await fetch("/api/v1/cruxie/chat", { method: "POST", headers: { "Content-Type": "application/json" }, signal: abort.signal,
+      const res = await fetch(apiUrl("/cruxie/chat"), { method: "POST", headers: { "Content-Type": "application/json" }, signal: abort.signal,
         body: JSON.stringify({ mode: target ? "coach" : mode, course: target ? target.course : mode === "coach" ? r.slug : undefined, stage: target ? target.stage : mode === "coach" ? stageId : undefined, notes, messages: history.slice(-20) }) });
       if (!res.ok || !res.body) { let m = `The server answered with code ${res.status}.`; try { m = (await res.json()).error || m; } catch { /* keep */ } throw new Error(m); }
       const reader = res.body.getReader(); const dec = new TextDecoder(); let buf = ""; let started = false; let answer = "";

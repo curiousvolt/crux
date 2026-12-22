@@ -13,7 +13,7 @@
   "scripts": {
     "catalog": "python3 ../cli/catalog.py generated/catalog.json",
     "check": "npm run catalog && git diff --exit-code -- generated/catalog.json",
-    "build:site": "npm run catalog && npm run build -w @crux/site",
+    "build:site": "npm run catalog && npm run build -w @crux/app && npm run build -w @crux/site && node scripts/copy-app.mjs",
     "dev:site": "npm run dev -w @crux/site"
   }
 }

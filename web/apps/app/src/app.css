@@ -134,3 +134,5 @@ main { min-width: 0; } main:focus { outline: none; }
 /* trust, review */
 .trust { margin: 12px 0 0; padding: 10px 12px; border: 1px dashed var(--c-line-strong); border-radius: var(--r-md); color: var(--c-body); } .trust .mono { color: var(--c-ok); }
 .review { margin: 0 0 28px; } .review .small { margin: 0 0 12px; }
+
+.runner { display: flex; gap: 10px; align-items: end; flex-wrap: wrap; } .runner label { display: flex; flex-direction: column; gap: 6px; font: 400 12px/1 var(--font-mono); color: var(--c-dim); flex: 1; min-width: 220px; } .runner input { height: 40px; padding: 0 12px; background: var(--c-code-bg); border: 1px solid var(--c-line-strong); border-radius: 8px; color: var(--c-text); font: 400 13px/1 var(--font-mono); } .dim.small, .gate .small { font-size: 13px; color: var(--c-dim); }

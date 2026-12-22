@@ -189,8 +189,43 @@ class Stream:
 
 # ---------- HTTP ----------
 
+# Websites that may use this server from the browser. The Crux website's app talks to the runner on the learner's
+# own computer; nothing else may. Add more with CRUX_ALLOW_ORIGIN (comma separated, full origins).
+ALLOWED_ORIGINS = {"https://crux.curiousvolt.com", "https://crux.curiousvolt.workers.dev"}
+
+
+def allowed_origins():
+    extra = {o.strip().lower() for o in os.environ.get("CRUX_ALLOW_ORIGIN", "").split(",") if o.strip()}
+    return {o.lower() for o in ALLOWED_ORIGINS} | extra
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "Crux"
+    _cors_origin = None
+
+    def end_headers(self):
+        if self._cors_origin:
+            self.send_header("Access-Control-Allow-Origin", self._cors_origin)
+            self.send_header("Vary", "Origin")
+        super().end_headers()
+
+    def do_OPTIONS(self):
+        origin = (self.headers.get("Origin") or "").lower()
+        try:
+            self.check_host()
+            if origin not in allowed_origins():
+                raise CruxError("This website is not allowed to use Crux.", 403)
+        except CruxError as error:
+            self.send_json(error.status, {"error": str(error)})
+            return
+        self._cors_origin = origin
+        self.send_response(204)
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Access-Control-Allow-Private-Network", "true")
+        self.send_header("Access-Control-Max-Age", "600")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
 
     def log_message(self, fmt, *args):
         print(f"{self.address_string()} {fmt % args}", file=sys.stderr)
@@ -209,6 +244,9 @@ class Handler(BaseHTTPRequestHandler):
     def handle_request(self, method):
         try:
             self.check_host()
+            origin = (self.headers.get("Origin") or "").lower()
+            if origin in allowed_origins():
+                self._cors_origin = origin
             path = urlsplit(self.path).path
             if path.startswith("/api/"):
                 result = self.route(method, path)
@@ -239,7 +277,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def read_json_body(self):
         origin = self.headers.get("Origin")
-        if origin is not None and origin.lower() != "http://" + self.headers["Host"].lower():
+        if origin is not None and origin.lower() != "http://" + self.headers["Host"].lower() and origin.lower() not in allowed_origins():
             raise CruxError("Bad Origin header.", 403)
         if (self.headers.get("Content-Type") or "").split(";")[0].strip().lower() != "application/json":
             raise CruxError("Content-Type must be application/json.", 415)
@@ -264,6 +302,8 @@ class Handler(BaseHTTPRequestHandler):
         parts = path.strip("/").split("/")[1:]  # drop "api"
         if parts[:1] == ["v1"]:  # /api/v1/... is the versioned address; /api/... stays as an alias
             parts = parts[1:]
+        if parts == ["ping"]:
+            return self.only("GET", method, lambda: {"crux": True, "api": 1})
         if parts == ["export"]:
             return self.only("GET", method, api_export)
         if parts in (["import"], ["reset"]):
