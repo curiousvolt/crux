@@ -209,7 +209,7 @@ body { overflow-x: hidden; }
   .tutor .left { padding: 48px 20px; } .tutor .mock { padding: 20px 12px; } .cta .col { padding: 72px 20px; }
   .phead .col { padding: 48px 20px 40px; } .course-head .col { padding: 40px 20px; } .part, .srow { padding-inline: 20px; } .srow { grid-template-columns: 24px minmax(0, 1fr); } .srow .state { display: none; } .aside { padding: 24px 20px; }
   .read.guide .col, .read.note .col { grid-template-columns: 1fr; } .nav-col { display: none; } .article { padding: 36px 20px; }
-  .f-body { padding: 48px 20px 28px; } .f-cols { flex-direction: column; gap: 28px; } .f-note { flex-direction: column; align-items: flex-start; } .f-legal { flex-direction: column; } .f-word { font-size: 120px; height: 70px; }
+  .f-body { padding: 48px 20px 28px; } .f-cols { flex-direction: column; gap: 28px; } .f-legal { flex-direction: column; align-items: center; text-align: center; gap: 8px; } .f-word { font-size: 34vw; height: 21vw; align-items: flex-end; padding-top: 0; } .f-word::before { content: ""; } .f-note { flex-direction: row; flex-wrap: wrap; align-items: center; } .f-note .fn-line { flex: 1 1 100%; order: 3; } .f-note .fn-x { margin-left: auto; }
 }
 @media (max-width: 760px) { .actions { width: 100%; } .actions .cmd { width: 100%; } .hero .col, .cta .col { min-width: 0; } .cmd code { min-width: 0; } }
 @media (max-width: 760px) { .win-bar > span:nth-child(2) { display: none; } }
