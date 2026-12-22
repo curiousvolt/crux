@@ -26,7 +26,7 @@ const cmd = installCommand(course.slug);
           <section class="part"><h3>{g.title}</h3>
             <div class="stages">
               {g.stages.map((s) => (
-                <div class="stage"><b>{String(s.n).padStart(2, "0")}</b><div><h4>{s.title}</h4><p>{s.summary}</p>{s.command && <code>{s.command}</code>}</div></div>
+                <a class="stage" href={`/courses/${course.slug}/${s.id}`}><b>{String(s.n).padStart(2, "0")}</b><div><h4>{s.title}</h4><p>{s.summary}</p>{s.command && <code>{s.command}</code>}</div></a>
               ))}
             </div>
           </section>
@@ -35,7 +35,7 @@ const cmd = installCommand(course.slug);
       <aside class="side">
         <div class="box"><h4>Start this course</h4><span class="cmd"><span class="ps">$</span><code>{cmd}</code><button type="button" data-copy={cmd}>copy</button></span><p>Needs Python 3.14{course.language === "C++" ? " and g++" : ""}. <a href="/guide">Full setup guide</a>.</p></div>
         <div class="box"><h4>Can you trust the tests?</h4><p>The reference solution passes all {course.trust.reference_stages} stages. {broken} deliberately wrong versions each pass the stages before one, then fail exactly there.</p></div>
-        {course.has_future && <div class="box"><h4>After the last stage</h4><p>Ideas the tests do not check, and where else the project could run.</p></div>}
+        {course.has_future && <div class="box"><h4>After the last stage</h4><p>Ideas the tests do not check, and where else the project could run. <a href={`/courses/${course.slug}/future`}>Read it →</a></p></div>}
       </aside>
     </div>
   </div>

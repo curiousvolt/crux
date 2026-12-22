@@ -1,0 +1,31 @@
+---
+import Base from "../../../layouts/Base.astro";
+import { courses, installCommand } from "../../../data/catalog";
+import { lessonHtml } from "../../../data/lessons";
+export function getStaticPaths() {
+  return courses.flatMap((course) => course.stages.map((stage, i) => ({
+    params: { slug: course.slug, stage: stage.id },
+    props: { course, stage, prev: course.stages[i - 1], next: course.stages[i + 1] },
+  })));
+}
+const { course, stage, prev, next } = Astro.props;
+const html = lessonHtml(course.slug, stage.id);
+const cmd = installCommand(course.slug);
+---
+<Base title={`${stage.title} · ${course.title}`} description={stage.summary}>
+  <div class="wrap">
+    <div class="page-head">
+      <span class="eyebrow"><a href={`/courses/${course.slug}`}>{course.title}</a> · {stage.part ? stage.part + " · " : ""}Stage {String(stage.n).padStart(2, "0")} of {course.stages_total}</span>
+      <h1>{stage.title}</h1>
+      <p>{stage.summary}</p>
+    </div>
+    <div class="two">
+      <article class="prose" set:html={html ?? "<p>This stage has no written lesson yet.</p>"} />
+      <aside class="side">
+        <div class="box"><h4>Do this on your computer</h4><span class="cmd"><span class="ps">$</span><code>{cmd}</code><button type="button" data-copy={cmd}>copy</button></span><p>Tests, hints and the reference solution stay local. This page is the read-only lesson. <a href="/guide">Setup guide</a>.</p></div>
+        {stage.reading.length > 0 && <div class="box"><h4>Read first</h4>{stage.reading.map((r) => <p><a href={r.url} rel="noopener noreferrer">{r.title}</a><br /><span class="dim">{r.where}</span></p>)}</div>}
+        <div class="box"><h4>Stages</h4>{prev && <p><a href={`/courses/${course.slug}/${prev.id}`}>← {prev.title}</a></p>}{next && <p><a href={`/courses/${course.slug}/${next.id}`}>{next.title} →</a></p>}</div>
+      </aside>
+    </div>
+  </div>
+</Base>

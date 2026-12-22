@@ -165,3 +165,4 @@
   .hero .actions .btn, .hero .actions .cmd { width: 100%; justify-content: center; } .hero .actions .cmd { justify-content: space-between; }
   .small-screen { display: block; }
 }
+a.stage { color: inherit; text-decoration: none; } a.stage:hover { background: var(--c-surface); }

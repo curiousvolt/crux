@@ -1,9 +1,10 @@
-// The public Crux website: static files only, built by `python site/build.py` into dist/.
-// No server code and no stored data.
+// The public Crux website: static files only. Build it first: `cd web && npm ci && npm run build:site`
+// (Astro writes web/apps/site/dist). No server code and no stored data.
+// The old site is still made by `python site/build.py` into dist/ if you ever need it.
 {
   "name": "crux",
   "compatibility_date": "2026-12-01",
   "assets": {
-    "directory": "./dist"
+    "directory": "./web/apps/site/dist"
   }
 }

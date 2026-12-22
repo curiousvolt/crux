@@ -1,0 +1,11 @@
+---
+import Base from "../../../layouts/Base.astro";
+import { courses } from "../../../data/catalog";
+import { futureHtml } from "../../../data/lessons";
+export function getStaticPaths() { return courses.filter((c) => c.has_future).map((course) => ({ params: { slug: course.slug }, props: { course } })); }
+const { course } = Astro.props;
+---
+<Base title={`After the last stage · ${course.title}`} description={`Ideas the tests do not check, and where else ${course.title} could run.`}>
+  <div class="wrap"><div class="page-head"><span class="eyebrow"><a href={`/courses/${course.slug}`}>{course.title}</a> · Future scope</span><h1>After the last stage</h1></div>
+    <article class="prose" set:html={futureHtml(course.slug) ?? ""} /></div>
+</Base>
