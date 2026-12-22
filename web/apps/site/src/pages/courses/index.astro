@@ -1,20 +1,23 @@
 ---
 import Base from "../../layouts/Base.astro";
 import { courses, catalog } from "../../data/catalog";
+const checked: Record<string, string> = { compression: "zlib · gzip", "crash-db": "SQLite · Porcupine", "msg-bus": "rigtorp · nats-server", "llm-engine": "llama.cpp", "agent-energy": "measured GPU runs" };
 ---
 <Base title="Courses" description="Five courses, 64 stages: build a gzip, a crash-proof database, a message bus, an LLM inference engine and an agent energy calculator.">
-  <div class="wrap">
-    <div class="page-head"><span class="eyebrow">Courses</span><h1>{courses.length} courses. {catalog.stages_total} stages.</h1><p>Each one builds a real system and is tested against the real tool. Start with any course; the first stage of each is small.</p></div>
-    <div class="courses">
-      {courses.map((c, i) => (
-        <a class="course" href={`/courses/${c.slug}`}>
-          <span class="num">{String(i + 1).padStart(2, "0")}</span>
-          <div><h3>{c.title}</h3><p>{c.summary}</p></div>
-          <span class="tag">{c.language}</span>
-          <span class="meta">{c.stages_total} stages<br />{c.checked_against.join(" · ")}</span>
-          <span class="go" aria-hidden="true">→</span>
-        </a>
-      ))}
-    </div>
-  </div>
+  <section class="band phead"><div class="dots"></div><div class="col">
+    <span class="crumbs">Courses</span>
+    <h1 class="h-lg">{courses.length} systems. {catalog.stages_total} stages.</h1>
+    <p class="lead">Each one builds a real system and is tested against the real tool. Start with any course; the stages inside go in order.</p>
+  </div><i class="plus l"></i><i class="plus r"></i></section>
+  <section class="band"><div class="col">
+    {courses.map((c, i) => (
+      <a class={`croow${i === 0 ? " first" : ""}`} href={`/courses/${c.slug}`}>
+        <span class="no">{String(i + 1).padStart(2, "0")}</span>
+        <div><h3>{c.title}</h3><p>{c.summary}</p></div>
+        <span class="lang">{c.language}</span>
+        <div class="prog"><span>{c.stages_total} stages</span><span class="seg">{Array.from({ length: 12 }, () => <i></i>)}</span></div>
+        <span class="chk">{checked[c.slug]}</span><span class="go" aria-hidden="true">→</span>
+      </a>
+    ))}
+  </div><i class="plus l"></i><i class="plus r"></i></section>
 </Base>

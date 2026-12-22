@@ -15,12 +15,36 @@ renderer.heading = function ({ tokens, depth }) {
   return `<h${depth}>${text}</h${depth}>`;
 };
 const html = marked.parse(md, { renderer, async: false }) as string;
+const has = (t: string) => toc.some((x) => x.text === t);
+const groupsDef: [string, string[]][] = [
+  ["Start", ["What Crux is", "What you need", "Start one course"]],
+  ["Working", ["How a stage works", "Testing from a terminal", "Add another course later"]],
+  ["Reference", ["What is in the folder", "When you finish a course", "Updating Crux", "If something goes wrong"]],
+];
+const groups = groupsDef.map(([g, items]) => [g, items.filter(has)] as [string, string[]]).filter(([, i]) => i.length);
+const idOf = (t: string) => slug(t);
 ---
 <Base title="Guide" description="Install Python, get a course and run your first stage.">
-  <div class="wrap">
-    <div class="two" style="padding-top:var(--s-8)">
-      <article class="prose" set:html={html} />
-      <nav class="toc" aria-label="On this page">{toc.map((t) => <a href={`#${t.id}`}>{t.text}</a>)}</nav>
-    </div>
-  </div>
+  <section class="band phead"><div class="dots"></div><div class="col">
+    <span class="tag">Guide</span>
+    <h1 class="h-lg">How Crux works.</h1>
+    <p class="lead">Everything you need to start, in the order you will need it. Nothing here is required reading.</p>
+  </div><i class="plus l"></i><i class="plus r"></i></section>
+  <section class="band read guide"><div class="col">
+    <nav class="nav-col" aria-label="Guide sections"><div class="stick">
+      {groups.map(([g, items]) => <div class="grp"><span class="label">{g}</span>{items.map((t) => <a href={`#${idOf(t)}`} data-spy={idOf(t)}>{t}</a>)}</div>)}
+    </div></nav>
+    <article class="article"><div class="prose" set:html={html} /></article>
+    <nav class="toc-col" aria-label="On this page"><div class="stick"><span class="label">On this page</span>{toc.map((t) => <a href={`#${t.id}`} data-spy={t.id}>{t.text}</a>)}</div></nav>
+  </div><i class="plus l"></i><i class="plus r"></i></section>
+  <script is:inline>
+    (function () {
+      var heads = Array.prototype.slice.call(document.querySelectorAll(".prose h2[id]"));
+      var links = Array.prototype.slice.call(document.querySelectorAll("[data-spy]"));
+      if (!heads.length || !("IntersectionObserver" in window)) return;
+      function mark(id) { links.forEach(function (a) { if (a.getAttribute("data-spy") === id) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current"); }); }
+      mark(heads[0].id);
+      heads.forEach(function (h) { new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) mark(h.id); }); }, { rootMargin: "-90px 0px -70% 0px" }).observe(h); });
+    })();
+  </script>
 </Base>

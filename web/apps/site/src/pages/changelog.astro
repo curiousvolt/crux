@@ -1,12 +1,12 @@
 ---
 import Base from "../layouts/Base.astro";
 const entries = [
-  { v: "0.1", date: "Dec 2026", items: ["New website and app design, dark and light.", "Course catalog and a versioned API (/api/v1).", "Five courses: gzip, crash-proof database, message bus, LLM inference engine, agent energy calculator."] },
+  { v: "0.1", date: "Dec 2026", items: ["New website and app design, dark and light.", "Course catalog and a versioned API (/api/v1).", "Five courses: gzip, crash-proof database, message bus, LLM inference engine, agent energy calculator.", "Cruxie: bring your own key, Guide and Coach modes, slash commands.", "Build log, dot-gradient badge and crux verify.", "Review queue for stages that took many tries."] },
 ];
 ---
 <Base title="Changelog" description="What changed in Crux.">
-  <div class="wrap"><div class="two" style="padding-top:var(--s-8)"><article class="prose">
-    <span class="eyebrow">Changelog</span><h1 style="margin-top:12px">What changed</h1>
-    {entries.map((e) => (<section><h2>v{e.v} <small class="mono" style="font-size:.8rem;color:var(--c-dim);font-weight:400">{e.date}</small></h2><ul>{e.items.map((i) => <li>{i}</li>)}</ul></section>))}
-  </article><span></span></div></div>
+  <section class="band phead"><div class="dots"></div><div class="col"><span class="tag">Changelog</span><h1 class="h-lg">What changed.</h1><p class="lead">Every release, newest first.</p></div><i class="plus l"></i><i class="plus r"></i></section>
+  <section class="band"><div class="col"><article class="article" style="max-width:760px">
+    <div class="prose">{entries.map((e) => (<section><h2>v{e.v} <small class="mono" style="font-size:.8rem;color:var(--c-dim);font-weight:400">{e.date}</small></h2><ul>{e.items.map((i) => <li>{i}</li>)}</ul></section>))}</div>
+  </article></div><i class="plus l"></i><i class="plus r"></i></section>
 </Base>

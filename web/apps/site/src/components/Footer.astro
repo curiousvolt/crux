@@ -1,24 +1,26 @@
 ---
 import Logo from "./Logo.astro";
-import { courses, REPO } from "../data/catalog";
+import { REPO } from "../data/catalog";
 ---
-<footer class="foot">
-  <div class="foot-in">
-    <a class="note-card" href="/note">
-      <span class="eyebrow">Developer note</span>
-      <strong>I like building things by hand.</strong>
-      <span>Why I build things by hand, and why Crux is small and niche on purpose.</span>
-      <span class="note-by">Aman · Curious Volt <b aria-hidden="true">→</b></span>
-    </a>
-    <div class="cols">
-      <div class="col-brand">
-        <a class="brand" href="/"><Logo size={20} /><span>crux</span></a>
-        <p>Build real systems, stage by stage. Local, offline and open source.</p>
+<footer class="footer">
+  <div class="f-body">
+    <div class="f-top">
+      <div class="f-brand">
+        <a class="brand" href="/"><Logo size={24} /><span>crux</span></a>
+        <p>Learn how real systems work by building them, one stage at a time. Offline, open source, no account.</p>
+        <span class="tag">Open source · MIT</span>
       </div>
-      <div><h4>Courses</h4>{courses.map((c) => <a href={`/courses/${c.slug}`}>{c.title.replace(/^Build (a |an |your own )?/, "")}</a>)}</div>
-      <div><h4>Learn</h4><a href="/guide">Guide</a><a href="/courses">All courses</a><a href="/#install">Install</a></div>
-      <div><h4>Developers</h4><a href="/note">Developer note</a><a href="/changelog">Changelog</a><a href={REPO} rel="noopener">GitHub ↗</a><a href={`${REPO}/blob/main/CONTRIBUTING.md`} rel="noopener">Contributing ↗</a></div>
+      <div class="f-cols">
+        <div><span class="label">Product</span><a href="/courses">Courses</a><a href="/guide">Guide</a><a href="/guide">Cruxie (bring your key)</a><a href="/guide#where-your-data-lives">Progress</a></div>
+        <div><span class="label">Developers</span><a href="/note">Developer note</a><a href={REPO} rel="noopener">GitHub</a><a href={`${REPO}/blob/main/CONTRACT.md`} rel="noopener">Course contract</a><a href="/changelog">Changelog</a></div>
+        <div><span class="label">Project</span><span class="l">Open source · MIT</span><a href={`${REPO}/issues`} rel="noopener">Report an issue</a><a href={`${REPO}/blob/main/CONTRACT.md`} rel="noopener">Contribute a course</a><span class="l">Privacy: nothing leaves your machine</span></div>
+      </div>
     </div>
-    <div class="legal"><span>MIT licensed · No accounts · Nothing leaves your machine unless you connect a model</span><span class="mono">crux v0.1</span></div>
+    <div class="f-note">
+      <div><span class="tag">Developer note</span><b>A note from the person who built this</b><p>Why I build things by hand, and why Crux is small and niche on purpose.</p></div>
+      <a class="btn btn-secondary" href="/note">Read the note <span aria-hidden="true">→</span></a>
+    </div>
+    <div class="f-legal"><span>© 2026 Crux · MIT licensed</span><span>Python 3.14 standard library only · no telemetry</span></div>
   </div>
+  <div class="f-word" aria-hidden="true">crux</div>
 </footer>

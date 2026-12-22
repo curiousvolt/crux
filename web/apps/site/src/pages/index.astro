@@ -1,110 +1,149 @@
 ---
 import Base from "../layouts/Base.astro";
+import { courses, catalog, installCommand } from "../data/catalog";
 import Demo from "../components/Demo.astro";
-import { courses, catalog, brokenTotal, installCommand } from "../data/catalog";
-const first = courses[0];
-const stage4 = courses.find((c) => c.slug === "llm-engine")!.stages[3];
-const names = (c) => c.title.replace(/^Build (a |an |your own )?/, "");
-const hex = ["<b>47 47 55 46</b> 03 00 00 00", "36 01 00 00 00 00 00 00", "1c 00 00 00 00 00 00 00", "14 00 00 00 00 00 00 00"];
+const cmd = installCommand("compression");
+const blurb: Record<string, string> = {
+  compression: "Start by counting bytes and finish with a compressor that real gzip tools can open.",
+  "crash-db": "Start with a small key-value store and finish with three copies that keep every confirmed write when one of them dies.",
+  "msg-bus": "Write lock-free queues and measure them in nanoseconds, then a TCP broker that routes by topic and shrugs off slow clients.",
+  "llm-engine": "Load a real language model from its file, turn text into tokens, run it and chat with it, then make it fast.",
+  "agent-energy": "Start with one model call and finish with a tool that weighs the energy of agent designs against the quality of their work.",
+};
+const checked: Record<string, string> = { compression: "zlib · gzip", "crash-db": "SQLite · Porcupine", "msg-bus": "rigtorp · nats-server", "llm-engine": "llama.cpp", "agent-energy": "measured GPU runs" };
+const rail = ["Read the model file", "Turn bytes into numbers", "Cut text into pieces", "Text to tokens", "The small pieces", "Use every core", "Eight-bit arithmetic", "Attention", "One layer at a time"];
+const hexRows = [
+  ["00000000", "47 47 55 46 03 00 00 00 36 01 00 00 00 00 00 00", "|GGUF....6.......|", true],
+  ["00000010", "1c 00 00 00 00 00 00 00 14 00 00 00 00 00 00 00", "|................|", true],
+  ["00000020", "67 65 6e 65 72 61 6c 2e 61 72 63 68 69 74 65 63", "|general.architec|", false],
+  ["00000030", "74 75 72 65 08 00 00 00 05 00 00 00 00 00 00 00", "|ture............|", false],
+  ["00000040", "71 77 65 6e 33 1a 00 00 00 00 00 00 00 71 77 65", "|qwen3........qwe|", false],
+  ["00000050", "3d 46 59 13 b7 d8 15 b7 1a 36 c9 45 5b 5a 84 a4", "|=FY......6.E[Z..|", false],
+  ["00000060", "64 7a ab 66 20 bb c5 09 4d 20 93 0c 5c ec ce ba", "|dz.f ...M ..\\...|", false],
+  ["00000070", "f7 0c 5c c6 08 36 dc 2d 48 df c0 f0 b9 27 76 97", "|..\\..6.-H....'v.|", false],
+  ["00000080", "92 69 40 9e 74 0c c2 23 09 b1 66 95 47 fe 24 2a", "|.i@.t..#..f.G.$*|", false],
+  ["00000090", "0a 84 47 52 bb 83 33 8a 31 9e 62 26 11 b2 fb 06", "|..GR..3.1.b&....|", false],
+] as const;
 ---
-<Base title="Crux">
-  <div class="hero tx-dots tx-dots--right">
-    <div class="wrap">
-      <span class="pill">Open source · Python &amp; C++ · Runs offline</span>
-      <h1>Build the real thing. Understand the <span class="accent-word">crux.</span></h1>
+<Base title="Crux" description="Five hands-on courses where you build a gzip, a crash-proof database, a message bus, an LLM inference engine and an energy calculator for AI agents. Tested on your own machine against the real tools.">
+  <section class="band hero"><div class="dots"></div>
+    <div class="col">
+      <span class="tag">Open source · Python &amp; C++ · Runs offline</span>
+      <h1 class="h-xl">Build the real thing.<br />Understand the <em>crux.</em></h1>
       <p class="lead">Five hands-on courses where you build a gzip, a crash-proof database, a message bus, an LLM inference engine and an energy calculator for AI agents. Every stage is checked by tests against the real tool, on your own machine.</p>
       <div class="actions">
-        <a class="btn btn-primary" href="#courses">Start building <span aria-hidden="true">→</span></a>
+        <a class="btn btn-primary" href="#install">Start building <span aria-hidden="true">→</span></a>
         <a class="btn btn-secondary" href="/guide">Read the guide</a>
-        <span class="cmd"><span class="ps">$</span><code>{installCommand(first.slug)}</code><button type="button" data-copy={installCommand(first.slug)}>copy</button></span>
+        <span class="cmd"><span class="ps">$</span><code>{cmd}</code><button type="button" data-copy={cmd}>copy</button></span>
       </div>
-      <div class="small-screen">Crux's app needs a larger screen. Open this page on a desktop or laptop to start a course. Reading the courses and the guide works here.</div>
+    </div>
+    <i class="plus l"></i><i class="plus r"></i>
+  </section>
 
-      <div class="shot" role="img" aria-label="The Crux stage screen: the lesson on the left, the test results on the right">
-        <div class="shot-bar"><i></i><i></i><i></i><span>crux · llm-engine / stage 04</span></div>
-        <div class="shot-grid">
-          <div class="shot-rail">
-            <h6>Part 1 · The model file</h6><div class="st done"><b>01</b>Read the model file</div><div class="st done"><b>02</b>Turn bytes into numbers</div>
-            <h6>Part 2 · Text to tokens</h6><div class="st done"><b>03</b>Cut text into pieces</div><div class="st now"><b>04</b>{stage4.title}</div>
-            <h6>Part 3 · Fast arithmetic</h6><div class="st"><b>05</b>The small pieces</div><div class="st"><b>06</b>Use every core</div>
+  <section class="band pw" aria-label="The Crux app">
+    <div class="col">
+      <div class="win">
+        <div class="win-bar"><span class="lights"><i></i><i></i><i></i></span><span>crux  /  llm-engine  /  stage 01 · Read the model file</span><span class="run">Run tests <span>⌘ ↵</span></span></div>
+        <div class="win-body">
+          <div class="rail">
+            <div class="hd"><b>LLM ENGINE</b><span>14 stages · C++</span></div>
+            {rail.map((t, i) => <div class={`st${i === 0 ? " on" : ""}`}><i>{String(i + 1).padStart(2, "0")}</i>{t}</div>)}
+            <div class="more">+ 5 more</div>
           </div>
-          <div class="shot-main">
-            <div class="eyebrow">Part 2 · Text to tokens · Stage 04</div>
-            <h3>{stage4.title}</h3>
-            <p>{stage4.summary}</p>
-            <pre><span class="ps">$</span> llm.exe tokenize MODEL "some text"</pre>
-            <p>It prints one token id per line, then the count, and every id has to equal what llama.cpp prints for the same text.</p>
+          <div class="lesson">
+            <span class="label">Part 1 · The model file</span>
+            <h3>Read the model file</h3>
+            <p>A language model is, in the end, a big file of numbers plus a little description of what the numbers mean. In this stage you read only the front part of it: the header, the key-value list and the list of tensors.</p>
+            <div class="codebox"><b>$ llm.exe info MODEL</b><span>version 3</span><span>tensors 310</span><span>kvs 28</span><span>kv general.architecture string qwen3</span></div>
+            <h4>The idea</h4>
+            <p>A tensor is just a block of numbers with a shape. GGUF stores them as a header, the key-value pairs, one description per tensor, padding up to the alignment, and then the data itself.</p>
           </div>
-          <div class="shot-tests">
-            <div class="top"><span class="run">Run tests →</span><span class="badge">2 of 5 passing</span></div>
-            <div class="t ok">Splits a plain word</div><div class="t ok">Splits digits one at a time</div><div class="t no">Merges the lowest rank first</div><div class="t wait">Handles bytes above 127</div>
-            <div class="diff"><span class="m">− 9707 1879 4</span><span class="p">+ 9707 1879 11</span></div>
+          <div class="tests">
+            <div class="row"><b>Tests</b><span class="badge-bad">3 of 5 passing</span></div>
+            <div class="diff"><span class="h">DIFF · YOURS vs llama.cpp</span><span>  tensors 310</span><span>  kvs 28</span><span class="l m">− tensor output_norm.weight f32 1024 5951104</span><span class="l p">+ tensor output_norm.weight f32 1024 5951136</span></div>
+            <div class="tlist">
+              <div><i class="ok">✓</i>Magic number and version</div><div><i class="ok">✓</i>Key count and key order</div><div><i class="ok">✓</i>Every tensor is listed</div>
+              <div><i class="bad">✕</i>Tensor offsets: 5951104, expected 5951136</div><div class="f"><i>○</i>Arrays of strings and arrays</div>
+            </div>
+            <div class="dock"><div class="who"><i></i>Cruxie · your key · sees lesson + test output</div><p>Your offset is 32 bytes short of what llama.cpp reports. Did you read general.alignment before working out where the tensor data starts?</p><span class="cite">lesson · The header</span></div>
           </div>
         </div>
       </div>
-      <p class="shot-caption">Your output next to llama.cpp's. One line differs, and that line is the crux.</p>
     </div>
-  </div>
+    <i class="plus l"></i><i class="plus r"></i>
+  </section>
 
-  <section class="sec"><div class="wrap">
-    <div class="sec-head"><span class="eyebrow">How it works</span><h2>One stage at a time, tested for real.</h2></div>
-    <div class="steps">
-      <div><span class="n">01</span><h3>Read a short lesson</h3><p>What you are building, the idea, your task, and which docs to read. No videos.</p></div>
-      <div><span class="n">02</span><h3>Write it your way</h3><p>Use your own editor, in the course's language. Crux never edits your code.</p></div>
-      <div><span class="n">03</span><h3>Run the tests</h3><p>Your program runs against the real tool. A failure shows what was expected and what came back.</p></div>
-    </div>
-  </div></section>
+  <section class="band stats"><div class="col">
+    <div class="stat"><b>{catalog.stages_total}</b><span>stages, each with tests</span></div>
+    <div class="stat"><b>{courses.length}</b><span>full courses</span></div>
+    <div class="stat"><b>0</b><span>dependencies — stdlib only</span></div>
+    <div class="stat"><b>0</b><span>accounts, uploads or telemetry</span></div>
+  </div><i class="plus l"></i><i class="plus r"></i></section>
 
-  <section class="sec"><div class="wrap">
-    <div class="sec-head"><span class="eyebrow">Why Crux</span><h2>Small on purpose. Checked against the real thing.</h2></div>
-    <div class="bento">
-      <div class="card c-4 tx-dots"><h3>Checked against real tools</h3><p>zlib, gzip, SQLite, llama.cpp. Your program's output is compared with theirs, not with a mock.</p><div class="hexdump" aria-hidden="true"><Fragment set:html={hex.map((h) => h + "\n").join("")} /></div></div>
-      <div class="card c-2"><div class="big">{brokenTotal}<small>deliberately wrong solutions across {catalog.courses.length} courses, each caught by the tests</small></div></div>
-      <div class="card c-2"><h3>Local and offline</h3><p>It runs on your machine. No account, no server, nothing uploaded.</p></div>
-      <div class="card c-2"><h3>Honest hints</h3><p>A hint opens after {catalog.hint_after} tries. The solution opens after {catalog.solution_after}. Never earlier.</p></div>
-      <div class="card c-2"><h3>Open source</h3><p>MIT licensed. Add a course by adding a folder.</p></div>
+  <section class="band" id="how"><div class="col">
+    <div class="sec-head"><span class="label">01 &nbsp;/&nbsp; How it works</span><h2 class="h-md">Read it. Write it. Run the tests.</h2><p class="lead-sm">No push, no cloud grader, no waiting in a queue. The loop lives on your machine and answers in seconds.</p></div>
+    <div class="cells three">
+      <div class="cell"><div class="visual"><div class="vcard"><span class="k">Stage 01 · Count the bytes</span><span class="t">Count the bytes</span><span class="d">Find out how often each byte appears in a file. Print one line for every byte value that shows up.</span><span class="c"><i>$</i>python main.py freq IN</span></div></div><div class="copy"><span class="n">01</span><h3>Read one stage</h3><p>Each stage is a short lesson with one thing to build and one command that proves it. You always know what done looks like.</p></div></div>
+      <div class="cell"><div class="visual"><div class="vcard"><span class="k">main.py</span><pre><span class="kw">def</span> freq(path):
+    counts = [0] * 256
+    <span class="kw">for</span> b <span class="kw">in</span> open(path, "rb").read():
+        counts[b] += 1
+    <span class="kw">for</span> v, n <span class="kw">in</span> enumerate(counts):
+        <span class="kw">if</span> n: print(v, n)</pre></div></div><div class="copy"><span class="n">02</span><h3>Write it in your editor</h3><p>Your language, your tools. Python for most courses, C++ for the engine and the message bus. Crux never touches your files.</p></div></div>
+      <div class="cell"><div class="visual"><div class="vcard"><pre>$ python cli/crux.py test
+<span class="pass">✓</span> s01  Count the bytes
+<span class="pass">✓</span> s02  Choose code lengths
+<span class="fail">✕</span> s03  Write single bits</pre><span class="err">expected  10110
+got       01101</span></div></div><div class="copy"><span class="n">03</span><h3>Run the tests</h3><p>Your output is compared with the real tool. A failing test shows the exact line that differs, and a hint opens only after seven tries.</p></div></div>
     </div>
-  </div></section>
+  </div><i class="plus l"></i><i class="plus r"></i></section>
 
-  <section class="sec" id="courses"><div class="wrap">
-    <div class="sec-head"><span class="eyebrow">Courses</span><h2>{catalog.stages_total} stages. Five real systems.</h2></div>
-    <div class="courses">
-      {courses.map((c, i) => (
-        <a class="course" href={`/courses/${c.slug}`}>
-          <span class="num">{String(i + 1).padStart(2, "0")}</span>
-          <div><h3>{c.title}</h3><p>{c.summary}</p></div>
-          <span class="tag">{c.language}</span>
-          <span class="meta">{c.stages_total} stages<br />{c.checked_against.join(" · ")}</span>
-          <span class="go" aria-hidden="true">→</span>
-        </a>
-      ))}
+  <section class="band"><div class="col">
+    <div class="sec-head"><span class="label">02 &nbsp;/&nbsp; Why Crux</span><h2 class="h-md">Built like a tool, not a course platform.</h2><p class="lead-sm">Small on purpose: plain files, a local server, and tests you can read.</p></div>
+    <div class="cells why1">
+      <div class="cell"><div class="copy"><span class="label">Offline by default</span><h3 class="big">Everything stays on your machine</h3><p>A local server on 127.0.0.1, progress kept in plain files, no sign-up. Close the lid on a plane and keep building.</p></div>
+        <div class="hex" aria-hidden="true">{hexRows.map(([a, b, c, hot]) => <span class={hot ? "t" : ""}><span class={hot ? "a" : ""}>{a}</span>  {b}  {c}</span>)}</div></div>
+      <div class="cell"><div class="copy"><span class="label">Hints</span><h3 class="big">A ladder, not a spoiler</h3><p>Tests only at first. A hint after 7 tries. The reference solution only after 10.</p></div>
+        <div class="ladder"><div class="d">{[0,1,2,3,4,5,6].map(() => <i></i>)}{[0,1,2].map(() => <i class="o"></i>)}</div><small>try 7 of 10 &nbsp;·&nbsp; hint unlocked</small></div></div>
     </div>
-  </div></section>
+    <div class="cells why2">
+      <div class="cell"><div class="copy"><span class="label">New · Cruxie</span><h3 class="big">Bring your own key</h3><p>Ask questions about the stage you are on. Cruxie reads the lesson and your test output, nothing else, unless you let it.</p></div>
+        <div class="provs"><span class="pill">Claude</span><span class="pill">OpenAI</span><span class="pill">Gemini</span><span class="pill">Ollama</span></div></div>
+      <div class="cell"><div class="copy"><span class="label">Verified</span><h3 class="big">Checked against the real thing</h3><p>Every course ships a reference solution and deliberately broken ones. Crux runs them all, so the tests catch real mistakes.</p></div>
+        <div class="checked">{courses.map((c) => <div>{c.title}<span>{checked[c.slug]}</span></div>)}</div></div>
+    </div>
+  </div><i class="plus l"></i><i class="plus r"></i></section>
 
-  <section class="sec"><div class="wrap demo-grid">
-    <div>
-      <span class="eyebrow">Cruxie</span>
-      <h2 style="margin-top:12px">A tutor in a terminal. Not a chat box.</h2>
-      <p style="font-size:1.05rem;margin:16px 0 0">Bring your own model key. Cruxie reads your lesson and test output, asks before it tells, and never reveals a solution before try {catalog.solution_after}. Slash commands change what it does.</p>
-      <ul>
-        <li><code>/guide</code><span>Pick a project and set goals.</span></li>
-        <li><code>/coach</code><span>Starts by itself inside a course.</span></li>
-        <li><code>/goal</code><span>Set or check your goal.</span></li>
-        <li><code>/hint</code><span>Opens at try {catalog.hint_after}.</span></li>
-      </ul>
-    </div>
-    <Demo />
-  </div></section>
+  <section class="band" id="courses"><div class="col">
+    <div class="sec-head"><span class="label">03 &nbsp;/&nbsp; Courses</span><h2 class="h-md">Five systems. Sixty-four stages.</h2><p class="lead-sm">Pick one. Each opens with a working skeleton and ends with something you can run against the real tool.</p></div>
+    {courses.map((c, i) => (
+      <a class={`croow${i === 0 ? " first" : ""}`} href={`/courses/${c.slug}`}>
+        <span class="no">{String(i + 1).padStart(2, "0")}</span>
+        <div><h3>{c.title}</h3><p>{blurb[c.slug] ?? c.summary}</p></div>
+        <span class="lang">{c.language}</span>
+        <div class="prog"><span>{c.stages_total} stages</span><span class="seg">{Array.from({ length: 12 }, (_, k) => <i style={i === 0 && k < 3 ? "background:var(--c-accent)" : ""}></i>)}</span></div>
+        <span class="chk">{checked[c.slug]}</span><span class="go" aria-hidden="true">→</span>
+      </a>
+    ))}
+  </div><i class="plus l"></i><i class="plus r"></i></section>
 
-  <section class="install" id="install"><div class="wrap">
-    <span class="eyebrow">Get started</span>
-    <h2>Three commands. Then you are building.</h2>
-    <div class="steps-install">
-      <span class="cmd"><span class="ps">$</span><code>git clone --filter=blob:none --sparse https://github.com/curiousvolt/crux</code></span>
-      <span class="cmd"><span class="ps">$</span><code>cd crux &amp;&amp; git sparse-checkout add courses/compression</code></span>
-      <span class="cmd"><span class="ps">$</span><code>python cli/crux.py start compression</code><button type="button" data-copy="python cli/crux.py start compression">copy</button></span>
+  <section class="band tutor"><div class="col">
+    <div class="left">
+      <span class="label">04 &nbsp;/&nbsp; Cruxie</span>
+      <h2 class="h-md">Ask Cruxie. Keep your key.</h2>
+      <p class="lead-sm">Connect your own model and ask questions while you build. It reads the stage you are on and nothing more, unless you say so.</p>
+      <div class="checks"><div><i>✓</i>Your key stays in a local file, never in the page.</div><div><i>✓</i>You choose what it can see: lesson, test output, your code.</div><div><i>✓</i>It follows the hint ladder: questions first, no early spoilers.</div></div>
+      <a class="btn btn-primary" href="#demo">See it in action <span aria-hidden="true">→</span></a>
     </div>
-    <div class="actions"><a class="btn btn-primary" href="/guide">Read the full guide</a><a class="btn btn-secondary" href="/courses">Browse the courses</a></div>
-    <p style="margin-top:20px;font-size:.9rem;color:var(--c-dim)">Needs Python 3.14 and Git. Two courses also need g++. The guide covers each system.</p>
+    <div class="mock" id="demo"><div class="dots"></div><Demo /></div>
+  </div><i class="plus l"></i><i class="plus r"></i></section>
+
+  <section class="band cta" id="install"><div class="dots"></div><div class="col">
+    <span class="tag">Free · MIT · No account</span>
+    <h2 class="h-xl">Start with one stage.</h2>
+    <p class="lead">Fifteen minutes from now you will have a failing test and a clear idea why.</p>
+    <div class="actions"><a class="btn btn-primary" href="/courses/compression">Start building <span aria-hidden="true">→</span></a><a class="btn btn-secondary" href="/guide">Read the guide</a></div>
+    <span class="cmd"><span class="ps">$</span><code>{cmd}</code><button type="button" data-copy={cmd}>copy</button></span>
+    <p class="lead-sm dim" style="font-size:14px">Needs Python 3.14 and Git. Two courses also need g++. The guide covers each system.</p>
   </div></section>
 </Base>
