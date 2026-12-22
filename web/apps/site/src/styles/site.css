@@ -247,3 +247,19 @@ body { overflow-x: hidden; }
 @media (max-width: 1100px) { .lesson-aside .stick { position: static; height: auto; overflow: visible; } .lesson-aside .mini { max-height: 280px; } }
 .lesson-aside .box .mini a { color: var(--c-body); } .lesson-aside .box .mini a:hover { color: var(--c-text); } .lesson-aside .box .mini a[aria-current] { color: var(--c-text); }
 .lesson-aside .box .pn a { color: var(--c-text); }
+
+/* commands stay on one line and scroll sideways */
+.cmd { overflow: hidden; } .cmd code { overflow-x: auto; overflow-y: hidden; text-overflow: clip; white-space: nowrap; flex: 1 1 auto; min-width: 0; padding-block: 4px; scrollbar-width: thin; scrollbar-color: var(--c-line-strong) transparent; }
+.cmd code::-webkit-scrollbar { height: 4px; } .cmd code::-webkit-scrollbar-thumb { background: var(--c-line-strong); border-radius: 4px; }
+.lesson-aside .cmd, .ready .cmd { height: 40px; padding-block: 0; align-items: center; } .lesson-aside .cmd code, .ready .cmd code { white-space: nowrap; word-break: normal; }
+.cmd button, .copy-code { display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; flex: none; border-radius: 6px; } .cmd button { margin-left: 4px; } .cmd button:hover { background: var(--c-surface-2); } .cmd button.done, .copy-code.done { color: var(--c-ok); }
+.copy-code { width: 28px; height: 28px; padding: 0; } .prose pre { white-space: pre; overflow-x: auto; scrollbar-width: thin; }
+/* Read first as footnotes at the end of the lesson */
+.footnotes { margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--c-line); display: flex; flex-direction: column; gap: 14px; }
+.fn-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; } .fn-hint { font-size: 11px; color: var(--c-faint); }
+.fn-row { display: flex; gap: 14px; overflow-x: auto; padding-bottom: 10px; scroll-snap-type: x proximity; scrollbar-width: thin; scrollbar-color: var(--c-line-strong) transparent; }
+.fn { flex: 0 0 min(320px, 80%); scroll-snap-align: start; display: grid; grid-template-columns: auto 1fr; column-gap: 10px; row-gap: 6px; text-decoration: none; color: inherit; padding-left: 12px; border-left: 2px solid var(--c-line-strong); } .fn:hover { border-left-color: var(--c-accent); }
+.fn i { grid-row: 1; font: 400 11px/1.6 var(--font-mono); font-style: normal; color: var(--c-accent-text); } .fn b { grid-column: 2; font: 500 13.5px/1.4 var(--font-sans); color: var(--c-text); } .fn span { grid-column: 2; font: 400 12.5px/1.55 var(--font-sans); color: var(--c-dim); }
+/* add-to-notes popover */
+.sel-pop { position: fixed; z-index: 80; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid var(--c-line-strong); border-radius: 8px; background: var(--c-inverse-bg); color: var(--c-inverse-text); font: 500 13px/1 var(--font-sans); cursor: pointer; box-shadow: 0 8px 24px -8px rgb(0 0 0 / .5); } .sel-pop[hidden] { display: none; }
+.notes.flash { border-color: var(--c-accent); transition: border-color .2s; }

@@ -25,7 +25,7 @@ const rows: [string, string][] = [
       <h1 class="h-lg">{course.title}</h1>
       <p class="lead" style="font-size:18px">{course.summary}</p>
       <div class="actions"><span class="chip">{course.language}</span><span class="chip">{course.stages_total} stages</span><span class="chip">{groups.length} parts</span>{isLlm && <span class="chip">Qwen3-0.6B · 8-bit</span>}</div>
-      <div class="actions"><a class="btn btn-primary" href="#install">Start this course <span aria-hidden="true">→</span></a><span class="cmd"><span class="ps">$</span><code>{cmd}</code><button type="button" data-copy={cmd}>copy</button></span></div>
+      <div class="actions"><a class="btn btn-primary" href="#install">Start this course <span aria-hidden="true">→</span></a><span class="cmd"><span class="ps">$</span><code>{cmd}</code><button type="button" data-copy={cmd} aria-label="Copy command" title="Copy"><svg class="ci" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5V4A1.5 1.5 0 0 0 9 2.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5"/></svg></button></span></div>
     </div>
     <div class="endres" aria-hidden="true">
       <span class="k">What you will have · stage {last.n} (example)</span>
@@ -58,7 +58,7 @@ const rows: [string, string][] = [
       <span class="label">At a glance</span>
       <div class="kv">{rows.map(([k, v]) => <div><span class="k">{k}</span><span class="v">{v}</span></div>)}</div>
       <div class="ready" id="install"><b>Ready when you are</b><p>Stage 1 needs only what the guide lists for this course. The lesson tells you where to get anything else.</p>
-        <span class="cmd"><span class="ps">$</span><code>{cmd}</code><button type="button" data-copy={cmd}>copy</button></span>
+        <span class="cmd"><span class="ps">$</span><code>{cmd}</code><button type="button" data-copy={cmd} aria-label="Copy command" title="Copy"><svg class="ci" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5V4A1.5 1.5 0 0 0 9 2.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5"/></svg></button></span>
         <a class="btn btn-primary btn-block" href="/guide">Install Crux <span aria-hidden="true">→</span></a></div>
       {course.has_future && <a class="btn btn-secondary btn-block" href={`/courses/${course.slug}/future`}>After the last stage</a>}
     </div></aside>
