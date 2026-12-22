@@ -105,6 +105,42 @@ To show your project, put your code folder in its own repository and write a REA
 
 From the `crux` folder, run `git pull`. Your `solutions/` folder and your progress are not touched.
 
+## Cruxie, your guide and coach
+
+Cruxie is a small assistant inside the app. It uses your own model and your own key, so nothing goes through a Crux server (there is none). It is optional: Crux works fully without it.
+
+**Set it up**
+
+1. Start Crux and open the app. Go to **Settings**, then the **Cruxie & API** tab.
+2. Choose a provider: Anthropic (Claude), OpenAI, Google Gemini, or an OpenAI-compatible address such as Ollama or LM Studio running on your computer.
+3. Type the model name exactly as the provider calls it. For a local server, also give its base URL (for Ollama this is `http://localhost:11434/v1`). A key is optional for local servers.
+4. Paste your API key and save. It is stored in `data/tutor.json` on your computer, is never shown in the page again, and is sent only to the provider you chose.
+5. Open Cruxie from the pill at the bottom right of any screen, or press Ctrl+/ (⌘/ on a Mac).
+
+**What it can see**
+
+You choose, in the same tab: the lesson of the stage you are on, your latest test result, your code and your notes. The lesson and the test result are on by default. Your code and notes are off until you switch them on, and when they are on they are sent to your provider. The hint and the reference solution are added only after they unlock, at 7 and 10 tries, so Cruxie cannot give them away early.
+
+**Two modes**
+
+- **Guide** is for the library and the website. Tell it where you are and what you want, and it helps you pick a course or plan your week. It reads your progress and your goal.
+- **Coach** starts by itself when you open a course or a stage. It reads the lesson and your test output, asks before it tells, and follows the hint ladder.
+
+**Slash commands**
+
+| Command | What it does |
+|---|---|
+| `/guide` and `/coach` | Switch mode. Coach needs a course open |
+| `/goal text` | Set your goal, for example `/goal finish llm-engine by Jan 31`. `/goal` shows it, `/goal clear` removes it |
+| `/next` | Ask what to do next, given where you are |
+| `/hint` | Ask for a hint. It opens at 7 tries |
+| `/review` | Explain back a stage that took many tries. `/review done` finishes it |
+| `/sources` | Show what Cruxie can see right now |
+| `/export` | Save the chat as a file |
+| `/clear` | Clear the screen |
+
+The website shows only a recorded demo of Cruxie. Chat itself works in the local app.
+
 ## If something goes wrong
 
 | What you see | What to do |
