@@ -70,6 +70,8 @@ Each `tests/sNN.py` defines `def run(ctx) -> None` and raises `Fail` on the firs
 | `python cli/crux.py validate compression` | Reference passes all stages; each broken solution passes the stages before `fails_stage` and fails there. Exit 0 only if all hold |
 | `python cli/crux.py serve [--port 8787]` | Site and API on 127.0.0.1 only |
 | `python cli/crux.py status` | Prints progress |
+| `python cli/crux.py badge COURSE [--out FILE]` | Writes the dot-gradient badge (SVG) of a finished course. Exit 1 while stages are open |
+| `python cli/crux.py verify FILE` | Checks a badge or build log: hash, dots, stage order and the course's stage list. Exit 0 only if all hold |
 
 ## 7. Progress, tries, hints
 
@@ -130,3 +132,11 @@ Rules the server enforces, so no prompt can get around them:
 - The hint text is put in the model's prompt only when the stage's hint is unlocked (7 tries or passed), and the reference solution only when its solution is unlocked (10 tries or passed). Before that the model has nothing to leak.
 - The learner's code and notes are sent only if the matching `sees` switch is on. Both are off by default. The lesson and the latest test result are on by default. Progress and the goal are always sent.
 - A provider is one function in `llm.py` (`PROVIDERS`): `anthropic`, `openai`, `gemini` and `compatible` (any OpenAI-style address, such as Ollama or LM Studio).
+
+## Build log, badge, review queue
+
+- **Build log:** for a finished course, `{"payload": {"v":1,"course","title","stages":[{"id","passed_at","attempts"}]}, "hash"}`. The hash is SHA-256 of the payload as canonical JSON (sorted keys, no spaces). `GET /api/v1/buildlog/{course}` returns it with the badge as `svg`, or 409 while stages are open.
+- **Badge:** an SVG with a 20 by 20 grid of dots. The dot sizes are a diagonal gradient roughened by bytes derived from the hash, so the same log always draws the same badge. The log is embedded in the SVG as `<metadata id="crux-buildlog">`.
+- **Verify** redraws the dots from the hash and compares, recomputes the hash, checks the stages are in order and match the course's stage list. It is tamper-evident, not tamper-proof: Crux holds no secret, so anyone could write a log by hand. Say so wherever the badge is promoted.
+- **Review queue:** a passed stage that took 7 or more failed tries is due for review 7 days after it was passed. `GET /api/v1/review` returns `{"due": [...], "upcoming": [...]}`. `POST /api/v1/review {"course","stage"}` marks a due stage done (saved in `data/review.json`).
+- **Test trust:** the catalog's `trust.broken_versions` lists the deliberately wrong solutions and the stage each fails at; the app shows them on the course and stage pages.

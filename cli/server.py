@@ -9,9 +9,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
+import buildlog
 import catalog
 import cruxie
 import progress
+import review
 from progress import CruxError
 
 MAX_BODY = 64 * 1024
@@ -173,6 +175,11 @@ def api_reset(body):
     return {"ok": True}
 
 
+def api_buildlog(slug):
+    log = buildlog.course_log(slug)
+    return {**log, "svg": buildlog.badge_svg(log)}
+
+
 class Stream:
     """A route result that is sent as server-sent events instead of one JSON document."""
 
@@ -265,6 +272,15 @@ class Handler(BaseHTTPRequestHandler):
             return (api_import if parts == ["import"] else api_reset)(self.read_json_body())
         if parts[:1] == ["cruxie"]:
             return self.cruxie_route(method, parts[1:])
+        if parts == ["review"]:
+            if method == "GET":
+                return review.queue()
+            if method == "POST":
+                body = self.read_json_body()
+                return review.mark_done(body.get("course"), body.get("stage"))
+            raise CruxError("Method not allowed.", 405)
+        if parts[:1] == ["buildlog"] and len(parts) == 2:
+            return self.only("GET", method, api_buildlog, parts[1])
         if parts == ["catalog"]:
             return self.only("GET", method, catalog.build_catalog)
         if parts == ["guide"]:

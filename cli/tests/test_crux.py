@@ -22,6 +22,8 @@ import progress  # noqa: E402
 import runner  # noqa: E402
 import server  # noqa: E402
 import cruxie  # noqa: E402
+import buildlog  # noqa: E402
+import review  # noqa: E402
 
 COURSE = {
     "slug": "fake", "title": "Fake", "summary": "A tiny course.",
@@ -693,6 +695,129 @@ class CruxieTests(Base):
         self.call("POST", "/api/v1/cruxie/config", {"provider": "compatible", "base_url": "http://127.0.0.1:1/v1"})
         self.assertIn("Could not reach", self.chat()[1][-1]["message"])
 
+
+
+class BuildlogReviewTests(Base):
+    STAGES = ("alpha", "beta", "gamma", "delta")
+
+    def finish(self, attempts=None, days_ago=0):
+        """Mark every stage of the fake course passed, one minute apart, ending `days_ago` days back."""
+        from datetime import datetime, timedelta, timezone
+        end = datetime.now(timezone.utc) - timedelta(days=days_ago)
+        data = progress.load_progress()
+        entry = progress.course_entry(data, "fake")
+        for i, sid in enumerate(self.STAGES):
+            when = (end - timedelta(minutes=len(self.STAGES) - i)).strftime("%Y-%m-%dT%H:%M:%SZ")
+            entry["stages"][sid] = {"status": "passed", "passed_at": when, "attempts": (attempts or {}).get(sid, 0)}
+        progress.save_progress(data)
+
+    def test_log_needs_a_finished_course(self):
+        with self.assertRaises(progress.CruxError) as ctx:
+            buildlog.course_log("fake")
+        self.assertEqual(ctx.exception.status, 409)
+        self.assertIn("0 of 4", str(ctx.exception))
+
+    def test_badge_is_deterministic_and_verifies(self):
+        self.finish({"beta": 9})
+        log = buildlog.course_log("fake")
+        self.assertEqual(buildlog.badge_svg(log), buildlog.badge_svg(buildlog.course_log("fake")))
+        self.assertEqual(len(buildlog.grid(log["hash"])), buildlog.GRID ** 2)
+        self.assertTrue(set(buildlog.grid(log["hash"])) <= set("0123"))
+        self.assertEqual(buildlog.grid(log["hash"]), buildlog.grid(log["hash"]))
+        self.assertNotEqual(buildlog.grid(log["hash"]), buildlog.grid("0" * 64))
+        out = self.tmp / "b.svg"
+        buildlog.write_badge("fake", out)
+        ok, lines = buildlog.verify_file(out)
+        self.assertTrue(ok, lines)
+        self.assertTrue(any("all 4 stages" in l for l in lines))
+        (self.tmp / "b.json").write_text(json.dumps(log))
+        self.assertTrue(buildlog.verify_file(self.tmp / "b.json")[0])  # a plain log verifies too
+
+    def test_verify_catches_tampering(self):
+        self.finish({"beta": 9})
+        out = self.tmp / "b.svg"
+        buildlog.write_badge("fake", out)
+        good = out.read_text(encoding="utf-8")
+
+        def bad(text, why):
+            out.write_text(text, encoding="utf-8")
+            ok, lines = buildlog.verify_file(out)
+            self.assertFalse(ok, why)
+            return " ".join(lines)
+
+        self.assertIn("edited after", bad(good.replace("&quot;attempts&quot;", "&quot;attempts&quot;") if False else good.replace('"attempts":9', '"attempts":0'), "fewer tries"))
+        grid = buildlog.grid(buildlog.course_log("fake")["hash"])
+        self.assertIn("dots do not match", bad(good.replace(f'data-grid="{grid}"', f'data-grid="{"3" * len(grid)}"'), "new picture"))
+        self.assertIn("Not a valid", bad("hello", "garbage"))
+        self.assertIn("Not a valid", bad("<svg xmlns='http://www.w3.org/2000/svg'></svg>", "no log"))
+        # a rewritten log with a correct hash still fails against the course's real stage list
+        log = buildlog.course_log("fake")
+        payload = {**log["payload"], "stages": log["payload"]["stages"][:3]}
+        out.write_text(json.dumps({"payload": payload, "hash": buildlog.digest(payload)}))
+        ok, lines = buildlog.verify_file(out)
+        self.assertFalse(ok); self.assertIn("do not match the course", " ".join(lines))
+        # out-of-order timestamps
+        stages = [dict(s) for s in log["payload"]["stages"]]
+        stages[0]["passed_at"], stages[3]["passed_at"] = stages[3]["passed_at"], stages[0]["passed_at"]
+        payload = {**log["payload"], "stages": stages}
+        out.write_text(json.dumps({"payload": payload, "hash": buildlog.digest(payload)}))
+        self.assertIn("out of order", " ".join(buildlog.verify_file(out)[1]))
+        self.assertFalse(buildlog.verify_file(self.tmp / "missing.svg")[0])
+
+    def test_cli_badge_and_verify(self):
+        self.finish()
+        out = self.tmp / "my.svg"
+        done = self.run_cli("badge", "fake", "--out", str(out))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.run_cli("verify", str(out)).returncode, 0)
+        out.write_text(out.read_text(encoding="utf-8").replace("fake", "fakx", 1), encoding="utf-8")
+        failed = self.run_cli("verify", str(out))
+        self.assertEqual(failed.returncode, 1)
+        self.assertIn("NOT VERIFIED", failed.stdout)
+        data = progress.load_progress(); progress.course_entry(data, "fake")["stages"]["delta"]["status"] = "current"; progress.save_progress(data)
+        self.assertEqual(self.run_cli("badge", "fake", "--out", str(self.tmp / "x.svg")).returncode, 1)
+
+    def test_review_queue(self):
+        from datetime import datetime, timedelta, timezone
+        self.finish({"alpha": 2, "beta": 8, "gamma": 12}, days_ago=8)
+        q = review.queue()
+        self.assertEqual([i["stage"] for i in q["due"]], ["beta", "gamma"])  # tries >= 7 only
+        self.assertEqual(q["upcoming"], [])
+        self.assertEqual(review.queue(datetime.now(timezone.utc) - timedelta(days=3))["due"], [])
+        after = review.mark_done("fake", "beta")
+        self.assertEqual([i["stage"] for i in after["due"]], ["gamma"])
+        self.assertEqual(review.queue()["due"][0]["stage"], "gamma")  # beta stays done
+        with self.assertRaises(progress.CruxError):
+            review.mark_done("fake", "alpha")  # not enough tries
+        self.finish({"beta": 8, "gamma": 12}, days_ago=1)  # passed yesterday: gamma is not due yet; beta was done already
+        q = review.queue()
+        self.assertEqual(([i["stage"] for i in q["due"]], [i["stage"] for i in q["upcoming"]]), ([], ["gamma"]))
+        data = progress.load_progress(); progress.course_entry(data, "fake")["stages"]["gamma"]["status"] = "current"; progress.save_progress(data)
+        q = review.queue()
+        self.assertEqual(q["due"] + q["upcoming"], [])  # a stage that is no longer passed leaves the queue
+
+    def test_api(self):
+        httpd = server.make_server(0)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        self.addCleanup(lambda: (httpd.shutdown(), httpd.server_close()))
+
+        def call(method, path, body=None):
+            conn = http.client.HTTPConnection("127.0.0.1", httpd.server_address[1], timeout=30)
+            conn.request(method, path, body=json.dumps(body).encode() if body is not None else None,
+                         headers={"Content-Type": "application/json"} if body is not None else {})
+            r = conn.getresponse(); data = json.loads(r.read()); conn.close()
+            return r.status, data
+
+        self.assertEqual(call("GET", "/api/v1/buildlog/fake")[0], 409)
+        self.finish({"beta": 8}, days_ago=8)
+        status, data = call("GET", "/api/v1/buildlog/fake")
+        self.assertEqual(status, 200)
+        self.assertTrue(data["svg"].startswith("<svg") and len(data["hash"]) == 64)
+        status, q = call("GET", "/api/v1/review")
+        self.assertEqual((status, [i["stage"] for i in q["due"]]), (200, ["beta"]))
+        self.assertEqual(call("POST", "/api/v1/review", {"course": "fake", "stage": "alpha"})[0], 404)
+        self.assertEqual(call("POST", "/api/v1/review", {"course": "fake", "stage": "beta"})[1]["due"], [])
+        self.assertEqual(call("DELETE", "/api/v1/review")[0], 405)
 
 
 if __name__ == "__main__":

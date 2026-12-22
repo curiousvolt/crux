@@ -18,6 +18,8 @@
   let files = $state<{ name: string; content: string }[] | null>(null);
   let helpErr = $state("");
   let note = $state("");
+  let caught = $state<{ name: string; why: string }[]>([]);
+  $effect(() => { const want = id; api("/catalog").then((c) => { if (want === id) caught = (c.courses.find((x: any) => x.slug === slug)?.trust.broken_versions ?? []).filter((b: any) => b.fails_stage === id); }).catch(() => { caught = []; }); });
   let notes = $state(store.get(`notes:${slug}:${id}`));
   let explain = $state(store.get(`explain:${slug}:${id}`));
   let solBox: HTMLElement | undefined = $state();
@@ -180,6 +182,7 @@
             <div class="helprow"><span>Hint</span>{#if hint !== null}<span class="dim">open</span>{:else if st.hint_available}<button class="btn btn-secondary s" onclick={showHint}>Show hint</button>{:else}<span class="dim">after {Math.max(0, st.hint_after - used)} more {st.hint_after - used === 1 ? "try" : "tries"}</span>{/if}</div>
             {#if hint !== null}<Md text={hint} class="hint" />{/if}
             <div class="helprow"><span>Solution</span>{#if files}<span class="dim">below the lesson</span>{:else if st.solution_available}<button class="btn btn-secondary s" onclick={showSolution}>Show solution</button>{:else}<span class="dim">after {Math.max(0, st.solution_after - used)} more {st.solution_after - used === 1 ? "try" : "tries"}</span>{/if}</div>
+            {#if caught.length}<p class="trust small"><span class="mono">✓ tested</span> {caught.length === 1 ? "A deliberately wrong solution" : caught.length + " deliberately wrong solutions"} fail{caught.length === 1 ? "s" : ""} this stage, so the tests are known to catch real mistakes: {caught[0].why}</p>{/if}
             {#if helpErr}<p class="bad small" role="alert">{helpErr}</p>{/if}
           </div>
         </div>

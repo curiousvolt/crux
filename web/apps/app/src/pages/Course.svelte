@@ -8,8 +8,19 @@
   let err = $state("");
   let busy = $state(false);
   let note = $state("");
+  let trust = $state<{ reference_stages: number; broken_versions: { name: string; fails_stage: string; why: string }[] } | null>(null);
+  let badgeMsg = $state("");
+  async function loadTrust() { try { trust = ((await api("/catalog")).courses as any[]).find((c) => c.slug === slug)?.trust ?? null; } catch { trust = null; } }
+  async function badge() {
+    badgeMsg = "";
+    try {
+      const b = await api(`/buildlog/${enc(slug)}`);
+      const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([b.svg], { type: "image/svg+xml" })); a.download = `crux-${slug}.svg`; a.click(); URL.revokeObjectURL(a.href);
+      badgeMsg = `Saved crux-${slug}.svg. Check it with: python cli/crux.py verify crux-${slug}.svg`;
+    } catch (e) { badgeMsg = message(e); }
+  }
   const load = async () => { try { course = await api("/courses/" + enc(slug)); } catch (e) { err = message(e); } };
-  onMount(load);
+  onMount(() => { load(); loadTrust(); });
   async function start() { busy = true; note = ""; try { await api(`/courses/${enc(slug)}/start`, {}); await load(); } catch (e) { note = message(e); } busy = false; }
   async function open(how: "code" | "folder") { note = ""; try { await api(`/courses/${enc(slug)}/open`, { with: how }); } catch (e) { note = message(e); } }
   const groups = $derived.by(() => {
@@ -57,6 +68,15 @@
         <p><b class="big2">{passed}</b> <span class="dim">of {course.stages.length} stages passed</span></p>
         {#if current}<a class="btn btn-primary" href={`#/c/${slug}/s/${current.id}`}>{passed ? "Continue" : "Start"} stage {current.n} →</a>{/if}
       </div>
+      {#if course.stages.length && passed === course.stages.length}
+        <div class="box tx-dots"><h4>Course complete</h4><p>Every stage passes. Save your badge: a dot picture drawn from a hash of your build log.</p>
+          <button class="btn btn-accent" onclick={badge}>Save badge</button>{#if badgeMsg}<p class="small" role="status">{badgeMsg}</p>{/if}</div>
+      {/if}
+      {#if trust && trust.broken_versions.length}
+        <div class="box"><h4>Can you trust the tests?</h4>
+          <p><b class="big2">{trust.broken_versions.length}</b> <span class="dim">deliberately wrong solutions</span></p>
+          <p class="small">The reference solution passes every stage. Each wrong one is built to fail at one stage, and the tests catch it.</p></div>
+      {/if}
       <div class="box">
         <h4>Your code</h4>
         {#if course.solution_dir}

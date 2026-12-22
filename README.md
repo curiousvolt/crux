@@ -72,6 +72,8 @@ You can also test from the terminal:
 python cli/crux.py test             # earlier stages, then the current one
 python cli/crux.py test --stage lz77
 python cli/crux.py status           # your progress
+python cli/crux.py badge gzip      # when a course is finished: save your dot-gradient badge
+python cli/crux.py verify crux-gzip.svg   # check a badge
 ```
 
 ## How it works

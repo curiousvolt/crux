@@ -4,8 +4,10 @@
   import type { CourseCard } from "../types";
   let courses = $state<CourseCard[] | null>(null);
   let err = $state("");
+  let due = $state<{ course: string; stage: string; n: number; title: string; attempts: number }[]>([]);
   let next = $state<{ course: CourseCard; id: string; n: number; title: string } | null>(null);
   onMount(async () => {
+    api("/review").then((r) => { due = r.due; }).catch(() => { due = []; });
     try {
       const list = (await api("/courses")).courses as CourseCard[];
       courses = list;
@@ -34,6 +36,13 @@
       <p>Stage {String(next.n).padStart(2, "0")} · {next.title}</p>
       <div class="bar" aria-hidden="true">{#each { length: next.course.stages_total } as _, i}<i class:ok={i < next.course.stages_passed} class:now={i === next.course.stages_passed}></i>{/each}</div>
       <a class="btn btn-primary" href={`#/c/${next.course.slug}/s/${next.id}`}>{next.course.stages_passed ? "Continue" : "Start"} <span aria-hidden="true">→</span></a>
+    </section>
+  {/if}
+  {#if due.length}
+    <section class="review" aria-label="Review queue">
+      <h3 class="label">Review · {due.length} due</h3>
+      <p class="small">These stages took you {due[0].attempts >= 7 ? "many" : "several"} tries a week ago. Explaining one back to Cruxie (type <code>/review</code> in it) locks it in.</p>
+      <div class="list">{#each due as d}<a class="row" href={`#/c/${d.course}/s/${d.stage}`}><b class="mono">{String(d.n).padStart(2, "0")}</b><div><h4>{d.title}</h4><p>{d.course} · {d.attempts} tries</p></div><span class="st">review →</span></a>{/each}</div>
     </section>
   {/if}
   {#if courses}

@@ -8,7 +8,7 @@
   type Line = { kind: "you" | "tool" | "detail" | "reply" | "sys" | "err"; text: string };
   const COMMANDS = [
     ["/guide", "switch to guide: pick a project, set goals"], ["/coach", "switch to coach (automatic inside a course)"],
-    ["/goal", "set or view your goal  ·  /goal clear"], ["/next", "what should I do next?"], ["/hint", "ask for a hint (opens at try 7)"],
+    ["/goal", "set or view your goal  ·  /goal clear"], ["/review", "explain back a stage that took many tries  ·  /review done"], ["/next", "what should I do next?"], ["/hint", "ask for a hint (opens at try 7)"],
     ["/sources", "show what Cruxie can see"], ["/export", "save this chat as a file"], ["/clear", "clear the screen"],
   ] as const;
 
@@ -55,7 +55,7 @@
   const scroll = () => tick().then(() => { if (logEl) logEl.scrollTop = logEl.scrollHeight; });
   const push = (kind: Line["kind"], text: string) => { lines.push({ kind, text }); scroll(); };
 
-  async function send(text: string) {
+  async function send(text: string, target?: { course: string; stage: string }) {
     if (!cfg?.configured) { push("sys", "Cruxie is not connected yet. Open Settings → Cruxie & API to add a model."); return; }
     push("you", text); history.push({ role: "user", content: text });
     busy = true; abort = new AbortController();
@@ -63,7 +63,7 @@
     try {
       const notes = cfg.sees?.notes && stageId ? store.get(`notes:${r.slug}:${stageId}`) : "";
       const res = await fetch("/api/v1/cruxie/chat", { method: "POST", headers: { "Content-Type": "application/json" }, signal: abort.signal,
-        body: JSON.stringify({ mode, course: mode === "coach" ? r.slug : undefined, stage: mode === "coach" ? stageId : undefined, notes, messages: history.slice(-20) }) });
+        body: JSON.stringify({ mode: target ? "coach" : mode, course: target ? target.course : mode === "coach" ? r.slug : undefined, stage: target ? target.stage : mode === "coach" ? stageId : undefined, notes, messages: history.slice(-20) }) });
       if (!res.ok || !res.body) { let m = `The server answered with code ${res.status}.`; try { m = (await res.json()).error || m; } catch { /* keep */ } throw new Error(m); }
       const reader = res.body.getReader(); const dec = new TextDecoder(); let buf = ""; let started = false; let answer = "";
       for (;;) {
@@ -89,6 +89,21 @@
     switch (cmd.toLowerCase()) {
       case "/guide": forced = "guide"; push("sys", "switched to guide · reads your progress and goal"); break;
       case "/coach": forced = "coach"; push("sys", inCourse ? "switched to coach · reads the lesson and your tests" : "coach needs a course open. Open a stage first."); if (!inCourse) forced = null; break;
+      case "/review": {
+        try {
+          const q = await api("/review");
+          if (arg === "done") {
+            const first = q.due[0]; if (!first) { push("sys", "nothing to mark: no review is due"); break; }
+            const after = await api("/review", { course: first.course, stage: first.stage });
+            push("sys", `marked done: ${first.title}. ${after.due.length} left`); break;
+          }
+          if (!q.due.length) { push("sys", q.upcoming.length ? `nothing due yet. Next: ${q.upcoming[0].title}, on ${q.upcoming[0].due_at.slice(0, 10)}` : "nothing to review. Stages that take 7 or more tries come back after a week."); break; }
+          const d = q.due[0];
+          push("sys", `reviewing stage ${String(d.n).padStart(2, "0")} · ${d.title} (${d.attempts} tries). ${q.due.length - 1} more waiting. Answer in your own words, then /review done`);
+          await send(`Quiz me on stage ${d.n} "${d.title}". Ask me to explain back, in my own words, the one idea that made me need ${d.attempts} tries. Ask only one question, and do not tell me the answer yet.`, { course: d.course, stage: d.stage });
+        } catch (e) { push("err", message(e)); }
+        break;
+      }
       case "/clear": lines = []; history = []; break;
       case "/next": await send("What should I do next, given where I am?"); break;
       case "/hint": await send("Can I have a hint for this stage?"); break;
@@ -118,7 +133,7 @@
   }
   function onkey(e: KeyboardEvent) {
     if (menu.length && (e.key === "ArrowDown" || e.key === "ArrowUp")) { e.preventDefault(); sel = (sel + (e.key === "ArrowDown" ? 1 : menu.length - 1)) % menu.length; }
-    else if (menu.length && (e.key === "Tab" || (e.key === "Enter" && input !== menu[sel][0]))) { e.preventDefault(); input = menu[sel][0] + " "; if (e.key === "Enter" && ["/clear", "/next", "/hint", "/sources", "/export", "/guide", "/coach"].includes(menu[sel][0])) { input = menu[sel][0]; submit(); } }
+    else if (menu.length && (e.key === "Tab" || (e.key === "Enter" && input !== menu[sel][0]))) { e.preventDefault(); input = menu[sel][0] + " "; if (e.key === "Enter" && ["/clear", "/next", "/hint", "/sources", "/export", "/guide", "/coach", "/review"].includes(menu[sel][0])) { input = menu[sel][0]; submit(); } }
     else if (e.key === "Enter") { e.preventDefault(); submit(); }
     else if (e.key === "Escape") { if (input) input = ""; else toggle(); }
   }

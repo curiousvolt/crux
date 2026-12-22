@@ -9,6 +9,7 @@ import shutil
 import sys
 from pathlib import Path
 
+import buildlog
 import progress
 import runner
 from progress import CruxError
@@ -257,6 +258,21 @@ def status():
             print(f"  {stage['n']:>2}. {stage['id']:<16} {s['status']:<8} tries: {s['attempts']}")
 
 
+def badge(slug, out):
+    out = out or f"crux-{slug}.svg"
+    log = buildlog.write_badge(slug, out)
+    print(f"Wrote {out}: {log['payload']['title']}, sha256 {log['hash'][:16]}...")
+    print(f"Check it any time with: python cli/crux.py verify {out}")
+
+
+def verify(path):
+    ok, lines = buildlog.verify_file(path)
+    for line in lines:
+        print(("  " if ok or not line.startswith("FAILED") else "") + line)
+    print("VERIFIED" if ok else "NOT VERIFIED")
+    return 0 if ok else 1
+
+
 def main(argv=None):
     runner.utf8_console()
     parser = argparse.ArgumentParser(prog="crux.py", description="Crux: learn by building.")
@@ -277,6 +293,11 @@ def main(argv=None):
     p = sub.add_parser("serve", help="start the local site")
     p.add_argument("--port", type=int, default=8787)
     sub.add_parser("status", help="show progress")
+    p = sub.add_parser("badge", help="write the dot-gradient badge for a finished course")
+    p.add_argument("course")
+    p.add_argument("--out", help="file to write (default: crux-COURSE.svg)")
+    p = sub.add_parser("verify", help="check a badge or build log made by Crux")
+    p.add_argument("file")
     args = parser.parse_args(argv)
     try:
         if args.command == "start":
@@ -287,6 +308,10 @@ def main(argv=None):
             return test(args.stage, args.course)
         elif args.command == "validate":
             return 0 if validate(args.course) else 1
+        elif args.command == "badge":
+            badge(args.course, args.out)
+        elif args.command == "verify":
+            return verify(args.file)
         elif args.command == "serve":
             import server
             server.serve(args.port)
