@@ -10,6 +10,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 import catalog
+import cruxie
 import progress
 from progress import CruxError
 
@@ -172,6 +173,13 @@ def api_reset(body):
     return {"ok": True}
 
 
+class Stream:
+    """A route result that is sent as server-sent events instead of one JSON document."""
+
+    def __init__(self, events):
+        self.events = events
+
+
 # ---------- HTTP ----------
 
 class Handler(BaseHTTPRequestHandler):
@@ -196,7 +204,11 @@ class Handler(BaseHTTPRequestHandler):
             self.check_host()
             path = urlsplit(self.path).path
             if path.startswith("/api/"):
-                self.send_json(200, self.route(method, path))
+                result = self.route(method, path)
+                if isinstance(result, Stream):
+                    self.send_stream(result.events)
+                else:
+                    self.send_json(200, result)
             elif method == "GET":
                 self.send_static(path)
             else:
@@ -251,6 +263,8 @@ class Handler(BaseHTTPRequestHandler):
             if method != "POST":
                 raise CruxError("Method not allowed.", 405)
             return (api_import if parts == ["import"] else api_reset)(self.read_json_body())
+        if parts[:1] == ["cruxie"]:
+            return self.cruxie_route(method, parts[1:])
         if parts == ["catalog"]:
             return self.only("GET", method, catalog.build_catalog)
         if parts == ["guide"]:
@@ -281,6 +295,24 @@ class Handler(BaseHTTPRequestHandler):
             return self.only("GET", method, api_hint if parts[4] == "hint" else api_solution, slug, parts[3])
         raise CruxError("Not found.", 404)
 
+    def cruxie_route(self, method, parts):
+        if parts == ["config"]:
+            if method == "GET":
+                return cruxie.public_config()
+            if method == "POST":
+                return cruxie.save_config(self.read_json_body())
+        elif parts == ["goal"]:
+            if method == "GET":
+                return {"goal": cruxie.get_goal()}
+            if method == "POST":
+                return cruxie.set_goal(self.read_json_body())
+        elif parts == ["chat"]:
+            if method == "POST":
+                return Stream(cruxie.chat_events(self.read_json_body()))
+        else:
+            raise CruxError("Not found.", 404)
+        raise CruxError("Method not allowed.", 405)
+
     @staticmethod
     def only(allowed, method, function, *args):
         if method != allowed:
@@ -298,6 +330,20 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Frame-Options", "DENY")
         self.end_headers()
         self.wfile.write(body)
+
+    def send_stream(self, events):
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.end_headers()
+        try:
+            for event in events:
+                self.wfile.write(b"data: " + json.dumps(event).encode("utf-8") + b"\n\n")
+                self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError):
+            pass  # the page was closed mid-answer
 
     def send_json(self, code, data):
         self.send(code, json.dumps(data).encode("utf-8"), "application/json; charset=utf-8")

@@ -7,7 +7,7 @@ Learners and the Crux server need Python 3.14 and its standard library only: no 
 
 | Folder | Holds |
 |---|---|
-| `cli/` | `crux.py` (commands), `runner.py` (runs one stage), `progress.py`, `server.py`, `crux_test.py` (test helper, fixed) |
+| `cli/` | `crux.py` (commands), `runner.py` (runs one stage), `progress.py`, `server.py`, `catalog.py`, `cruxie.py` (the tutor's setup and prompt), `llm.py` (model providers), `crux_test.py` (test helper, fixed) |
 | `courses/compression/course.json` | Stage list (fixed) |
 | `courses/compression/stages/` | Lessons, `NN-id.md` |
 | `courses/compression/tests/` | `s01.py` to `s11.py` |
@@ -16,7 +16,7 @@ Learners and the Crux server need Python 3.14 and its standard library only: no 
 | `courses/compression/starter/` | What the learner begins with |
 | `ui/` | The built app: static files the server serves. Today `index.html`, `styles.css`, `app.js`; from phase 3 it is built from `web/apps/app` and committed |
 | `web/` | Contributor-only source (npm workspaces): `packages/design` (colour tokens, bundled fonts, textures), `apps/site` (public website), `apps/app` (the app). `web/generated/catalog.json` is made by `cli/catalog.py` and checked in |
-| `data/` | `progress.json`, not in git |
+| `data/` | `progress.json`, `tutor.json` (Cruxie setup, holds the API key), `goal.json`; not in git |
 
 ## 2. A solution folder
 
@@ -112,3 +112,21 @@ Markdown limited to: `##` and `###` headings, paragraphs, `-` and `1.` lists, fe
 ## Optional course details
 
 `course.json` may also have `"language"` (for example `"Python"`), `"checked_against"` (names of the real tools the tests compare with) and `"parts"` (`[{"title", "from"}]`: a section title and the stage number where it starts). The catalogue, course and stage pages show them. `GET /api/courses` and `GET /api/courses/{slug}` include them, and the course object also has `"editor"`: whether VS Code's `code` command was found.
+
+## Cruxie (the tutor)
+
+Cruxie answers questions with the learner's own model. Python standard library only. Under `/api/v1/cruxie/`:
+
+| Method and path | Does |
+|---|---|
+| `GET config` | `{"configured", "provider", "model", "base_url", "key_saved", "sees": {"lesson","tests","code","notes"}, "providers": [...]}`. The key is never returned |
+| `POST config` | Saves `provider`, `model`, `base_url`, `api_key` (blank keeps the saved key) and `sees`. `{"clear": true}` deletes the setup and the key |
+| `GET goal`, `POST goal` | `{"goal": {"text","set_at"} or null}`. `POST {"text": ""}` clears it |
+| `POST chat` | Body `{"mode": "coach" or "guide", "course", "stage", "notes", "messages": [{"role","content"}]}`. Answers as server-sent events: `{"type":"context","items":[{"kind","text"}]}` (what was read), then `{"type":"delta","text"}` pieces, then `{"type":"done"}` or `{"type":"error","message"}` |
+
+Rules the server enforces, so no prompt can get around them:
+
+- The key is saved in `data/tutor.json` (owner-only permissions where the system supports it) and is sent only to the provider the learner chose, by the server. The page never sees it, and the page's CSP stays `connect-src 'self'`.
+- The hint text is put in the model's prompt only when the stage's hint is unlocked (7 tries or passed), and the reference solution only when its solution is unlocked (10 tries or passed). Before that the model has nothing to leak.
+- The learner's code and notes are sent only if the matching `sees` switch is on. Both are off by default. The lesson and the latest test result are on by default. Progress and the goal are always sent.
+- A provider is one function in `llm.py` (`PROVIDERS`): `anthropic`, `openai`, `gemini` and `compatible` (any OpenAI-style address, such as Ollama or LM Studio).

@@ -4,6 +4,7 @@ Run from the project folder:  python -m unittest discover -s cli/tests -v
 """
 
 import http.client
+import http.server
 import json
 import os
 import subprocess
@@ -20,6 +21,7 @@ import crux  # noqa: E402
 import progress  # noqa: E402
 import runner  # noqa: E402
 import server  # noqa: E402
+import cruxie  # noqa: E402
 
 COURSE = {
     "slug": "fake", "title": "Fake", "summary": "A tiny course.",
@@ -504,6 +506,193 @@ class ApiTests(Base):
         self.assertEqual(statuses, [200] * 4)
         stages = progress.load_progress()["courses"]["fake"]["stages"]
         self.assertEqual((stages["alpha"]["status"], stages["alpha"]["attempts"]), ("passed", 0))
+
+
+class FakeProvider:
+    """A tiny local stand-in for a model provider. Records every request body and streams a fixed answer."""
+
+    def __init__(self):
+        outer = self
+        self.requests = []
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                outer.requests.append({"path": self.path, "headers": dict(self.headers), "body": body})
+                if self.headers.get("Authorization") == "Bearer bad":
+                    self.send_response(401); self.send_header("Content-Type", "application/json"); self.end_headers()
+                    self.wfile.write(b'{"error": {"message": "bad key"}}'); return
+                self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.end_headers()
+                if self.path.endswith("/chat/completions"):
+                    chunks = [{"choices": [{"delta": {"content": t}}]} for t in ("Hello", " world")]
+                elif self.path.endswith("/v1/messages"):
+                    chunks = [{"type": "message_start"}] + [{"type": "content_block_delta", "delta": {"type": "text_delta", "text": t}} for t in ("Hello", " world")]
+                else:
+                    chunks = [{"candidates": [{"content": {"parts": [{"text": t}]}}]} for t in ("Hello", " world")]
+                for c in chunks:
+                    self.wfile.write(b"data: " + json.dumps(c).encode() + b"\n\n")
+                if self.path.endswith("/chat/completions"):
+                    self.wfile.write(b"data: [DONE]\n\n")
+
+        self.httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+        self.url = f"http://127.0.0.1:{self.httpd.server_address[1]}"
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+
+    def close(self):
+        self.httpd.shutdown(); self.httpd.server_close()
+
+    def system(self):
+        body = self.requests[-1]["body"]
+        return body["messages"][0]["content"] if "messages" in body and body["messages"][0]["role"] == "system" else body.get("system", "")
+
+
+class CruxieTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.httpd = server.make_server(0)
+        self.port = self.httpd.server_address[1]
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+        self.record_solution_dir()
+        self.fake = FakeProvider()
+
+    def tearDown(self):
+        self.fake.close(); self.httpd.shutdown(); self.httpd.server_close()
+        super().tearDown()
+
+    def call(self, method, path, body=None):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=60)
+        headers = {"Content-Type": "application/json"} if body is not None else {}
+        conn.request(method, path, body=json.dumps(body).encode() if body is not None else None, headers=headers)
+        response = conn.getresponse()
+        data = response.read()
+        conn.close()
+        if (response.getheader("Content-Type") or "").startswith("text/event-stream"):
+            return response.status, [json.loads(l[6:]) for l in data.decode().split("\n\n") if l.startswith("data: ")]
+        return response.status, json.loads(data)
+
+    def setup_model(self, provider="compatible", key=None, **extra):
+        body = {"provider": provider, "model": "m", "base_url": self.fake.url + ("/v1" if provider == "compatible" else ""), **extra}
+        if key:
+            body["api_key"] = key
+        self.assertEqual(self.call("POST", "/api/v1/cruxie/config", body)[0], 200)
+
+    def chat(self, stage="beta", mode="coach", text="Why?", **extra):
+        return self.call("POST", "/api/v1/cruxie/chat", {"mode": mode, "course": "fake", "stage": stage,
+                                                         "messages": [{"role": "user", "content": text}], **extra})
+
+    def pass_alpha(self):
+        self.call("POST", "/api/v1/courses/fake/test", {"stage": "alpha"})
+
+    def fail_beta(self, times):
+        """Fail stage beta `times` more times, each with changed code so every run counts as a try."""
+        for _ in range(times):
+            self._rev = getattr(self, "_rev", 0) + 1
+            write_solution(self.sol, bad={"b"}, rev=self._rev)
+            self.call("POST", "/api/v1/courses/fake/test", {})
+
+    def test_config_never_returns_the_key(self):
+        _, cfg = self.call("GET", "/api/v1/cruxie/config")
+        self.assertFalse(cfg["configured"])
+        self.assertEqual({p["id"] for p in cfg["providers"]}, {"anthropic", "openai", "gemini", "compatible"})
+        status, cfg = self.call("POST", "/api/v1/cruxie/config", {"provider": "openai", "model": "m", "api_key": "sk-SECRET-1"})
+        self.assertEqual((status, cfg["configured"], cfg["key_saved"]), (200, True, True))
+        self.assertNotIn("SECRET", json.dumps(cfg))
+        self.assertNotIn("SECRET", json.dumps(self.call("GET", "/api/v1/cruxie/config")[1]))
+        self.call("POST", "/api/v1/cruxie/config", {"provider": "openai", "model": "m2", "api_key": "  "})  # blank = keep
+        self.assertEqual(cruxie.load_config()["api_key"], "sk-SECRET-1")
+        if os.name != "nt":
+            self.assertEqual(oct(cruxie.config_path().stat().st_mode & 0o777), "0o600")
+        for bad in ({"provider": "nope"}, {"provider": "openai", "model": 5}, {"provider": "openai", "sees": {"code": "yes"}}, {"provider": "openai", "sees": {"x": True}}):
+            self.assertEqual(self.call("POST", "/api/v1/cruxie/config", bad)[0], 400, bad)
+        self.assertFalse(self.call("POST", "/api/v1/cruxie/config", {"clear": True})[1]["key_saved"])
+        self.assertFalse(cruxie.config_path().exists())
+
+    def test_chat_needs_setup_and_valid_input(self):
+        self.assertEqual(self.chat()[0], 400)
+        self.setup_model()
+        self.pass_alpha()
+        self.assertEqual(self.call("POST", "/api/v1/cruxie/chat", {"mode": "x", "messages": [{"role": "user", "content": "hi"}]})[0], 400)
+        self.assertEqual(self.call("POST", "/api/v1/cruxie/chat", {"mode": "guide", "messages": []})[0], 400)
+        self.assertEqual(self.call("POST", "/api/v1/cruxie/chat", {"mode": "guide", "messages": [{"role": "assistant", "content": "hi"}]})[0], 400)
+        self.assertEqual(self.chat(stage="gamma")[0], 403)  # locked stage
+        self.assertEqual(self.call("GET", "/api/v1/cruxie/chat")[0], 405)
+        self.assertEqual(self.call("GET", "/api/v1/cruxie/nothing")[0], 404)
+
+    def test_streams_from_every_provider_shape(self):
+        self.pass_alpha()
+        for provider, key in (("compatible", None), ("openai", "k"), ("anthropic", "k"), ("gemini", "k")):
+            with self.subTest(provider):
+                if provider == "openai":
+                    self.call("POST", "/api/v1/cruxie/config", {"provider": "openai", "model": "m", "api_key": "k", "base_url": self.fake.url + "/v1"})
+                else:
+                    self.setup_model(provider, key)
+                status, events = self.chat()
+                self.assertEqual(status, 200)
+                self.assertEqual(events[0]["type"], "context")
+                self.assertEqual("".join(e["text"] for e in events if e["type"] == "delta"), "Hello world")
+                self.assertEqual(events[-1], {"type": "done"})
+        paths = [r["path"] for r in self.fake.requests]
+        self.assertTrue(any(p.endswith("/v1/messages") for p in paths) and any(":streamGenerateContent" in p for p in paths))
+        anth = next(r for r in self.fake.requests if r["path"].endswith("/v1/messages"))
+        self.assertEqual({k.lower(): v for k, v in anth["headers"].items()}["x-api-key"], "k")
+        self.assertTrue(anth["body"]["stream"])
+
+    def test_hint_ladder_is_enforced_in_the_prompt(self):
+        self.setup_model()
+        self.pass_alpha()
+        _, events = self.chat()
+        system = self.fake.system()
+        self.assertIn("Lesson B", system)
+        self.assertNotIn("Try harder.", system)
+        self.assertNotIn("rev 0", system)
+        self.assertEqual([i["kind"] for i in events[0]["items"]], ["progress", "lesson"])
+        self.fail_beta(6); self.chat()
+        self.assertNotIn("Try harder.", self.fake.system())
+        self.fail_beta(1); _, events = self.chat()  # the 7th try
+        self.assertIn("Try harder.", self.fake.system())
+        self.assertNotIn("rev 0", self.fake.system())
+        self.assertIn("hint is unlocked", [i["text"] for i in events[0]["items"]])
+        self.fail_beta(3); _, events = self.chat()  # the 10th try
+        self.assertIn("rev 0", self.fake.system())
+        self.assertIn("solution is unlocked", [i["text"] for i in events[0]["items"]])
+
+    def test_what_cruxie_sees_follows_the_toggles(self):
+        self.setup_model()
+        self.pass_alpha(); self.fail_beta(1)
+        self.chat(notes="MY-NOTE-TEXT")
+        self.assertNotIn("MY-NOTE-TEXT", self.fake.system())  # notes are off by default
+        self.assertNotIn("# rev 1", self.fake.system())  # code is off by default
+        self.assertIn("Latest test result", self.fake.system())
+        self.setup_model(sees={"lesson": False, "tests": False, "code": True, "notes": True})
+        self.chat(notes="MY-NOTE-TEXT")
+        system = self.fake.system()
+        self.assertNotIn("Lesson B", system); self.assertNotIn("Latest test result", system)
+        self.assertIn("MY-NOTE-TEXT", system); self.assertIn("# rev 1", system)
+
+    def test_guide_mode_has_no_lesson_and_sees_the_goal(self):
+        self.setup_model()
+        self.pass_alpha()
+        self.assertEqual(self.call("POST", "/api/v1/cruxie/goal", {"text": "finish fake by Jan 31"})[1]["goal"]["text"], "finish fake by Jan 31")
+        self.assertEqual(self.call("GET", "/api/v1/cruxie/goal")[1]["goal"]["text"], "finish fake by Jan 31")
+        _, events = self.call("POST", "/api/v1/cruxie/chat", {"mode": "guide", "messages": [{"role": "user", "content": "what next?"}]})
+        system = self.fake.system()
+        self.assertIn("finish fake by Jan 31", system); self.assertIn("fake:", system); self.assertNotIn("Lesson B", system)
+        self.assertEqual(self.call("POST", "/api/v1/cruxie/goal", {"text": ""})[1], {"goal": None})
+        self.assertEqual(self.call("POST", "/api/v1/cruxie/goal", {"text": "x" * 400})[0], 400)
+
+    def test_provider_errors_become_readable_events(self):
+        self.setup_model(key="bad")
+        self.pass_alpha()
+        status, events = self.chat()
+        self.assertEqual(status, 200)
+        self.assertEqual(events[-1]["type"], "error")
+        self.assertIn("rejected the API key", events[-1]["message"])
+        self.call("POST", "/api/v1/cruxie/config", {"provider": "compatible", "base_url": "http://127.0.0.1:1/v1"})
+        self.assertIn("Could not reach", self.chat()[1][-1]["message"])
+
 
 
 if __name__ == "__main__":

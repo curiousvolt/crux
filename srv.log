@@ -1,0 +1,20 @@
+Crux is running at http://127.0.0.1:8799/  (Ctrl+C to stop)
+127.0.0.1 "GET / HTTP/1.1" 200 -
+127.0.0.1 "GET /theme.js HTTP/1.1" 200 -
+127.0.0.1 "GET /assets/style-4VI92OBM.css HTTP/1.1" 200 -
+127.0.0.1 "GET /assets/index-BmMNGdX8.js HTTP/1.1" 200 -
+127.0.0.1 "GET /api/v1/cruxie/config HTTP/1.1" 200 -
+127.0.0.1 "GET /assets/geist-mono-latin-wght-normal-XN7g48iV.woff2 HTTP/1.1" 200 -
+127.0.0.1 "GET /assets/geist-latin-wght-normal-BgDaEnEv.woff2 HTTP/1.1" 200 -
+127.0.0.1 "POST /api/v1/cruxie/config HTTP/1.1" 200 -
+127.0.0.1 "GET /api/v1/courses/compression HTTP/1.1" 200 -
+127.0.0.1 "GET /api/v1/courses/compression/stages/frequencies HTTP/1.1" 200 -
+Created /home/user/crux/solutions/compression. Open it and start with stage 1: Count the bytes.
+Check your work with: python /home/user/crux/cli/crux.py test
+127.0.0.1 "POST /api/v1/courses/compression/start HTTP/1.1" 200 -
+127.0.0.1 "GET /api/v1/courses/compression HTTP/1.1" 200 -
+127.0.0.1 "GET /api/v1/cruxie/config HTTP/1.1" 200 -
+127.0.0.1 "GET /api/v1/cruxie/config HTTP/1.1" 200 -
+127.0.0.1 "GET /api/v1/courses/compression/stages/frequencies HTTP/1.1" 200 -
+127.0.0.1 "GET /api/v1/courses/compression/stages/frequencies HTTP/1.1" 200 -
+127.0.0.1 "POST /api/v1/cruxie/chat HTTP/1.1" 200 -

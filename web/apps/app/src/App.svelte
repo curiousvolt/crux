@@ -10,6 +10,7 @@
   import Progress from "./pages/Progress.svelte";
   import Settings from "./pages/Settings.svelte";
   import Palette from "./lib/Palette.svelte";
+  import Cruxie from "./lib/Cruxie.svelte";
   import { getTheme, setTheme } from "./store";
 
   let small = $state(matchMedia("(max-width: 899px)").matches);
@@ -82,4 +83,5 @@
     </main>
   </div>
   {#if palette}<Palette onclose={() => (palette = false)} />{/if}
+  <Cruxie />
 {/if}

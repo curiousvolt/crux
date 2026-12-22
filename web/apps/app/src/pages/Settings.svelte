@@ -10,6 +10,26 @@
   $effect(() => { setTheme(theme); });
   $effect(() => { store.set("dots", dots ? "" : "off"); document.documentElement.classList.toggle("no-dots", !dots); });
 
+  let cx = $state<any>(null);
+  let cxProvider = $state(""); let cxModel = $state(""); let cxBase = $state(""); let cxKey = $state("");
+  let cxSees = $state({ lesson: true, tests: true, code: false, notes: false });
+  let cxMsg = $state(""); let cxBad = $state(false);
+  async function loadCx() {
+    try { cx = await api("/cruxie/config"); cxProvider = cx.provider || "anthropic"; cxModel = cx.model; cxBase = cx.base_url; cxSees = { ...cx.sees }; } catch (e) { cxBad = true; cxMsg = message(e); }
+  }
+  loadCx();
+  const prov = $derived(cx?.providers.find((p: any) => p.id === cxProvider));
+  async function saveCx() {
+    cxMsg = ""; cxBad = false;
+    try {
+      cx = await api("/cruxie/config", { provider: cxProvider, model: cxModel, base_url: cxBase, api_key: cxKey, sees: cxSees });
+      cxKey = ""; cxMsg = cx.configured ? "Saved. Cruxie is connected." : "Saved, but something is still missing: a model name, a key or a base URL.";
+    } catch (e) { cxBad = true; cxMsg = message(e); }
+  }
+  async function clearCx() {
+    try { cx = await api("/cruxie/config", { clear: true }); cxKey = ""; cxModel = ""; cxBase = ""; cxMsg = "Disconnected. The saved key was deleted."; cxBad = false; } catch (e) { cxBad = true; cxMsg = message(e); }
+  }
+
   let status = $state(""); let bad = $state(false);
   let confirmText = $state("");
   async function exportAll() {
@@ -62,6 +82,26 @@
       <div class="actions"><input class="confirm" bind:value={confirmText} placeholder="reset" aria-label="Type reset to confirm" /><button class="btn btn-danger" disabled={confirmText !== "reset"} onclick={reset}>Reset progress</button></div>
     </section>
   {:else}
-    <section class="group"><h3>Cruxie</h3><p class="dim">Connect a model so Cruxie can answer. This is set up in the next release of the app.</p></section>
+    <section class="group"><h3>Connect a model</h3>
+      <p>Cruxie uses your own model and key. The key is saved in <code>data/tutor.json</code> on this computer and goes only to the provider you choose, from the Crux server, never from the page.</p>
+      {#if cx}
+        <div class="form">
+          <label>Provider<select bind:value={cxProvider}>{#each cx.providers as p}<option value={p.id}>{p.label}</option>{/each}</select></label>
+          <label>Model<input bind:value={cxModel} placeholder={prov?.example_model || "model name, as the provider calls it"} /></label>
+          {#if prov?.needs_base_url}<label>Base URL<input bind:value={cxBase} placeholder="http://localhost:11434/v1" /></label>{/if}
+          <label>API key{prov && !prov.needs_key ? " (optional)" : ""}<input type="password" bind:value={cxKey} autocomplete="off" placeholder={cx.key_saved ? "saved · leave blank to keep" : "paste your key"} /></label>
+        </div>
+        <h3 class="sub3">What Cruxie can see</h3>
+        <div class="sees">
+          <label class="switch"><input type="checkbox" bind:checked={cxSees.lesson} /><span>The lesson of the stage you are on</span></label>
+          <label class="switch"><input type="checkbox" bind:checked={cxSees.tests} /><span>Your latest test result</span></label>
+          <label class="switch"><input type="checkbox" bind:checked={cxSees.code} /><span>Your code (sent to your provider)</span></label>
+          <label class="switch"><input type="checkbox" bind:checked={cxSees.notes} /><span>Your notes for the stage (sent to your provider)</span></label>
+        </div>
+        <p class="dim small">Hints and solutions are added to what Cruxie reads only after they unlock: the hint at {7} tries, the solution at {10}. Your progress and goal are always included.</p>
+        <div class="actions"><button class="btn btn-primary" onclick={saveCx}>Save</button>{#if cx.key_saved || cx.configured}<button class="btn btn-secondary" onclick={clearCx}>Disconnect</button>{/if}</div>
+        {#if cxMsg}<p class={cxBad ? "bad" : "ok"} role="status">{cxMsg}</p>{/if}
+      {:else if cxMsg}<p class="bad" role="alert">{cxMsg}</p>{:else}<p class="dim">Loading…</p>{/if}
+    </section>
   {/if}
 </div>
