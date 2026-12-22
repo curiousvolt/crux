@@ -114,9 +114,9 @@ def gemini_stream(cfg, system, messages):
 
 # name -> (label, stream function, needs a key, needs a base URL, example model)
 PROVIDERS = {
+    "gemini": ("Google Gemini (free tier)", gemini_stream, True, False, "gemini-3.8-flash"),
     "anthropic": ("Anthropic (Claude)", anthropic_stream, True, False, "claude-sonnet-5-6"),
     "openai": ("OpenAI", openai_stream, True, False, ""),
-    "gemini": ("Google Gemini", gemini_stream, True, False, ""),
     "compatible": ("OpenAI-compatible (Ollama, LM Studio, …)", openai_stream, False, True, ""),
 }
 

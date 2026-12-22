@@ -25,7 +25,7 @@
   let runnerAddr = $state(runnerBase() || DEFAULT_RUNNER);
   let linkNote = $state("");
   async function ping() {
-    try { await api("/ping"); link = "ok"; linkNote = ""; }
+    try { await api("/ping"); link = "ok"; linkNote = ""; localStorage.setItem("crux:connected", "1"); } // lets the website pages show your progress
     catch { link = "down"; }
   }
   function reconnect() { setRunner(runnerAddr.trim().replace(/\/$/, "")); link = "checking"; linkNote = "Trying " + runnerAddr + " …"; ping(); }

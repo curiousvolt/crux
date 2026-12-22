@@ -4,6 +4,8 @@ Paths come from the environment when set (CRUX_COURSES, CRUX_DATA), which is how
 the automated tests point Crux at a fake course.
 """
 
+import calendar
+import datetime
 import hashlib
 import json
 import os
@@ -99,12 +101,17 @@ def validate_progress(data):
     """Check an imported progress file. Raises CruxError (400) if it is not one this version can read."""
     if not isinstance(data, dict) or data.get("version") != 1 or not isinstance(data.get("courses"), dict):
         raise CruxError('That is not a Crux progress file: it needs "version": 1 and a "courses" object.', 400)
+    days = data.get("activity", [])
+    if not isinstance(days, list) or not all(isinstance(d, str) and re.match(r"^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$", d) for d in days):
+        raise CruxError("Bad activity list.", 400)
     for slug, entry in data["courses"].items():
         if not isinstance(slug, str) or not NAME_RE.match(slug) or not isinstance(entry, dict):
             raise CruxError(f"Bad course entry: {slug!r}.", 400)
         stages = entry.get("stages", {})
         if not isinstance(stages, dict):
             raise CruxError(f"Bad stages for {slug}.", 400)
+        if not isinstance(entry.get("enrolled", False), bool):
+            raise CruxError(f"Bad enrolled for {slug}.", 400)
         folder = entry.get("solution_dir")
         if folder is not None and not isinstance(folder, str):
             raise CruxError(f"Bad solution_dir for {slug}.", 400)
@@ -141,6 +148,50 @@ def save_progress(data):
 
 def course_entry(data, slug):
     return data["courses"].setdefault(slug, {"solution_dir": None, "stages": {}})
+
+
+def is_enrolled(entry):
+    """Whether the learner is working on this course. Their own tick wins; a progress file from before the tick
+    existed counts a course as theirs if it has a code folder or any passed or tried stage."""
+    if "enrolled" in entry:
+        return entry["enrolled"]
+    return bool(entry.get("solution_dir")) or any(
+        s.get("status") == "passed" or s.get("attempts") for s in entry.get("stages", {}).values())
+
+
+def today():
+    return time.strftime("%Y-%m-%d")  # the learner's own calendar day
+
+
+def active_days(data):
+    """Days with a recorded test run or a passed stage, oldest first."""
+    days = set(data.get("activity", []))
+    for entry in data["courses"].values():
+        for state in entry.get("stages", {}).values():
+            stamp = state.get("passed_at")
+            if stamp:
+                utc = calendar.timegm(time.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ"))
+                days.add(time.strftime("%Y-%m-%d", time.localtime(utc)))
+    return sorted(days)
+
+
+def streaks(days, now=None):
+    """(current, best) run of days in a row. The current run survives until a whole day is missed."""
+    ordinals = [datetime.date.fromisoformat(d).toordinal() for d in days]
+    best = run = 0
+    for i, day in enumerate(ordinals):
+        run = run + 1 if i and day == ordinals[i - 1] + 1 else 1
+        best = max(best, run)
+    alive = ordinals and datetime.date.fromisoformat(now or today()).toordinal() - ordinals[-1] <= 1
+    return (run if alive else 0), best
+
+
+def set_enrolled(slug, enrolled):
+    """Tick or untick a course. Unticking only stops tracking it; nothing is deleted."""
+    with LOCK:
+        data = load_progress()
+        course_entry(data, slug)["enrolled"] = enrolled
+        save_progress(data)
 
 
 def states(course, entry):
@@ -291,6 +342,8 @@ def run_tests(slug, solution_dir, stage_id=None):
                 target["status"] = "passed"
             for sid, state in states(course, entry).items():  # write every status for readability
                 entry["stages"].setdefault(sid, {})["status"] = state["status"]
+            entry["enrolled"] = True  # testing a course means working on it
+            data["activity"] = sorted(set(data.get("activity", [])) | {today()})
             save_progress(data)
 
         after = states(course, entry)

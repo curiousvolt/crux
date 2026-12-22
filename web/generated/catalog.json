@@ -9,25 +9,32 @@
    "title": "Build an agent energy calculator",
    "summary": "Start with one model call and finish with a tool that weighs the energy of agent designs against the quality of their work.",
    "language": "Python",
+   "added": "2026-12-12T10:00:00+05:30",
+   "track": "ML",
+   "level": "Intermediate",
    "checked_against": [
     "Measured GPU runs"
    ],
    "parts": [
     {
      "title": "Measure",
-     "from": 1
+     "from": 1,
+     "hours": 4
     },
     {
      "title": "Find the law",
-     "from": 5
+     "from": 5,
+     "hours": 3
     },
     {
      "title": "Agent designs",
-     "from": 7
+     "from": 7,
+     "hours": 6
     },
     {
      "title": "Choose",
-     "from": 11
+     "from": 11,
+     "hours": 5
     }
    ],
    "stages_total": 13,
@@ -415,6 +422,9 @@
    "title": "Build your own gzip",
    "summary": "Start by counting bytes and finish with a compressor that real gzip tools can open.",
    "language": "Python",
+   "added": "2026-12-12T09:00:00+05:30",
+   "track": "SDE",
+   "level": "Beginner",
    "checked_against": [
     "zlib",
     "gzip"
@@ -422,15 +432,18 @@
    "parts": [
     {
      "title": "Huffman coding",
-     "from": 1
+     "from": 1,
+     "hours": 6
     },
     {
      "title": "DEFLATE",
-     "from": 6
+     "from": 6,
+     "hours": 7
     },
     {
      "title": "Reading it back",
-     "from": 10
+     "from": 10,
+     "hours": 3
     }
    ],
    "stages_total": 11,
@@ -723,6 +736,9 @@
    "title": "Build a crash-proof database",
    "summary": "Start with a small key-value store and finish with three copies that keep every confirmed write when one of them dies.",
    "language": "Python",
+   "added": "2026-12-12T11:00:00+05:30",
+   "track": "SDE",
+   "level": "Advanced",
    "checked_against": [
     "SQLite",
     "Porcupine"
@@ -730,11 +746,13 @@
    "parts": [
     {
      "title": "One machine",
-     "from": 1
+     "from": 1,
+     "hours": 10
     },
     {
      "title": "A replicated cluster",
-     "from": 7
+     "from": 7,
+     "hours": 20
     }
    ],
    "stages_total": 14,
@@ -1177,6 +1195,9 @@
    "title": "Build an LLM inference engine",
    "summary": "Load a real language model from its file, turn text into tokens, run it and chat with it, in C++, then make it fast and measure it against llama.cpp.",
    "language": "C++",
+   "added": "2026-12-13T09:35:00+05:30",
+   "track": "ML",
+   "level": "Advanced",
    "checked_against": [
     "llama.cpp",
     "HF Transformers"
@@ -1184,27 +1205,33 @@
    "parts": [
     {
      "title": "The model file",
-     "from": 1
+     "from": 1,
+     "hours": 4
     },
     {
      "title": "Text to tokens",
-     "from": 3
+     "from": 3,
+     "hours": 5
     },
     {
      "title": "Fast arithmetic",
-     "from": 5
+     "from": 5,
+     "hours": 8
     },
     {
      "title": "The model",
-     "from": 8
+     "from": 8,
+     "hours": 9
     },
     {
      "title": "Talking",
-     "from": 11
+     "from": 11,
+     "hours": 6
     },
     {
      "title": "Measured",
-     "from": 14
+     "from": 14,
+     "hours": 3
     }
    ],
    "stages_total": 14,
@@ -1522,6 +1549,9 @@
    "title": "Build a low-latency message bus",
    "summary": "Write lock-free queues in C++ and measure them in nanoseconds, then a TCP broker that routes by topic and shrugs off slow clients.",
    "language": "C++",
+   "added": "2026-12-12T12:00:00+05:30",
+   "track": "SDE",
+   "level": "Advanced",
    "checked_against": [
     "rigtorp queues",
     "nats-server"
@@ -1529,15 +1559,18 @@
    "parts": [
     {
      "title": "One queue, two threads",
-     "from": 1
+     "from": 1,
+     "hours": 8
     },
     {
      "title": "Many threads",
-     "from": 5
+     "from": 5,
+     "hours": 10
     },
     {
      "title": "Over the network",
-     "from": 9
+     "from": 9,
+     "hours": 9
     }
    ],
    "stages_total": 12,

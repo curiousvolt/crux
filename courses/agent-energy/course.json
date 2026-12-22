@@ -1,10 +1,13 @@
 {
   "slug": "agent-energy",
+  "added": "2026-12-12T10:00:00+05:30",
+  "track": "ML",
+  "level": "Intermediate",
   "title": "Build an agent energy calculator",
   "summary": "Start with one model call and finish with a tool that weighs the energy of agent designs against the quality of their work.",
   "language": "Python",
   "checked_against": ["Measured GPU runs"],
-  "parts": [{"title": "Measure", "from": 1}, {"title": "Find the law", "from": 5}, {"title": "Agent designs", "from": 7}, {"title": "Choose", "from": 11}],
+  "parts": [{"title": "Measure", "from": 1, "hours": 4}, {"title": "Find the law", "from": 5, "hours": 3}, {"title": "Agent designs", "from": 7, "hours": 6}, {"title": "Choose", "from": 11, "hours": 5}],
   "stages": [
     {
       "n": 1,

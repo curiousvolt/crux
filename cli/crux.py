@@ -1,4 +1,4 @@
-"""Crux commands: init, test, validate, serve, status. See CONTRACT.md section 6."""
+"""Crux commands: init, test, validate, serve, status, list, enroll, drop. See CONTRACT.md section 6."""
 
 import os
 from concurrent.futures import ThreadPoolExecutor
@@ -26,7 +26,7 @@ def init(slug, folder):
     shutil.copytree(starter, folder, dirs_exist_ok=True)
     with progress.LOCK:
         data = progress.load_progress()
-        progress.course_entry(data, slug)["solution_dir"] = str(folder)
+        progress.course_entry(data, slug).update(solution_dir=str(folder), enrolled=True)
         progress.save_progress(data)
     print(f"Created {folder}. Open it and start with stage 1: {course['stages'][0]['title']}.")
     print(f"Check your work with: python {Path(__file__).resolve()} test")
@@ -85,13 +85,14 @@ def ensure_folder(slug, folder=None):
     with progress.LOCK:
         known = progress.course_entry(progress.load_progress(), slug).get("solution_dir")
     if folder is None and known and Path(known).is_dir():
+        progress.set_enrolled(slug, True)
         print(f"Continuing {course['title']}. Your code is in {known}")
         return Path(known)
     target = Path(folder) if folder else progress.ROOT / "solutions" / slug
     if folder is None and target.is_dir() and any(target.iterdir()):
         with progress.LOCK:
             data = progress.load_progress()
-            progress.course_entry(data, slug)["solution_dir"] = str(target.resolve())
+            progress.course_entry(data, slug).update(solution_dir=str(target.resolve()), enrolled=True)
             progress.save_progress(data)
         print(f"Continuing {course['title']}. Your code is in {target.resolve()}")
     else:
@@ -243,14 +244,47 @@ def validate(slug):
     return ok
 
 
+def banner():
+    """The Crux mark in the terminal: the corner and the dot, the dot in amber."""
+    colour = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
+    if colour and os.name == "nt":
+        os.system("")  # switches on colour codes in the Windows console
+    dot = "\033[38;2;245;165;36m\u25cf\033[0m" if colour else "\u25cf"
+    print(f"\n  \u2588\u2580\u2580\u2580\u2580   crux\n  \u2588   {dot}   build the real thing\n")
+
+
+def list_courses(query=None):
+    """Every course, or those whose name, summary, language or checked-against tools contain every word asked for."""
+    data = progress.load_progress()
+    words, shown = (query or "").lower().split(), 0
+    for slug in progress.list_slugs():
+        course = progress.load_course(slug)
+        text = " ".join([slug, course["title"], course["summary"], course.get("language") or "",
+                         course.get("track", ""), course.get("level", ""), *course.get("checked_against", [])]).lower()
+        if not all(w in text for w in words):
+            continue
+        entry = progress.course_entry(data, slug)
+        passed = sum(s["status"] == "passed" for s in progress.states(course, entry).values())
+        mine = f"{passed}/{len(course['stages'])} passed" if progress.is_enrolled(entry) else f"{len(course['stages'])} stages"
+        print(f"{'*' if progress.is_enrolled(entry) else ' '} {slug:<16} {course.get('track', ''):<4} {course.get('level', ''):<13} "
+              f"{course.get('language') or '':<8} {mine:<14} {course['title']}")
+        shown += 1
+    print("\n* = you are working on it" if shown else f"No course matches {query!r}.")
+
+
 def status():
     data = progress.load_progress()
     slugs = progress.list_slugs()
     if not slugs:
         print("No courses found.")
+    now, best = progress.streaks(progress.active_days(data))
+    print(f"Streak: {now} day(s), best {best}")
     for slug in slugs:
         course = progress.load_course(slug)
         entry = progress.course_entry(data, slug)
+        if not progress.is_enrolled(entry):
+            print(f"{course['title']} ({slug})  not enrolled")
+            continue
         state = progress.states(course, entry)
         print(f"{course['title']} ({slug})  folder: {entry.get('solution_dir') or 'not set, run init'}")
         for stage in course["stages"]:
@@ -276,7 +310,12 @@ def verify(path):
 def main(argv=None):
     runner.utf8_console()
     parser = argparse.ArgumentParser(prog="crux.py", description="Crux: learn by building.")
-    sub = parser.add_subparsers(dest="command", required=True)
+    sub = parser.add_subparsers(dest="command")
+    p = sub.add_parser("list", help="show all courses, or search them")
+    p.add_argument("query", nargs="*")
+    for name, text in (("enroll", 'tick a course as "I\'m working on this"'), ("drop", "stop tracking a course (nothing is deleted)")):
+        p = sub.add_parser(name, help=text)
+        p.add_argument("course")
     p = sub.add_parser("start", help="begin or continue a course: set up its folder, start the site, open it")
     p.add_argument("course")
     p.add_argument("dir", nargs="?", help="where your code goes (default: solutions/COURSE)")
@@ -300,7 +339,17 @@ def main(argv=None):
     p.add_argument("file")
     args = parser.parse_args(argv)
     try:
-        if args.command == "start":
+        if args.command in (None, "list", "serve", "start", "status"):
+            banner()
+        if args.command is None:
+            parser.print_help()
+        elif args.command == "list":
+            list_courses(" ".join(args.query))
+        elif args.command in ("enroll", "drop"):
+            progress.load_course(args.course)
+            progress.set_enrolled(args.course, args.command == "enroll")
+            print(f"{'Tracking' if args.command == 'enroll' else 'No longer tracking'} {args.course}.")
+        elif args.command == "start":
             start(args.course, args.dir, args.port, not args.no_browser)
         elif args.command == "init":
             init(args.course, args.dir)

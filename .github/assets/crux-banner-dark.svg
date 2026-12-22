@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="640" height="150" viewBox="0 0 640 150">
   <title>Crux: build real systems, stage by stage</title>
   <g transform="translate(176 27) scale(2.9)">
-    <path fill="#f2a541" d="M4 29V9a4 4 0 0 1 4-4h20v8H13v16z"/>
-    <circle fill="#f2a541" cx="23" cy="23" r="4.5"/>
+    <path fill="#f4f4f5" d="M4 29V9a4 4 0 0 1 4-4h20v8H13v16z"/>
+    <circle fill="#f5a524" cx="23" cy="23" r="4.5"/>
   </g>
   <text x="290" y="98" fill="#e8eaef" font-family="Georgia, 'Times New Roman', serif" font-size="80" font-weight="400">Crux</text>
   <text x="320" y="140" fill="#9aa3b2" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" text-anchor="middle" letter-spacing="0.5">Build real systems, stage by stage. Checked against real tools.</text>

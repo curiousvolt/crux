@@ -43,7 +43,7 @@
         info = `${r.slug} › stage ${String(s.n).padStart(2, "0")} · try ${s.attempts} of ${s.solution_after}`;
       } else if (mode === "coach") info = `${r.slug} · pick a stage to talk about it`;
       else {
-        const list = (await api("/courses")).courses as any[];
+        const list = ((await api("/courses")).courses as any[]).filter((c) => c.enrolled);
         const g = (await api("/cruxie/goal")).goal;
         info = `library · ${list.reduce((n, c) => n + c.stages_passed, 0)} of ${list.reduce((n, c) => n + c.stages_total, 0)} stages` + (g ? ` · goal: ${g.text}` : "");
       }

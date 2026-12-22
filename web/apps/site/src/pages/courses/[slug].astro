@@ -6,10 +6,14 @@ const { course, idx } = Astro.props;
 const cmd = installCommand(course.slug);
 const last = course.stages[course.stages.length - 1];
 const groups: { title: string; stages: typeof course.stages }[] = [];
+const hoursOf = (t: string) => course.parts.find((p) => p.title === t)?.hours;
+const totalHours = course.parts.reduce((n, p) => n + (p.hours ?? 0), 0);
 for (const s of course.stages) { const t = s.part ?? "Stages"; const g = groups[groups.length - 1]; if (g && g.title === t) g.stages.push(s); else groups.push({ title: t, stages: [s] }); }
 const isLlm = course.slug === "llm-engine";
 const rows: [string, string][] = [
   ["Language", course.language ?? "—"],
+  ["Level", course.level],
+  ["Time", `about ${totalHours} hours (estimate)`],
   ["Stages", `${course.stages_total} in ${groups.length} parts`],
   ["Checked against", course.checked_against.join(" · ")],
   ...(isLlm ? [["Model", "Qwen3-0.6B, 8-bit GGUF"] as [string, string]] : []),
@@ -24,7 +28,7 @@ const rows: [string, string][] = [
       <span class="crumbs"><a href="/courses">Courses</a> &nbsp;/&nbsp; {String(idx + 1).padStart(2, "0")}</span>
       <h1 class="h-lg">{course.title}</h1>
       <p class="lead" style="font-size:18px">{course.summary}</p>
-      <div class="actions"><span class="chip">{course.language}</span><span class="chip">{course.stages_total} stages</span><span class="chip">{groups.length} parts</span>{isLlm && <span class="chip">Qwen3-0.6B · 8-bit</span>}</div>
+      <div class="actions"><span class="chip">{course.track}</span><span class="chip">{course.level}</span><span class="chip">{course.language}</span><span class="chip">{course.stages_total} stages</span><span class="chip">{groups.length} parts</span>{isLlm && <span class="chip">Qwen3-0.6B · 8-bit</span>}</div>
       <div class="actions"><a class="btn btn-primary" href="#install">Start this course <span aria-hidden="true">→</span></a><span class="cmd"><span class="ps">$</span><code>{cmd}</code><button type="button" data-copy={cmd} aria-label="Copy command" title="Copy"><svg class="ci" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5V4A1.5 1.5 0 0 0 9 2.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5"/></svg></button></span></div>
     </div>
     <div class="endres" aria-hidden="true">
@@ -44,12 +48,12 @@ const rows: [string, string][] = [
   <section class="band cbody"><div class="col">
     <div class="slist">
       {groups.map((g, gi) => (<>
-        <div class="part"><span>Part {gi + 1} &nbsp;·&nbsp; {g.title}</span><span>{g.stages.length} {g.stages.length === 1 ? "stage" : "stages"}</span></div>
+        <div class="part"><span>Part {gi + 1} &nbsp;·&nbsp; {g.title}</span><span>{g.stages.length} {g.stages.length === 1 ? "stage" : "stages"}{hoursOf(g.title) && ` · about ${hoursOf(g.title)} h`}</span></div>
         {g.stages.map((s) => (
           <a class={`srow${s.n === 1 ? " first" : ""}`} href={`/courses/${course.slug}/${s.id}`}>
             <span class="no">{String(s.n).padStart(2, "0")}</span>
             <div><h4>{s.title}</h4><p>{s.summary}</p></div>
-            <span class="state">{s.n === 1 ? "open" : "locked"}</span>
+            <span class="state" data-stage={`${course.slug}/${s.id}`}></span>
           </a>
         ))}
       </>))}

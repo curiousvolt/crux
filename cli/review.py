@@ -35,7 +35,10 @@ def queue(now=None):
             course = progress.load_course(slug)
         except CruxError:
             continue
-        state = progress.states(course, progress.course_entry(data, slug))
+        entry = progress.course_entry(data, slug)
+        if not progress.is_enrolled(entry):
+            continue
+        state = progress.states(course, entry)
         for stage in course["stages"]:
             s = state[stage["id"]]
             if s["status"] != "passed" or s["attempts"] < REVIEW_TRIES or not s.get("passed_at") or f"{slug}/{stage['id']}" in done:

@@ -4,7 +4,7 @@ export class ApiError extends Error {
 }
 
 /** On the Crux website the app talks to the runner on the learner's own computer; served by the runner itself it uses its own address. */
-export const isLocal = ["127.0.0.1", "localhost"].includes(location.hostname);
+export const isLocal = ["127.0.0.1", "localhost"].includes(location.hostname) && !location.pathname.startsWith("/app");
 export const DEFAULT_RUNNER = "http://127.0.0.1:8787";
 export function runnerBase(): string {
   if (isLocal) return "";

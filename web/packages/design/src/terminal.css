@@ -19,7 +19,7 @@
 .ln.tool, .ln.detail { color: var(--c-dim); }
 .ln.detail { padding-left: 2ch; } .ln.detail > i { color: var(--c-faint); }
 .ln.reply > i { color: var(--c-accent); }
-.term-route { border: 1px solid var(--c-line-strong); border-radius: 6px; background: var(--c-surface); }
+.term-route { border: 1px solid var(--c-line-strong); border-radius: var(--r-sm); background: var(--c-surface); }
 .term-route .opt { display: flex; gap: 12px; align-items: center; padding: 9px 12px; }
 .term-route .opt + .opt { border-top: 1px solid var(--c-line); }
 .term-route .opt.sel { background: var(--c-accent-soft); }

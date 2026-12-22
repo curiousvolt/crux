@@ -10,11 +10,11 @@
   <img alt="Python 3.14" src="https://img.shields.io/badge/python-3.14-3776ab">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-2ea44f"></a>
   <img alt="Platforms: Windows and Linux" src="https://img.shields.io/badge/platforms-Windows%20%7C%20Linux-555">
-  <a href="https://crux.curiousvolt.workers.dev"><img alt="Website" src="https://img.shields.io/badge/website-crux.curiousvolt.workers.dev-f2a541"></a>
+  <a href="https://crux.curiousvolt.com"><img alt="Website" src="https://img.shields.io/badge/website-crux.curiousvolt.com-f2a541"></a>
 </p>
 
 <p align="center">
-  <a href="https://crux.curiousvolt.workers.dev"><b>Website</b></a> ·
+  <a href="https://crux.curiousvolt.com"><b>Website</b></a> ·
   <a href="GUIDE.md"><b>Guide</b></a> ·
   <a href="#courses"><b>Courses</b></a> ·
   <a href="#quick-start"><b>Quick start</b></a> ·
@@ -72,6 +72,8 @@ You can also test from the terminal:
 python cli/crux.py test             # earlier stages, then the current one
 python cli/crux.py test --stage lz77
 python cli/crux.py status           # your progress
+python cli/crux.py list c++         # search the courses
+python cli/crux.py enroll compression      # track a course; `drop` stops
 python cli/crux.py badge gzip      # when a course is finished: save your dot-gradient badge
 python cli/crux.py verify crux-gzip.svg   # check a badge
 ```

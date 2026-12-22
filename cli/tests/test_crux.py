@@ -4,6 +4,8 @@ Run from the project folder:  python -m unittest discover -s cli/tests -v
 """
 
 import http.client
+import io
+import contextlib
 import http.server
 import json
 import os
@@ -325,6 +327,21 @@ class CliTests(Base):
         self.assertEqual(self.run_cli("test", cwd=target).returncode, 1)  # beta is current and now fails
 
 
+class ListTests(Base):
+    def test_search_enroll_drop(self):
+        def out(*argv):
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                self.assertEqual(crux.main(list(argv)), 0)
+            return buf.getvalue()
+        self.assertIn(" fake ", out("list"))
+        self.assertIn("No course matches", out("list", "zzzz"))
+        out("enroll", "fake")
+        self.assertIn("* fake", out("list", "fake"))
+        out("drop", "fake")
+        self.assertNotIn("* fake", out("list", "fake"))
+
+
 class ApiTests(Base):
     def setUp(self):
         super().setUp()
@@ -391,6 +408,32 @@ class ApiTests(Base):
         status, data = self.call("GET", "/api/v1/courses/fake")
         self.assertEqual(data["stages"][0]["status"], "current")
         self.assertEqual(self.call("GET", "/api/v1/reset")[0], 405)
+
+    def test_stats_and_streaks(self):
+        self.assertEqual(progress.streaks(["2026-01-01", "2026-01-02", "2026-01-03", "2026-01-09"], "2026-01-10"), (1, 3))
+        self.assertEqual(progress.streaks(["2026-01-01", "2026-01-02"], "2026-01-04"), (0, 2))
+        self.assertEqual(progress.streaks([], "2026-01-04"), (0, 0))
+        mine = {"version": 1, "courses": {"fake": {"enrolled": True, "stages": {"alpha": {"status": "passed", "passed_at": "2026-01-05T12:00:00Z"}}}}}
+        self.call("POST", "/api/v1/import", {"progress": mine})
+        status, data = self.call("GET", "/api/v1/stats")
+        self.assertEqual((status, data["best_streak"], len(data["passed"])), (200, 1, 1))
+        self.assertTrue(data["milestones"][0]["earned"])
+        self.assertEqual(self.call("POST", "/api/v1/import", {"progress": {"version": 1, "courses": {}, "activity": ["soon"]}})[0], 400)
+
+    def test_enroll(self):
+        self.call("POST", "/api/v1/reset", {"confirm": "reset"})
+        enrolled = lambda: self.call("GET", "/api/v1/courses")[1]["courses"][0]["enrolled"]
+        self.assertFalse(enrolled())
+        self.assertEqual(self.call("POST", "/api/v1/courses/fake/enroll", {"enrolled": True}), (200, {"enrolled": True}))
+        self.assertTrue(enrolled())
+        old = {"version": 1, "courses": {"fake": {"stages": {"alpha": {"status": "passed", "attempts": 1}}}}}
+        self.call("POST", "/api/v1/import", {"progress": old})
+        self.assertTrue(enrolled())  # a file from before the tick: passed work counts
+        self.call("POST", "/api/v1/courses/fake/enroll", {"enrolled": False})
+        self.assertFalse(enrolled())  # the tick wins, and the passed stage is kept
+        self.assertEqual(self.call("GET", "/api/v1/courses/fake")[1]["stages"][0]["status"], "passed")
+        self.assertEqual(self.call("POST", "/api/v1/courses/fake/enroll", {"enrolled": "yes"})[0], 400)
+        self.assertEqual(self.call("POST", "/api/v1/courses/none/enroll", {"enrolled": True})[0], 404)
 
     def test_stage_detail_and_locked(self):
         status, data = self.call("GET", "/api/courses/fake/stages/alpha")

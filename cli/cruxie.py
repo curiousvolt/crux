@@ -167,7 +167,7 @@ def _profile(data):
         done = sum(s["status"] == "passed" for s in state.values())
         current = next((s for s in course["stages"] if state[s["id"]]["status"] == "current"), None)
         weak = [f'{s["n"]} {s["title"]} ({state[s["id"]]["attempts"]} tries)' for s in course["stages"] if state[s["id"]]["attempts"] >= progress.HINT_AFTER]
-        lines.append(f'- {slug}: "{course["title"]}", {course.get("language", "?")}, {done}/{len(course["stages"])} passed' +
+        lines.append(f'- {slug}: "{course["title"]}", {course.get("language", "?")}, {done}/{len(course["stages"])} passed' + (", the learner is working on this" if progress.is_enrolled(progress.course_entry(data, slug)) else "") +
                      (f', now on stage {current["n"]} "{current["title"]}"' if current and done else "") +
                      (f'; stuck stages: {", ".join(weak)}' if weak else "") + f'. {course["summary"]}')
     return "\n".join(lines)

@@ -15,7 +15,7 @@
   let cxSees = $state({ lesson: true, tests: true, code: false, notes: false });
   let cxMsg = $state(""); let cxBad = $state(false);
   async function loadCx() {
-    try { cx = await api("/cruxie/config"); cxProvider = cx.provider || "anthropic"; cxModel = cx.model; cxBase = cx.base_url; cxSees = { ...cx.sees }; } catch (e) { cxBad = true; cxMsg = message(e); }
+    try { cx = await api("/cruxie/config"); cxProvider = cx.provider || "gemini"; cxModel = cx.model || cx.providers.find((p: any) => p.id === cxProvider)?.example_model || ""; cxBase = cx.base_url; cxSees = { ...cx.sees }; } catch (e) { cxBad = true; cxMsg = message(e); }
   }
   loadCx();
   const prov = $derived(cx?.providers.find((p: any) => p.id === cxProvider));
@@ -60,8 +60,8 @@
   }
 </script>
 
-<div class="page narrow">
-  <h1>Settings</h1>
+<div class="page">
+  <header class="phead tx-dots"><div><p class="eyebrow">Settings</p><h1>Make it yours.</h1></div></header>
   <div class="tabs wide" role="tablist">
     {#each tabs as [k, label]}<a role="tab" href={"#/settings/" + k} class:on={cur === k} aria-selected={cur === k}>{label}</a>{/each}
   </div>
@@ -91,6 +91,9 @@
           {#if prov?.needs_base_url}<label>Base URL<input bind:value={cxBase} placeholder="http://localhost:11434/v1" /></label>{/if}
           <label>API key{prov && !prov.needs_key ? " (optional)" : ""}<input type="password" bind:value={cxKey} autocomplete="off" placeholder={cx.key_saved ? "saved · leave blank to keep" : "paste your key"} /></label>
         </div>
+        {#if cxProvider === "gemini"}
+          <p class="small">Get a free key at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a> and paste it above. On the free tier, Google uses what you send to improve its products, so leave “Your code” off if that matters to you.</p>
+        {/if}
         <h3 class="sub3">What Cruxie can see</h3>
         <div class="sees">
           <label class="switch"><input type="checkbox" bind:checked={cxSees.lesson} /><span>The lesson of the stage you are on</span></label>

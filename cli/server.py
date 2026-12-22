@@ -35,7 +35,8 @@ def api_guide():
 
 def course_meta(course):
     """Optional course details shown on cards and course pages."""
-    return {"language": course.get("language"), "checked_against": course.get("checked_against", []),
+    return {"added": course.get("added", ""), "track": course.get("track", "Other"), "level": course.get("level", ""),
+            "language": course.get("language"), "checked_against": course.get("checked_against", []),
             "parts": course.get("parts", [])}
 
 
@@ -83,8 +84,9 @@ def api_courses():
             course = progress.load_course(slug)
         except CruxError:
             continue
-        state = progress.states(course, progress.course_entry(data, slug))
-        out.append({"slug": slug, "title": course["title"], "summary": course["summary"], **course_meta(course),
+        entry = progress.course_entry(data, slug)
+        state = progress.states(course, entry)
+        out.append({"enrolled": progress.is_enrolled(entry), "slug": slug, "title": course["title"], "summary": course["summary"], **course_meta(course),
                     "stages_total": len(course["stages"]),
                     "stages_passed": sum(s["status"] == "passed" for s in state.values())})
     return {"courses": out}
@@ -95,6 +97,7 @@ def api_course(slug):
     entry = progress.course_entry(progress.load_progress(), slug)
     state = progress.states(course, entry)
     return {"slug": slug, "title": course["title"], "summary": course["summary"], **course_meta(course),
+            "enrolled": progress.is_enrolled(entry),
             "solution_dir": entry.get("solution_dir"), "editor": bool(editor_path()),
             "future": course_future(course),
             "stages": [progress.stage_summary(s, state[s["id"]]) for s in course["stages"]]}
@@ -142,6 +145,16 @@ def api_start(slug):
     return api_course(slug)
 
 
+def api_enroll(slug, body):
+    """Tick or untick "I'm working on this"."""
+    enrolled = body.get("enrolled")
+    if not isinstance(enrolled, bool):
+        raise CruxError('"enrolled" must be true or false.', 400)
+    progress.load_course(slug)
+    progress.set_enrolled(slug, enrolled)
+    return {"enrolled": enrolled}
+
+
 def api_test(slug, body):
     stage_id = body.get("stage")
     if stage_id is not None and not isinstance(stage_id, str):
@@ -153,6 +166,32 @@ def api_test(slug, body):
     if stage_id is not None:
         progress.find_stage(course, stage_id)
     return progress.run_tests(slug, solution_dir, stage_id)
+
+
+def api_stats():
+    """Streaks, what was passed when, and badges, from the progress file."""
+    data = progress.load_progress()
+    passed, finished = [], []
+    for slug in progress.list_slugs():
+        try:
+            course = progress.load_course(slug)
+        except CruxError:
+            continue
+        entry = progress.course_entry(data, slug)
+        if not progress.is_enrolled(entry):
+            continue
+        state = progress.states(course, entry)
+        done = [s for s in course["stages"] if state[s["id"]]["status"] == "passed"]
+        passed += [{"course": slug, "title": s["title"], "stage": s["id"], "n": s["n"],
+                    "passed_at": state[s["id"]].get("passed_at", "")} for s in done]
+        finished.append({"course": slug, "title": course["title"], "earned": len(done) == len(course["stages"])})
+    days = progress.active_days(data)
+    now, best = progress.streaks(days)
+    milestones = [("First stage", len(passed) >= 1), ("10 stages", len(passed) >= 10), ("25 stages", len(passed) >= 25),
+                  ("3-day streak", best >= 3), ("7-day streak", best >= 7)]
+    return {"streak": now, "best_streak": best, "days": days,
+            "passed": sorted(passed, key=lambda p: p["passed_at"], reverse=True),
+            "milestones": [{"title": t, "earned": e} for t, e in milestones], "courses": finished}
 
 
 def api_export():
@@ -304,6 +343,8 @@ class Handler(BaseHTTPRequestHandler):
             parts = parts[1:]
         if parts == ["ping"]:
             return self.only("GET", method, lambda: {"crux": True, "api": 1})
+        if parts == ["stats"]:
+            return self.only("GET", method, api_stats)
         if parts == ["export"]:
             return self.only("GET", method, api_export)
         if parts in (["import"], ["reset"]):
@@ -340,6 +381,10 @@ class Handler(BaseHTTPRequestHandler):
             if method != "POST":
                 raise CruxError("Method not allowed.", 405)
             return api_open(slug, self.read_json_body())
+        if parts[2] == "enroll" and len(parts) == 3:
+            if method != "POST":
+                raise CruxError("Method not allowed.", 405)
+            return api_enroll(slug, self.read_json_body())
         if parts[2] == "start" and len(parts) == 3:
             if method != "POST":
                 raise CruxError("Method not allowed.", 405)

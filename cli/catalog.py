@@ -50,7 +50,8 @@ def course_entry(course):
               for s in course["stages"]]
     broken = broken_versions(course)
     return {"slug": course["slug"], "title": course["title"], "summary": course["summary"],
-            "language": course.get("language"), "checked_against": course.get("checked_against", []),
+            "language": course.get("language"),
+            "added": course.get("added", ""), "track": course.get("track", "Other"), "level": course.get("level", ""), "checked_against": course.get("checked_against", []),
             "parts": parts, "stages_total": len(stages), "stages": stages,
             "has_future": (course["_dir"] / "future.md").is_file(),
             "trust": {"reference_stages": len(stages), "broken_versions": broken}}

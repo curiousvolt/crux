@@ -1,10 +1,13 @@
 {
   "slug": "crash-db",
+  "added": "2026-12-12T11:00:00+05:30",
+  "track": "SDE",
+  "level": "Advanced",
   "title": "Build a crash-proof database",
   "summary": "Start with a small key-value store and finish with three copies that keep every confirmed write when one of them dies.",
   "language": "Python",
   "checked_against": ["SQLite", "Porcupine"],
-  "parts": [{"title": "One machine", "from": 1}, {"title": "A replicated cluster", "from": 7}],
+  "parts": [{"title": "One machine", "from": 1, "hours": 10}, {"title": "A replicated cluster", "from": 7, "hours": 20}],
   "stages": [
     {
       "n": 1,

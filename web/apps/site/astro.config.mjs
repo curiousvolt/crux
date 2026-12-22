@@ -3,7 +3,7 @@ import { defineConfig } from "astro/config";
 // The public site is static files only. wrangler.jsonc serves apps/site/dist.
 export default defineConfig({
   output: "static",
-  trailingSlash: "never",
+  trailingSlash: "ignore",
   build: { format: "file" },
   devToolbar: { enabled: false },
 });

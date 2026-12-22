@@ -1,7 +1,7 @@
 ---
 import Base from "../layouts/Base.astro";
-import { courses, catalog, installCommand, brokenTotal } from "../data/catalog";
-const featured = courses.filter((c) => ["compression", "crash-db", "llm-engine"].includes(c.slug));
+import { courses, catalog, installCommand, brokenTotal, newest } from "../data/catalog";
+const featured = newest;
 import Demo from "../components/Demo.astro";
 const cmd = installCommand("compression");
 const blurb: Record<string, string> = {
@@ -77,7 +77,7 @@ const hexRows = [
   <section class="band stats"><div class="col">
     <div class="stat"><b>{catalog.stages_total}</b><span>stages, each with tests</span></div>
     <div class="stat"><b>{brokenTotal}</b><span>broken solutions the tests must catch</span></div>
-    <div class="stat"><b>0</b><span>dependencies to install</span></div>
+    <div class="stat"><b>0</b><span>Python packages to install</span></div>
     <div class="stat"><b>0</b><span>accounts, uploads or telemetry</span></div>
   </div><i class="plus l"></i><i class="plus r"></i></section>
 
@@ -111,17 +111,17 @@ got       01101</span></div></div><div class="copy"><span class="n">03</span><h3
       <div class="cell"><div class="copy"><span class="label">New · Cruxie</span><h3 class="big">Bring your own key</h3><p>Ask questions about the stage you are on. Cruxie reads the lesson and your test output, nothing else, unless you let it.</p></div>
         <div class="provs"><span class="pill">Claude</span><span class="pill">OpenAI</span><span class="pill">Gemini</span><span class="pill">Ollama</span></div></div>
       <div class="cell"><div class="copy"><span class="label">Verified</span><h3 class="big">Checked against the real thing</h3><p>Every course ships a reference solution and deliberately broken ones. Crux runs them all, so the tests catch real mistakes.</p></div>
-        <div class="checked">{featured.map((c) => <div>{c.title}<span>{checked[c.slug]}</span></div>)}<div>…and every course that comes next<span>always against the real tool</span></div></div></div>
+        <div class="checked">{featured.map((c) => <div>{c.title}<span>{checked[c.slug] ?? c.checked_against.join(" · ")}</span></div>)}<div>…and every course that comes next<span>always against the real tool</span></div></div></div>
     </div>
   </div><i class="plus l"></i><i class="plus r"></i></section>
 
   <section class="band" id="courses"><div class="col">
-    <div class="sec-head"><span class="label">03 &nbsp;/&nbsp; Courses</span><h2 class="h-md">Pick a system. Build it.</h2><p class="lead-sm">A few good places to start. Each opens with a working skeleton and ends with something you can run against the real tool. More courses are on the way.</p></div>
+    <div class="sec-head"><span class="label">03 &nbsp;/&nbsp; Courses</span><h2 class="h-md">Pick a system. Build it.</h2><p class="lead-sm">The three newest courses. Each opens with a working skeleton and ends with something you can run against the real tool. More courses are on the way.</p></div>
     {featured.map((c, i) => (
       <a class={`croow slim${i === 0 ? " first" : ""}`} href={`/courses/${c.slug}`}>
         <span class="no">{String(i + 1).padStart(2, "0")}</span>
         <div><h3>{c.title}</h3><p>{blurb[c.slug] ?? c.summary}</p></div>
-        <span class="chk">{checked[c.slug]}</span><span class="go" aria-hidden="true">→</span>
+        <span class="chk">{checked[c.slug] ?? c.checked_against.join(" · ")}</span><span class="go" aria-hidden="true">→</span>
       </a>
     ))}
     <a class="croow slim more" href="/courses"><span class="no">+</span><div><h3>See every course</h3><p>The full list, with what each one builds and what it is checked against.</p></div><span class="chk"></span><span class="go" aria-hidden="true">→</span></a>

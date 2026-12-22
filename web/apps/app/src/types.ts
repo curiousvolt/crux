@@ -1,7 +1,7 @@
 export type Status = "passed" | "current" | "locked";
-export interface CourseCard { slug: string; title: string; summary: string; language: string | null; checked_against: string[]; parts: { title: string; from: number }[]; stages_total: number; stages_passed: number }
+export interface CourseCard { slug: string; title: string; summary: string; language: string | null; added: string; track: string; level: string; checked_against: string[]; parts: { title: string; from: number; hours?: number }[]; stages_total: number; stages_passed: number; enrolled: boolean }
 export interface StageRow { n: number; id: string; title: string; summary: string; status: Status; attempts: number }
-export interface Course extends Omit<CourseCard, "stages_total" | "stages_passed"> { solution_dir: string | null; editor: boolean; future: string; stages: StageRow[] }
+export interface Course extends Omit<CourseCard, "stages_total" | "stages_passed"> { enrolled: boolean; solution_dir: string | null; editor: boolean; future: string; stages: StageRow[] }
 export interface Result { stage: string; passed: boolean; message?: string; expected?: string | null; actual?: string | null; duration_ms?: number; error?: boolean }
 export interface Stage extends StageRow {
   lesson: string | null; reading: { title: string; url: string; where: string }[]; command: string;

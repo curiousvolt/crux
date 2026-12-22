@@ -3,6 +3,7 @@
   import { api, message, enc } from "../api";
   import { partOf } from "../md";
   import type { Course } from "../types";
+  import Enrol from "../lib/Enrol.svelte";
   let { slug }: { slug: string } = $props();
   let course = $state<Course | null>(null);
   let err = $state("");
@@ -32,6 +33,7 @@
     }
     return out;
   });
+  const hoursOf = (t: string) => course?.parts.find((p) => p.title === t)?.hours;
   const passed = $derived(course?.stages.filter((s) => s.status === "passed").length ?? 0);
   const current = $derived(course?.stages.find((s) => s.status === "current"));
 </script>
@@ -39,13 +41,15 @@
 <div class="page two">
   {#if err}<p class="bad" role="alert">{err} <a href="#/">Back to the library</a></p>
   {:else if course}
-    <div>
-      <p class="eyebrow">Course · {course.language}</p>
+    <div class="main">
+      <header class="phead tx-dots"><div>
+      <p class="eyebrow">{course.track} · {course.level} · {course.language}</p>
       <h1>{course.title}</h1>
       <p class="lead">{course.summary}</p>
       <div class="facts">{#each course.checked_against as t}<span class="tag">checked against {t}</span>{/each}{#if course.future}<a class="tag" href={`#/c/${slug}/future`}>future scope →</a>{/if}</div>
+      </div></header>
       {#each groups as g}
-        <section class="part"><h3 class="label">{g.title}</h3>
+        <section class="part"><h3 class="part-h"><span>{g.title}</span><span>{g.stages.length} {g.stages.length === 1 ? "stage" : "stages"}{hoursOf(g.title) ? ` · about ${hoursOf(g.title)} h` : ""}</span></h3>
           <div class="list">
             {#each g.stages as s}
               {#if s.status === "locked"}
@@ -65,6 +69,7 @@
     <aside class="side">
       <div class="box">
         <h4>Progress</h4>
+        <Enrol {slug} enrolled={course.enrolled} onchange={(v) => (course!.enrolled = v)} />
         <p><b class="big2">{passed}</b> <span class="dim">of {course.stages.length} stages passed</span></p>
         {#if current}<a class="btn btn-primary" href={`#/c/${slug}/s/${current.id}`}>{passed ? "Continue" : "Start"} stage {current.n} →</a>{/if}
       </div>

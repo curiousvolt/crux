@@ -1,10 +1,13 @@
 {
   "slug": "compression",
+  "added": "2026-12-12T09:00:00+05:30",
+  "track": "SDE",
+  "level": "Beginner",
   "title": "Build your own gzip",
   "summary": "Start by counting bytes and finish with a compressor that real gzip tools can open.",
   "language": "Python",
   "checked_against": ["zlib", "gzip"],
-  "parts": [{"title": "Huffman coding", "from": 1}, {"title": "DEFLATE", "from": 6}, {"title": "Reading it back", "from": 10}],
+  "parts": [{"title": "Huffman coding", "from": 1, "hours": 6}, {"title": "DEFLATE", "from": 6, "hours": 7}, {"title": "Reading it back", "from": 10, "hours": 3}],
   "stages": [
     {
       "n": 1,

@@ -1,5 +1,8 @@
 {
   "slug": "llm-engine",
+  "added": "2026-12-13T09:35:00+05:30",
+  "track": "ML",
+  "level": "Advanced",
   "title": "Build an LLM inference engine",
   "summary": "Load a real language model from its file, turn text into tokens, run it and chat with it, in C++, then make it fast and measure it against llama.cpp.",
   "language": "C++",
@@ -10,27 +13,27 @@
   "parts": [
     {
       "title": "The model file",
-      "from": 1
+      "from": 1, "hours": 4
     },
     {
       "title": "Text to tokens",
-      "from": 3
+      "from": 3, "hours": 5
     },
     {
       "title": "Fast arithmetic",
-      "from": 5
+      "from": 5, "hours": 8
     },
     {
       "title": "The model",
-      "from": 8
+      "from": 8, "hours": 9
     },
     {
       "title": "Talking",
-      "from": 11
+      "from": 11, "hours": 6
     },
     {
       "title": "Measured",
-      "from": 14
+      "from": 14, "hours": 3
     }
   ],
   "stages": [

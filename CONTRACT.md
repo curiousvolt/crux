@@ -70,6 +70,8 @@ Each `tests/sNN.py` defines `def run(ctx) -> None` and raises `Fail` on the firs
 | `python cli/crux.py validate compression` | Reference passes all stages; each broken solution passes the stages before `fails_stage` and fails there. Exit 0 only if all hold |
 | `python cli/crux.py serve [--port 8787]` | Site and API on 127.0.0.1 only |
 | `python cli/crux.py status` | Prints progress |
+| `python cli/crux.py list [WORDS]` | All courses, or those matching every word |
+| `python cli/crux.py enroll COURSE`, `drop COURSE` | Ticks or unticks "I'm working on this" |
 | `python cli/crux.py badge COURSE [--out FILE]` | Writes the dot-gradient badge (SVG) of a finished course. Exit 1 while stages are open |
 | `python cli/crux.py verify FILE` | Checks a badge or build log: hash, dots, stage order and the course's stage list. Exit 0 only if all hold |
 
@@ -82,6 +84,7 @@ Each `tests/sNN.py` defines `def run(ctx) -> None` and raises `Fail` on the firs
   "frequencies": {"status": "passed", "attempts": 2, "passed_at": "2026-12-11T10:20:00Z", "last_fingerprint": "...", "last_result": {}}}}}}
 ```
 
+- A course entry may have `"enrolled"` (true or false): the learner's "I'm working on this" tick. Starting or testing a course sets it. Without it, a course counts as enrolled if it has a code folder or any passed or tried stage. Totals, the progress page and the review queue cover enrolled courses only. Unticking deletes nothing.
 - Status is `locked`, `current` or `passed`. The first stage starts `current`. Passing makes the next one `current`.
 - An attempt is a failed run of the current stage whose code fingerprint differs from the last counted one. The fingerprint is a SHA-256 over the names and contents of the solution's files, skipping `__pycache__`, `.git` and dotfiles. Tester faults, earlier-stage failures and the untouched starter code are not attempts.
 - A failing earlier stage is a regression: report it, stop, and do not run or unlock the current stage. Its status stays `passed`.
@@ -96,6 +99,8 @@ JSON, served with the UI from the same origin. Every path below is also served u
 |---|---|
 | `GET /api/courses` | `{"courses": [{"slug","title","summary","stages_total","stages_passed"}]}` |
 | `GET /api/courses/{slug}` | `{"slug","title","summary","solution_dir","future","stages":[{"n","id","title","summary","status","attempts"}]}` |
+| `POST /api/courses/{slug}/enroll` body `{"enrolled": true or false}` | Ticks or unticks the course. `{"enrolled": ...}`. Both course responses include `"enrolled"` |
+| `GET /api/stats` | `{"streak","best_streak","days","passed","milestones","courses"}` for enrolled courses |
 | `GET /api/courses/{slug}/stages/{id}` | `{"n","id","title","summary","status","attempts","lesson","reading":[{"title","url","where"}],"command","hint_available","hint_after":7,"solution_available","solution_after":10,"last_result"}`. `lesson` is Markdown, or null if not written. A locked stage returns 403. |
 | `GET /api/courses/{slug}/stages/{id}/hint` | `{"hint": "Markdown"}` or 403 |
 | `GET /api/courses/{slug}/stages/{id}/solution` | `{"files":[{"name","content"}]}` or 403 |
@@ -113,7 +118,7 @@ Markdown limited to: `##` and `###` headings, paragraphs, `-` and `1.` lists, fe
 
 ## Optional course details
 
-`course.json` may also have `"language"` (for example `"Python"`), `"checked_against"` (names of the real tools the tests compare with) and `"parts"` (`[{"title", "from"}]`: a section title and the stage number where it starts). The catalogue, course and stage pages show them. `GET /api/courses` and `GET /api/courses/{slug}` include them, and the course object also has `"editor"`: whether VS Code's `code` command was found.
+`course.json` may also have `"added"` (ISO date and time; the website features the three newest), `"track"` (`"SDE"` or `"ML"`), `"level"` (`"Beginner"`, `"Intermediate"`, `"Advanced"`), `"hours"` on each part (estimated), `"language"` (for example `"Python"`), `"checked_against"` (names of the real tools the tests compare with) and `"parts"` (`[{"title", "from"}]`: a section title and the stage number where it starts). The catalogue, course and stage pages show them. `GET /api/courses` and `GET /api/courses/{slug}` include them, and the course object also has `"editor"`: whether VS Code's `code` command was found.
 
 ## Cruxie (the tutor)
 
