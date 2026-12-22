@@ -358,6 +358,19 @@ class ApiTests(Base):
         self.assertEqual([s["status"] for s in data["stages"]], ["current", "locked", "locked", "locked"])
         self.assertEqual(data["solution_dir"], str(self.sol))
 
+    def test_v1_alias_and_catalog(self):
+        self.assertEqual(self.call("GET", "/api/v1/courses"), self.call("GET", "/api/courses"))
+        status, data = self.call("GET", "/api/v1/courses/fake/stages/alpha")
+        self.assertEqual((status, data["id"]), (200, "alpha"))
+        status, data = self.call("GET", "/api/v1/catalog")
+        self.assertEqual(status, 200)
+        self.assertEqual((data["schema"], data["hint_after"], data["solution_after"]), (1, 7, 10))
+        course = data["courses"][0]
+        self.assertEqual((course["slug"], course["stages_total"], course["stages"][1]["id"]), ("fake", 4, "beta"))
+        self.assertNotIn("lesson", course["stages"][0])
+        self.assertEqual(self.call("POST", "/api/v1/catalog", {})[0], 405)
+        self.assertEqual(self.call("GET", "/api/v1/nothing")[0], 404)
+
     def test_stage_detail_and_locked(self):
         status, data = self.call("GET", "/api/courses/fake/stages/alpha")
         self.assertEqual(status, 200)

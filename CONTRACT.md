@@ -1,7 +1,7 @@
 # Crux build contract
 
 Everyone builds against this file. If something here is wrong or unclear, report it; do not work around it silently.
-Python 3.14 standard library only. Plain HTML, CSS and JavaScript. Windows is the main platform.
+Learners and the Crux server need Python 3.14 and its standard library only: no packages, no Node. The website and app source in `web/` uses Astro, Svelte and TypeScript, and is built by contributors into plain files that are committed (`ui/` for the app), so `python cli/crux.py start` works without Node. Windows is the main platform.
 
 ## 1. Folders and owners
 
@@ -14,7 +14,8 @@ Python 3.14 standard library only. Plain HTML, CSS and JavaScript. Windows is th
 | `courses/compression/reference/` | Full solution, with `crux.json` |
 | `courses/compression/broken/<name>/` | Wrong solutions, each with `crux.json` and `broken.json` |
 | `courses/compression/starter/` | What the learner begins with |
-| `ui/` | `index.html`, `styles.css`, `app.js` |
+| `ui/` | The built app: static files the server serves. Today `index.html`, `styles.css`, `app.js`; from phase 3 it is built from `web/apps/app` and committed |
+| `web/` | Contributor-only source (npm workspaces): `packages/design` (colour tokens, bundled fonts, textures), `apps/site` (public website), `apps/app` (the app). `web/generated/catalog.json` is made by `cli/catalog.py` and checked in |
 | `data/` | `progress.json`, not in git |
 
 ## 2. A solution folder
@@ -87,7 +88,7 @@ Each `tests/sNN.py` defines `def run(ctx) -> None` and raises `Fail` on the firs
 
 ## 8. Local API
 
-JSON, served with the UI from the same origin. Reject any request whose `Host` is not `127.0.0.1:PORT` or `localhost:PORT`, and any POST whose `Origin`, if present, is not that same host or whose content type is not `application/json`. No CORS headers. Errors are `{"error": "text"}` with a 4xx or 5xx code. Static files come only from `ui/`.
+JSON, served with the UI from the same origin. Every path below is also served under `/api/v1/` (for example `/api/v1/courses`); new clients use `/api/v1/`, and the unversioned paths stay as aliases. Breaking changes will go to `/api/v2/`. Reject any request whose `Host` is not `127.0.0.1:PORT` or `localhost:PORT`, and any POST whose `Origin`, if present, is not that same host or whose content type is not `application/json`. No CORS headers. Errors are `{"error": "text"}` with a 4xx or 5xx code. Static files come only from `ui/`.
 
 | Method and path | Returns |
 |---|---|
@@ -96,6 +97,7 @@ JSON, served with the UI from the same origin. Reject any request whose `Host` i
 | `GET /api/courses/{slug}/stages/{id}` | `{"n","id","title","summary","status","attempts","lesson","reading":[{"title","url","where"}],"command","hint_available","hint_after":7,"solution_available","solution_after":10,"last_result"}`. `lesson` is Markdown, or null if not written. A locked stage returns 403. |
 | `GET /api/courses/{slug}/stages/{id}/hint` | `{"hint": "Markdown"}` or 403 |
 | `GET /api/courses/{slug}/stages/{id}/solution` | `{"files":[{"name","content"}]}` or 403 |
+| `GET /api/catalog` | The course catalog, `{"schema", "hint_after", "solution_after", "stages_total", "courses": [...]}`. Each course has its details, its stages (no lessons) and `"trust"`: the number of reference stages and the deliberately broken solutions with the stage each one fails. No learner data. `cli/catalog.py` builds it, and the website is built from the same document |
 | `GET /api/guide` | `{"guide": "Markdown"}`, the contents of `GUIDE.md` |
 | `POST /api/courses/{slug}/open` body `{"with": "code" or "folder"}` | Opens the code folder in VS Code (if its `code` command exists) or in the file manager. `{"ok": true}` |
 | `POST /api/courses/{slug}/start` body `{}` | Sets up the solution folder if there is none (`solutions/{slug}` in the Crux folder, or the recorded one), then returns the course object above |

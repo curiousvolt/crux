@@ -1,0 +1,20 @@
+{
+  "name": "@crux/design",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Crux design tokens, bundled fonts and textures. One source for the site and the app.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.css",
+    "./tokens.css": "./src/tokens.css",
+    "./fonts.css": "./src/fonts.css",
+    "./base.css": "./src/base.css",
+    "./textures.css": "./src/textures.css",
+    "./logo.svg": "./src/logo.svg"
+  },
+  "dependencies": {
+    "@fontsource-variable/geist": "^5.2.0",
+    "@fontsource-variable/geist-mono": "^5.2.0",
+    "@fontsource/instrument-serif": "^5.2.0"
+  }
+}

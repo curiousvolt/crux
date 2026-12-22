@@ -1,0 +1,1959 @@
+{
+ "schema": 1,
+ "hint_after": 7,
+ "solution_after": 10,
+ "stages_total": 64,
+ "courses": [
+  {
+   "slug": "agent-energy",
+   "title": "Build an agent energy calculator",
+   "summary": "Start with one model call and finish with a tool that weighs the energy of agent designs against the quality of their work.",
+   "language": "Python",
+   "checked_against": [
+    "Measured GPU runs"
+   ],
+   "parts": [
+    {
+     "title": "Measure",
+     "from": 1
+    },
+    {
+     "title": "Find the law",
+     "from": 5
+    },
+    {
+     "title": "Agent designs",
+     "from": 7
+    },
+    {
+     "title": "Choose",
+     "from": 11
+    }
+   ],
+   "stages_total": 13,
+   "stages": [
+    {
+     "n": 1,
+     "id": "measure",
+     "title": "Measure one call",
+     "summary": "Turn a GPU's energy counter into the joules a call really used.",
+     "command": "python main.py measure IN",
+     "part": "Measure",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 2,
+     "id": "context",
+     "title": "Count the looking back",
+     "summary": "Find out how much a model rereads while it writes.",
+     "command": "python main.py context P C",
+     "part": "Measure",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 3,
+     "id": "call",
+     "title": "Price one call",
+     "summary": "Split the energy of a call into reading, writing and looking back.",
+     "command": "python main.py call COEFFS P C",
+     "part": "Measure",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 4,
+     "id": "task",
+     "title": "Add up a task",
+     "summary": "Price a task made of many calls, without the usual mistake.",
+     "command": "python main.py task COEFFS CALLS",
+     "part": "Measure",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 5,
+     "id": "fit",
+     "title": "Find the rates yourself",
+     "summary": "Work out the three rates from measurements.",
+     "command": "python main.py fit RECORDS",
+     "part": "Find the law",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 6,
+     "id": "score",
+     "title": "Check your law",
+     "summary": "Measure how far your predictions are from the truth.",
+     "command": "python main.py score COEFFS RECORDS",
+     "part": "Find the law",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 7,
+     "id": "loop",
+     "title": "Follow one agent",
+     "summary": "List the calls an agent makes as its history grows.",
+     "command": "python main.py loop SHAPE",
+     "part": "Agent designs",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 8,
+     "id": "cache",
+     "title": "Reuse what was read",
+     "summary": "See what a prompt cache saves.",
+     "command": "python main.py cache SHAPE",
+     "part": "Agent designs",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 9,
+     "id": "design",
+     "title": "Draw the team",
+     "summary": "List every call made by parallel agents, a manager or a debate.",
+     "command": "python main.py design DESIGN",
+     "part": "Agent designs",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 10,
+     "id": "batch",
+     "title": "Share the GPU",
+     "summary": "See how serving many requests at once changes where energy goes.",
+     "command": "python main.py batch RATES TABLE B SPLIT_CALLS",
+     "part": "Agent designs",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 11,
+     "id": "compare",
+     "title": "Rank the designs",
+     "summary": "Put it together and compare agent designs before you run them.",
+     "command": "python main.py compare RATES TABLE PLAN",
+     "part": "Choose",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 12,
+     "id": "quality",
+     "title": "Measure the quality",
+     "summary": "Turn marked results into a success rate, a likely range and energy per correct answer.",
+     "command": "python main.py quality RESULTS",
+     "part": "Choose",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 13,
+     "id": "choose",
+     "title": "Choose a design",
+     "summary": "Drop the designs that lose on both counts, then pick the cheapest one that is good enough.",
+     "command": "python main.py choose TARGET RESULTS",
+     "part": "Choose",
+     "has_lesson": true,
+     "reading": 5
+    }
+   ],
+   "has_future": true,
+   "trust": {
+    "reference_stages": 13,
+    "broken_versions": [
+     {
+      "name": "batch-factor-inverted",
+      "fails_stage": "batch",
+      "why": "The factor is eC(1)/eC(B)"
+     },
+     {
+      "name": "batch-missing-size-uses-1",
+      "fails_stage": "batch",
+      "why": "A batch size that is not in the table silently uses 1"
+     },
+     {
+      "name": "batch-scales-context-too",
+      "fails_stage": "batch",
+      "why": "The batch factor is applied to the context energy too"
+     },
+     {
+      "name": "batch-shares-as-fractions",
+      "fails_stage": "batch",
+      "why": "Shares are fractions (0 to 1) instead of percent"
+     },
+     {
+      "name": "cache-hit-left-out-of-k",
+      "fails_stage": "cache",
+      "why": "K is computed from the new tokens only, the cached tokens are left out"
+     },
+     {
+      "name": "cache-hit-priced-twice",
+      "fails_stage": "cache",
+      "why": "Cached tokens are priced as new and again as hit"
+     },
+     {
+      "name": "cache-new-is-whole-prompt",
+      "fails_stage": "cache",
+      "why": "`new` is the whole prompt, so the cached part is counted twice"
+     },
+     {
+      "name": "call-context-no-own-tokens",
+      "fails_stage": "call",
+      "why": "K is only P*C: the tokens written so far are forgotten"
+     },
+     {
+      "name": "call-total-no-context",
+      "fails_stage": "call",
+      "why": "The total leaves the context energy out"
+     },
+     {
+      "name": "choose-drops-twin",
+      "fails_stage": "choose",
+      "why": "Of two equal designs only one is kept"
+     },
+     {
+      "name": "choose-keep-input-order",
+      "fails_stage": "choose",
+      "why": "The kept designs are printed in input order, not cheapest first"
+     },
+     {
+      "name": "choose-keeps-beaten",
+      "fails_stage": "choose",
+      "why": "A design is only dropped when the other is strictly better on both counts"
+     },
+     {
+      "name": "choose-none-crash",
+      "fails_stage": "choose",
+      "why": "Crashes when no design reaches the target"
+     },
+     {
+      "name": "choose-picks-best-rate",
+      "fails_stage": "choose",
+      "why": "Picks the design with the best rate instead of the lowest energy"
+     },
+     {
+      "name": "choose-strict-target",
+      "fails_stage": "choose",
+      "why": "Needs rate above the target, not at least the target"
+     },
+     {
+      "name": "choose-sure-by-rate",
+      "fails_stage": "choose",
+      "why": "Judges sure by the rate instead of the low end of the range"
+     },
+     {
+      "name": "compare-most-expensive-first",
+      "fails_stage": "compare",
+      "why": "Sorted most expensive first"
+     },
+     {
+      "name": "compare-ties-lost",
+      "fails_stage": "compare",
+      "why": "Designs with equal energy replace each other (dictionary keyed by joules)"
+     },
+     {
+      "name": "compare-times-vs-most-expensive",
+      "fails_stage": "compare",
+      "why": "`times` divides by the most expensive design"
+     },
+     {
+      "name": "compare-tokens-without-hit",
+      "fails_stage": "compare",
+      "why": "Tokens leave out the cached (hit) tokens"
+     },
+     {
+      "name": "compare-wh-by-1000",
+      "fails_stage": "compare",
+      "why": "Divides joules by 1000 to get watt-hours"
+     },
+     {
+      "name": "context-formula-no-half",
+      "fails_stage": "context",
+      "why": "The formula has C*C instead of C*C/2"
+     },
+     {
+      "name": "context-loop-stops-early",
+      "fails_stage": "context",
+      "why": "In `exact`, the loop forgets the last token"
+     },
+     {
+      "name": "context-off-by-one",
+      "fails_stage": "context",
+      "why": "In `exact`, token j looks back at P + j instead of P + j - 1"
+     },
+     {
+      "name": "design-debate-message-once",
+      "fails_stage": "design",
+      "why": "Each debate round adds one message instead of N"
+     },
+     {
+      "name": "design-debate-no-final-call",
+      "fails_stage": "design",
+      "why": "The debate has no final answer call"
+     },
+     {
+      "name": "design-manager-history-frozen",
+      "fails_stage": "design",
+      "why": "The manager's history does not grow between rounds"
+     },
+     {
+      "name": "design-manager-worker-no-message",
+      "fails_stage": "design",
+      "why": "Workers are not given the manager's message"
+     },
+     {
+      "name": "design-parallel-no-synthesizer",
+      "fails_stage": "design",
+      "why": "Parallel agents without the final call that combines the answers"
+     },
+     {
+      "name": "fit-constant-term",
+      "fails_stage": "fit",
+      "why": "Fits a constant term as well as the three rates"
+     },
+     {
+      "name": "fit-ignores-k",
+      "fails_stage": "fit",
+      "why": "Fits only P and C and prints eKV as 0"
+     },
+     {
+      "name": "fit-one-at-a-time",
+      "fails_stage": "fit",
+      "why": "Fits each rate separately instead of all three together"
+     },
+     {
+      "name": "loop-answer-misses-last-step",
+      "fails_stage": "loop",
+      "why": "The answer call's prompt misses the last step"
+     },
+     {
+      "name": "loop-history-not-kept",
+      "fails_stage": "loop",
+      "why": "Every call starts again from the original prompt"
+     },
+     {
+      "name": "loop-tool-not-in-history",
+      "fails_stage": "loop",
+      "why": "The history grows by the step text only, tool results are left out"
+     },
+     {
+      "name": "measure-idle-ignores-time",
+      "fails_stage": "measure",
+      "why": "Subtracts the idle power without multiplying by the seconds"
+     },
+     {
+      "name": "measure-millijoules",
+      "fails_stage": "measure",
+      "why": "Forgets to turn millijoules into joules (no division by 1000)"
+     },
+     {
+      "name": "measure-no-floor",
+      "fails_stage": "measure",
+      "why": "Prints a negative number when the call used less than idle would have"
+     },
+     {
+      "name": "quality-joules-times-rate",
+      "fails_stage": "quality",
+      "why": "Energy per correct answer is joules times rate"
+     },
+     {
+      "name": "quality-plain-range",
+      "fails_stage": "quality",
+      "why": "Uses rate plus or minus 1.96 standard errors instead of the Wilson range"
+     },
+     {
+      "name": "quality-zero-crash",
+      "fails_stage": "quality",
+      "why": "Crashes with a division by zero when nothing passed"
+     },
+     {
+      "name": "quality-zero-prints-0",
+      "fails_stage": "quality",
+      "why": "Prints 0 instead of none when nothing passed"
+     },
+     {
+      "name": "score-mean-not-median",
+      "fails_stage": "score",
+      "why": "Prints the mean of the errors instead of the median"
+     },
+     {
+      "name": "score-r2-about-zero",
+      "fails_stage": "score",
+      "why": "r2 compares with 0 instead of the mean of E"
+     },
+     {
+      "name": "score-signed-error",
+      "fails_stage": "score",
+      "why": "Forgets abs: errors above and below cancel"
+     },
+     {
+      "name": "score-upper-middle",
+      "fails_stage": "score",
+      "why": "For an even count takes the upper middle error instead of the mean of the two"
+     },
+     {
+      "name": "task-blank-line-crash",
+      "fails_stage": "task",
+      "why": "Crashes on a blank line and on an empty file"
+     },
+     {
+      "name": "task-reads-from-totals",
+      "fails_stage": "task",
+      "why": "Computes the context reads from the sums of P and C instead of call by call"
+     }
+    ]
+   }
+  },
+  {
+   "slug": "compression",
+   "title": "Build your own gzip",
+   "summary": "Start by counting bytes and finish with a compressor that real gzip tools can open.",
+   "language": "Python",
+   "checked_against": [
+    "zlib",
+    "gzip"
+   ],
+   "parts": [
+    {
+     "title": "Huffman coding",
+     "from": 1
+    },
+    {
+     "title": "DEFLATE",
+     "from": 6
+    },
+    {
+     "title": "Reading it back",
+     "from": 10
+    }
+   ],
+   "stages_total": 11,
+   "stages": [
+    {
+     "n": 1,
+     "id": "frequencies",
+     "title": "Count the bytes",
+     "summary": "Find out how often each byte appears in a file.",
+     "command": "python main.py freq IN",
+     "part": "Huffman coding",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 2,
+     "id": "lengths",
+     "title": "Choose code lengths",
+     "summary": "Give common bytes short codes and rare bytes long ones.",
+     "command": "python main.py lengths IN",
+     "part": "Huffman coding",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 3,
+     "id": "bits",
+     "title": "Write single bits",
+     "summary": "Pack bits into bytes and get them back.",
+     "command": "python main.py pack IN OUT",
+     "part": "Huffman coding",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 4,
+     "id": "codes",
+     "title": "Turn lengths into codes",
+     "summary": "Rebuild every code from its length alone.",
+     "command": "python main.py codes IN",
+     "part": "Huffman coding",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 5,
+     "id": "huffman",
+     "title": "Compress a whole file",
+     "summary": "Encode a file with your codes and decode it again.",
+     "command": "python main.py huff-encode IN OUT",
+     "part": "Huffman coding",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 6,
+     "id": "lz77",
+     "title": "Find repeats",
+     "summary": "Replace repeated text with a pointer to the earlier copy.",
+     "command": "python main.py lz77 IN",
+     "part": "DEFLATE",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 7,
+     "id": "deflate-fixed",
+     "title": "Write your first DEFLATE",
+     "summary": "Make a stream that the real zlib can open.",
+     "command": "python main.py deflate-fixed IN OUT",
+     "part": "DEFLATE",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 8,
+     "id": "limit",
+     "title": "Cap the code lengths",
+     "summary": "Keep every code within the length DEFLATE allows.",
+     "command": "python main.py limit MAX IN",
+     "part": "DEFLATE",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 9,
+     "id": "deflate-dynamic",
+     "title": "Send your own codes",
+     "summary": "Fit the codes to the file and store them in the stream.",
+     "command": "python main.py deflate IN OUT",
+     "part": "DEFLATE",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 10,
+     "id": "inflate",
+     "title": "Decompress",
+     "summary": "Read streams made by zlib.",
+     "command": "python main.py inflate IN OUT",
+     "part": "Reading it back",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 11,
+     "id": "gzip",
+     "title": "Make a real .gz file",
+     "summary": "Add the gzip header and a checksum, then swap files with gzip.",
+     "command": "python main.py gzip IN OUT",
+     "part": "Reading it back",
+     "has_lesson": true,
+     "reading": 5
+    }
+   ],
+   "has_future": true,
+   "trust": {
+    "reference_stages": 11,
+    "broken_versions": [
+     {
+      "name": "bits-ignores-count",
+      "fails_stage": "bits",
+      "why": "unpack prints every bit of the last byte and ignores N"
+     },
+     {
+      "name": "bits-loses-last-byte",
+      "fails_stage": "bits",
+      "why": "Only writes complete bytes, so a last partial byte is lost"
+     },
+     {
+      "name": "bits-msb-first",
+      "fails_stage": "bits",
+      "why": "Puts the first bit in the highest bit of the byte instead of the lowest"
+     },
+     {
+      "name": "codes-bits-reversed",
+      "fails_stage": "codes",
+      "why": "Prints each code with its bits in reverse order"
+     },
+     {
+      "name": "codes-symbol-order",
+      "fails_stage": "codes",
+      "why": "Hands out codes in symbol order instead of by length first"
+     },
+     {
+      "name": "dynamic-code-length-order",
+      "fails_stage": "deflate-dynamic",
+      "why": "Writes the code length code lengths in plain order 0 to 18 instead of 16, 17, 18, 0, 8, 7..."
+     },
+     {
+      "name": "dynamic-empty-file-fixed",
+      "fails_stage": "deflate-dynamic",
+      "why": "Special-cases an empty file with a fixed-code block"
+     },
+     {
+      "name": "dynamic-eob-not-counted",
+      "fails_stage": "deflate-dynamic",
+      "why": "Forgets to count the end-of-block symbol, so it gets no code"
+     },
+     {
+      "name": "dynamic-hlit-off-by-one",
+      "fails_stage": "deflate-dynamic",
+      "why": "Stores HLIT as the number of codes minus 256 instead of minus 257"
+     },
+     {
+      "name": "fixed-code-bit-order",
+      "fails_stage": "deflate-fixed",
+      "why": "Writes Huffman codes first-bit-last (not reversed into the LSB-first stream)"
+     },
+     {
+      "name": "fixed-length-258-extra-bits",
+      "fails_stage": "deflate-fixed",
+      "why": "Writes 5 extra bits after the length code 285, which has none"
+     },
+     {
+      "name": "fixed-no-end-of-block",
+      "fails_stage": "deflate-fixed",
+      "why": "Never writes the end-of-block code (256)"
+     },
+     {
+      "name": "freq-empty-crash",
+      "fails_stage": "frequencies",
+      "why": "Reads the first byte to start counting, so an empty file crashes"
+     },
+     {
+      "name": "freq-skips-last-byte",
+      "fails_stage": "frequencies",
+      "why": "The counting loop stops one byte early and never counts the last byte"
+     },
+     {
+      "name": "freq-unsorted",
+      "fails_stage": "frequencies",
+      "why": "Prints the counts in the order the bytes first appear instead of increasing byte order"
+     },
+     {
+      "name": "gunzip-extra-field-by-zero",
+      "fails_stage": "gzip",
+      "why": "Looks for a zero byte to end the extra field instead of using its length"
+     },
+     {
+      "name": "gunzip-no-checks",
+      "fails_stage": "gzip",
+      "why": "Never compares the CRC32 or the size, so a corrupted file is accepted"
+     },
+     {
+      "name": "gunzip-no-crc-check",
+      "fails_stage": "gzip",
+      "why": "Checks the size but never the CRC32"
+     },
+     {
+      "name": "gunzip-skips-file-name",
+      "fails_stage": "gzip",
+      "why": "Assumes the header is always 10 bytes and ignores the optional name field"
+     },
+     {
+      "name": "gzip-crc-big-endian",
+      "fails_stage": "gzip",
+      "why": "Writes the CRC32 in the trailer most significant byte first"
+     },
+     {
+      "name": "huff-loses-last-bits",
+      "fails_stage": "huffman",
+      "why": "huff-encode drops the last partial byte of the packed codes"
+     },
+     {
+      "name": "huff-size-in-one-byte",
+      "fails_stage": "huffman",
+      "why": "Stores the original size modulo 256, so files of 256 bytes or more decode to the wrong length"
+     },
+     {
+      "name": "inflate-accepts-bad-nlen",
+      "fails_stage": "inflate",
+      "why": "Does not check the complement length of a stored block"
+     },
+     {
+      "name": "inflate-ignores-truncation",
+      "fails_stage": "inflate",
+      "why": "Treats data that ends too early as the end of the output and exits 0"
+     },
+     {
+      "name": "inflate-no-overlap",
+      "fails_stage": "inflate",
+      "why": "Copies a match with one slice, so a match longer than its distance comes out short"
+     },
+     {
+      "name": "inflate-stored-not-aligned",
+      "fails_stage": "inflate",
+      "why": "Forgets to skip to the next byte boundary before a stored block"
+     },
+     {
+      "name": "lengths-merge-largest",
+      "fails_stage": "lengths",
+      "why": "Merges the two largest counts instead of the two smallest"
+     },
+     {
+      "name": "lengths-single-zero",
+      "fails_stage": "lengths",
+      "why": "A file with one distinct byte gets length 0 instead of 1"
+     },
+     {
+      "name": "limit-balanced",
+      "fails_stage": "limit",
+      "why": "Gives every symbol the same length (balanced code) and ignores the counts when the plain code already fits"
+     },
+     {
+      "name": "limit-clamp",
+      "fails_stage": "limit",
+      "why": "Cuts every too-long length down to MAX and leaves the code incomplete"
+     },
+     {
+      "name": "lz77-distance-zero-based",
+      "fails_stage": "lz77",
+      "why": "Reports the distance as 'bytes back minus one'"
+     },
+     {
+      "name": "lz77-length-off-by-one",
+      "fails_stage": "lz77",
+      "why": "Reports every match one byte shorter than it really is"
+     },
+     {
+      "name": "lz77-no-matches",
+      "fails_stage": "lz77",
+      "why": "Never looks for repeats: every byte is a literal"
+     }
+    ]
+   }
+  },
+  {
+   "slug": "crash-db",
+   "title": "Build a crash-proof database",
+   "summary": "Start with a small key-value store and finish with three copies that keep every confirmed write when one of them dies.",
+   "language": "Python",
+   "checked_against": [
+    "SQLite",
+    "Porcupine"
+   ],
+   "parts": [
+    {
+     "title": "One machine",
+     "from": 1
+    },
+    {
+     "title": "A replicated cluster",
+     "from": 7
+    }
+   ],
+   "stages_total": 14,
+   "stages": [
+    {
+     "n": 1,
+     "id": "memory",
+     "title": "Keep data in memory",
+     "summary": "Answer SET, GET and DEL, and refuse bad commands.",
+     "command": "python main.py serve DIR",
+     "part": "One machine",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 2,
+     "id": "log",
+     "title": "Survive a crash",
+     "summary": "Write every change to a log and rebuild from it.",
+     "command": "python main.py serve DIR",
+     "part": "One machine",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 3,
+     "id": "damage",
+     "title": "Survive a damaged log",
+     "summary": "Spot a torn or changed record with a checksum.",
+     "command": "python main.py serve DIR",
+     "part": "One machine",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 4,
+     "id": "sync",
+     "title": "Survive a power cut",
+     "summary": "Make sure data is on the disk before you say OK.",
+     "command": "python main.py serve DIR",
+     "part": "One machine",
+     "has_lesson": true,
+     "reading": 6
+    },
+    {
+     "n": 5,
+     "id": "atomic",
+     "title": "All or nothing",
+     "summary": "Group changes so that a crash never leaves half of them.",
+     "command": "python main.py serve DIR",
+     "part": "One machine",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 6,
+     "id": "compact",
+     "title": "Throw away old versions",
+     "summary": "Shrink the log without a moment of danger.",
+     "command": "python main.py serve DIR",
+     "part": "One machine",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 7,
+     "id": "timeout",
+     "title": "Notice a missing leader",
+     "summary": "Start a cluster member that asks for votes.",
+     "command": "python main.py node ID IDS DIR",
+     "part": "A replicated cluster",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 8,
+     "id": "vote",
+     "title": "Vote safely",
+     "summary": "Give one vote per term, and only to a member with enough data.",
+     "command": "python main.py node ID IDS DIR",
+     "part": "A replicated cluster",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 9,
+     "id": "leader",
+     "title": "Elect a leader",
+     "summary": "Win a majority and keep the others informed.",
+     "command": "python main.py node ID IDS DIR",
+     "part": "A replicated cluster",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 10,
+     "id": "replicate",
+     "title": "Copy the log",
+     "summary": "Give every member the same history.",
+     "command": "python main.py node ID IDS DIR",
+     "part": "A replicated cluster",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 11,
+     "id": "commit",
+     "title": "Know what is safe",
+     "summary": "Answer a client only when a majority has the data.",
+     "command": "python main.py node ID IDS DIR",
+     "part": "A replicated cluster",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 12,
+     "id": "restart",
+     "title": "Come back after a crash",
+     "summary": "Save what a member must never forget.",
+     "command": "python main.py node ID IDS DIR",
+     "part": "A replicated cluster",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 13,
+     "id": "once",
+     "title": "Do it exactly once",
+     "summary": "Handle a repeated request without repeating its effect.",
+     "command": "python main.py node ID IDS DIR",
+     "part": "A replicated cluster",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 14,
+     "id": "chaos",
+     "title": "Survive everything",
+     "summary": "Run the whole cluster through kills, power cuts and a broken network.",
+     "command": "python main.py node ID IDS DIR",
+     "part": "A replicated cluster",
+     "has_lesson": true,
+     "reading": 5
+    }
+   ],
+   "has_future": true,
+   "trust": {
+    "reference_stages": 14,
+    "broken_versions": [
+     {
+      "name": "atomic-begin-restarts",
+      "fails_stage": "atomic",
+      "why": "BEGIN inside a transaction silently starts a new one and answers OK"
+     },
+     {
+      "name": "atomic-commit-one-by-one",
+      "fails_stage": "atomic",
+      "why": "At COMMIT writes each change as its own record, so a crash in between leaves half a transaction"
+     },
+     {
+      "name": "atomic-eof-commits",
+      "fails_stage": "atomic",
+      "why": "When the input ends inside a transaction it commits it"
+     },
+     {
+      "name": "atomic-write-at-set",
+      "fails_stage": "atomic",
+      "why": "Writes the changes of a transaction to the log as they arrive, so a crash before COMMIT leaves them there"
+     },
+     {
+      "name": "chaos-stale-waiting",
+      "fails_stage": "chaos",
+      "why": "A leader that lost its place still answers its waiting requests later, as soon as that index is committed by someone else"
+     },
+     {
+      "name": "commit-answer-before-commit",
+      "fails_stage": "commit",
+      "why": "Answers the client as soon as the entry is in its own log"
+     },
+     {
+      "name": "commit-apply-twice",
+      "fails_stage": "commit",
+      "why": "Runs every committed command twice, so ADD adds twice"
+     },
+     {
+      "name": "commit-follower-beyond-matched",
+      "fails_stage": "commit",
+      "why": "A follower sets commit to the leader's commit limited only by the length of its own log"
+     },
+     {
+      "name": "commit-majority-off-by-one",
+      "fails_stage": "commit",
+      "why": "Commits when one member fewer than a majority has the entry"
+     },
+     {
+      "name": "commit-old-term-by-count",
+      "fails_stage": "commit",
+      "why": "Commits an entry of an earlier term as soon as a majority has it (Figure 8)"
+     },
+     {
+      "name": "compact-allowed-in-transaction",
+      "fails_stage": "compact",
+      "why": "Runs COMPACT inside a transaction instead of answering ERR"
+     },
+     {
+      "name": "compact-appends-snapshot",
+      "fails_stage": "compact",
+      "why": "COMPACT only adds a snapshot to the end of the log, so the old versions stay"
+     },
+     {
+      "name": "compact-delete-then-rename",
+      "fails_stage": "compact",
+      "why": "Deletes the old log before it renames the new one into place"
+     },
+     {
+      "name": "compact-new-file-not-synced",
+      "fails_stage": "compact",
+      "why": "Replaces the log by the new file without syncing the new file first"
+     },
+     {
+      "name": "damage-crash-on-torn",
+      "fails_stage": "damage",
+      "why": "Raises an error when the last record is cut short, so the program does not start"
+     },
+     {
+      "name": "damage-keep-tail",
+      "fails_stage": "damage",
+      "why": "Ignores a damaged end of the log but leaves it in the file, so new records are written behind it and lost"
+     },
+     {
+      "name": "damage-no-checksum",
+      "fails_stage": "damage",
+      "why": "Never checks the checksum of a record, so a changed byte is believed"
+     },
+     {
+      "name": "damage-skip-bad-record",
+      "fails_stage": "damage",
+      "why": "Skips a record with a wrong checksum and goes on with the ones after it"
+     },
+     {
+      "name": "leader-accepts-old-term",
+      "fails_stage": "leader",
+      "why": "Accepts an append_request of an old term as if it were valid"
+     },
+     {
+      "name": "leader-counts-duplicate-votes",
+      "fails_stage": "leader",
+      "why": "Counts every granted vote_reply, also repeats from the same member"
+     },
+     {
+      "name": "leader-counts-old-votes",
+      "fails_stage": "leader",
+      "why": "Counts votes that were given in an earlier term"
+     },
+     {
+      "name": "leader-majority-too-small",
+      "fails_stage": "leader",
+      "why": "Counts a majority as half of the members instead of more than half"
+     },
+     {
+      "name": "leader-no-heartbeat",
+      "fails_stage": "leader",
+      "why": "Sends append_requests only when elected and when a request arrives, not every 3 ticks"
+     },
+     {
+      "name": "log-del-not-logged",
+      "fails_stage": "log",
+      "why": "Logs SET but forgets to log DEL, so a deleted key comes back after a restart"
+     },
+     {
+      "name": "log-no-flush",
+      "fails_stage": "log",
+      "why": "Writes to a buffered file and never flushes, so OK is sent while the data sits in memory"
+     },
+     {
+      "name": "log-opens-with-w",
+      "fails_stage": "log",
+      "why": "Opens the log with mode w, so every start wipes what was there"
+     },
+     {
+      "name": "log-write-at-exit",
+      "fails_stage": "log",
+      "why": "Collects the records in memory and writes the log only when the input ends"
+     },
+     {
+      "name": "memory-bad-commands-ok",
+      "fails_stage": "memory",
+      "why": "Answers OK to a command it does not know instead of ERR"
+     },
+     {
+      "name": "memory-del-missing-err",
+      "fails_stage": "memory",
+      "why": "Answers ERR when DEL names a key that does not exist"
+     },
+     {
+      "name": "memory-no-key-check",
+      "fails_stage": "memory",
+      "why": "Accepts any text as a key, so a key with a slash or 101 letters is stored"
+     },
+     {
+      "name": "memory-value-first-word",
+      "fails_stage": "memory",
+      "why": "Splits the line on every space, so a value with spaces keeps only its first word"
+     },
+     {
+      "name": "once-no-dedup",
+      "fails_stage": "once",
+      "why": "Applies every entry it finds in the log, also a repeated request"
+     },
+     {
+      "name": "once-table-only-on-leader",
+      "fails_stage": "once",
+      "why": "Remembers the latest request of each client only while it is leader"
+     },
+     {
+      "name": "once-wrong-repeat-answer",
+      "fails_stage": "once",
+      "why": "A repeated request is not run again, but it is answered with null instead of the first answer"
+     },
+     {
+      "name": "replicate-keeps-conflicts",
+      "fails_stage": "replicate",
+      "why": "Never removes a conflicting entry, so a different entry at the same index stays"
+     },
+     {
+      "name": "replicate-late-message-shortens",
+      "fails_stage": "replicate",
+      "why": "Cuts the log back to the end of every append_request, so a late short message removes entries"
+     },
+     {
+      "name": "replicate-length-only-vote",
+      "fails_stage": "replicate",
+      "why": "Compares logs by length only, ignoring the term of the last entry"
+     },
+     {
+      "name": "replicate-no-prev-check",
+      "fails_stage": "replicate",
+      "why": "Accepts entries without checking that it has prev_index with prev_term"
+     },
+     {
+      "name": "replicate-no-step-back",
+      "fails_stage": "replicate",
+      "why": "After a refused append_request it sends the same thing again instead of stepping back"
+     },
+     {
+      "name": "restart-log-not-saved",
+      "fails_stage": "restart",
+      "why": "Saves term and vote but keeps the log only in memory"
+     },
+     {
+      "name": "restart-no-fsync",
+      "fails_stage": "restart",
+      "why": "Writes its state file but never calls os.fsync"
+     },
+     {
+      "name": "restart-sync-after-output",
+      "fails_stage": "restart",
+      "why": "Prints its answers first and syncs to disk afterwards"
+     },
+     {
+      "name": "restart-truncation-forgotten",
+      "fails_stage": "restart",
+      "why": "When reading its file back it appends entries without applying the cut that a conflict made"
+     },
+     {
+      "name": "restart-vote-not-saved",
+      "fails_stage": "restart",
+      "why": "Saves the term but not whom it voted for"
+     },
+     {
+      "name": "sync-every-fifth",
+      "fails_stage": "sync",
+      "why": "Calls os.fsync only after every fifth write to save time"
+     },
+     {
+      "name": "sync-fsync-after-ok",
+      "fails_stage": "sync",
+      "why": "Syncs only after the OK has been printed"
+     },
+     {
+      "name": "sync-no-fsync",
+      "fails_stage": "sync",
+      "why": "Never calls os.fsync, so a power cut removes data that was answered OK"
+     },
+     {
+      "name": "sync-reopen-every-write",
+      "fails_stage": "sync",
+      "why": "Opens the log again for every record and syncs twice per write: safe, but about half as fast as it needs to be"
+     },
+     {
+      "name": "timeout-asks-only-one",
+      "fails_stage": "timeout",
+      "why": "Sends the vote_request to the first other member only"
+     },
+     {
+      "name": "timeout-not-random",
+      "fails_stage": "timeout",
+      "why": "Always waits exactly 15 ticks"
+     },
+     {
+      "name": "timeout-term-stays-1",
+      "fails_stage": "timeout",
+      "why": "Every election uses term 1"
+     },
+     {
+      "name": "timeout-too-early",
+      "fails_stage": "timeout",
+      "why": "Waits only 3 to 8 ticks before starting an election"
+     },
+     {
+      "name": "vote-grant-keeps-timer",
+      "fails_stage": "vote",
+      "why": "Does not start the waiting time again when it grants a vote"
+     },
+     {
+      "name": "vote-ignores-term",
+      "fails_stage": "vote",
+      "why": "Does not compare the term of the request with its own"
+     },
+     {
+      "name": "vote-no-step-down-on-reply",
+      "fails_stage": "vote",
+      "why": "Does not move to a higher term when it is seen in a vote_reply"
+     },
+     {
+      "name": "vote-refuses-repeat",
+      "fails_stage": "vote",
+      "why": "Refuses a repeated vote_request from the candidate it already voted for"
+     },
+     {
+      "name": "vote-two-per-term",
+      "fails_stage": "vote",
+      "why": "Grants a vote to every candidate, also when it already voted for someone else in that term"
+     }
+    ]
+   }
+  },
+  {
+   "slug": "llm-engine",
+   "title": "Build an LLM inference engine",
+   "summary": "Load a real language model from its file, turn text into tokens, run it and chat with it, in C++, then make it fast and measure it against llama.cpp.",
+   "language": "C++",
+   "checked_against": [
+    "llama.cpp",
+    "HF Transformers"
+   ],
+   "parts": [
+    {
+     "title": "The model file",
+     "from": 1
+    },
+    {
+     "title": "Text to tokens",
+     "from": 3
+    },
+    {
+     "title": "Fast arithmetic",
+     "from": 5
+    },
+    {
+     "title": "The model",
+     "from": 8
+    },
+    {
+     "title": "Talking",
+     "from": 11
+    },
+    {
+     "title": "Measured",
+     "from": 14
+    }
+   ],
+   "stages_total": 14,
+   "stages": [
+    {
+     "n": 1,
+     "id": "gguf",
+     "title": "Read the model file",
+     "summary": "Parse a GGUF header: keys, values and the list of tensors.",
+     "command": "llm.exe info MODEL",
+     "part": "The model file",
+     "has_lesson": true,
+     "reading": 4
+    },
+    {
+     "n": 2,
+     "id": "weights",
+     "title": "Turn bytes into numbers",
+     "summary": "Read any row of a tensor stored as f32, f16 or 8-bit blocks.",
+     "command": "llm.exe row MODEL TENSOR R",
+     "part": "The model file",
+     "has_lesson": true,
+     "reading": 4
+    },
+    {
+     "n": 3,
+     "id": "split",
+     "title": "Cut text into pieces",
+     "summary": "Split text the way Qwen's tokenizer does before BPE.",
+     "command": "llm.exe split",
+     "part": "Text to tokens",
+     "has_lesson": true,
+     "reading": 4
+    },
+    {
+     "n": 4,
+     "id": "tokens",
+     "title": "Text to tokens",
+     "summary": "Byte-level BPE that matches llama.cpp token for token.",
+     "command": "llm.exe tokenize MODEL",
+     "part": "Text to tokens",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 5,
+     "id": "kernels",
+     "title": "The small pieces",
+     "summary": "RMSNorm, softmax, SiLU, rotary positions and a matrix-vector product on 8-bit weights.",
+     "command": "compiled by the test with llm.hpp",
+     "part": "Fast arithmetic",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 6,
+     "id": "threads",
+     "title": "Use every core",
+     "summary": "Share each matrix-vector product between threads and measure the speed-up.",
+     "command": "compiled by the test with llm.hpp",
+     "part": "Fast arithmetic",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 7,
+     "id": "simd",
+     "title": "Eight-bit arithmetic",
+     "summary": "Round inputs to 8 bits and multiply 32 at a time with AVX2, timed next to llama.cpp.",
+     "command": "compiled by the test with llm.hpp",
+     "part": "Fast arithmetic",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 8,
+     "id": "attention",
+     "title": "Attention",
+     "summary": "One position looks back over the key-value cache, with grouped heads.",
+     "command": "compiled by the test with llm.hpp",
+     "part": "The model",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 9,
+     "id": "layer",
+     "title": "One layer at a time",
+     "summary": "Run the 28 transformer layers and match exact hidden states.",
+     "command": "llm.exe hidden MODEL L",
+     "part": "The model",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 10,
+     "id": "logits",
+     "title": "The next-token scores",
+     "summary": "Finish the forward pass and match exact logits.",
+     "command": "llm.exe logits MODEL K",
+     "part": "The model",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 11,
+     "id": "generate",
+     "title": "Generate text",
+     "summary": "Greedy decoding with a key-value cache, checked against llama.cpp.",
+     "command": "llm.exe generate MODEL N",
+     "part": "Talking",
+     "has_lesson": true,
+     "reading": 4
+    },
+    {
+     "n": 12,
+     "id": "sample",
+     "title": "Sampling",
+     "summary": "Top-k, top-p, min-p and temperature in llama.cpp's order.",
+     "command": "llm.exe sample",
+     "part": "Talking",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 13,
+     "id": "chat",
+     "title": "Chat",
+     "summary": "Qwen's chat format, keeping the conversation in the cache.",
+     "command": "llm.exe chat MODEL N",
+     "part": "Talking",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 14,
+     "id": "prefill",
+     "title": "Fast prompts, measured",
+     "summary": "Process the whole prompt at once, then compare decode and prefill speed with llama.cpp.",
+     "command": "llm.exe bench MODEL",
+     "part": "Measured",
+     "has_lesson": true,
+     "reading": 5
+    }
+   ],
+   "has_future": true,
+   "trust": {
+    "reference_stages": 14,
+    "broken_versions": [
+     {
+      "name": "attention-group-modulo",
+      "fails_stage": "attention",
+      "why": "Picks key-value head h % n_kv_head instead of h / (n_head / n_kv_head)"
+     },
+     {
+      "name": "attention-no-scale",
+      "fails_stage": "attention",
+      "why": "Forgets to divide the scores by sqrt(head_dim)"
+     },
+     {
+      "name": "chat-reply-not-closed",
+      "fails_stage": "chat",
+      "why": "Starts the next turn without <|im_end|>, so the model never sees the reply end"
+     },
+     {
+      "name": "chat-runs-history-again",
+      "fails_stage": "chat",
+      "why": "Encodes the whole conversation again each turn and runs it from the start"
+     },
+     {
+      "name": "generate-cache-positions",
+      "fails_stage": "generate",
+      "why": "Numbers the positions of each new batch from 0, so tokens added to the cache later get the wrong rotary position"
+     },
+     {
+      "name": "generate-no-cache",
+      "fails_stage": "generate",
+      "why": "Runs the whole sequence through the model again for every new token"
+     },
+     {
+      "name": "generate-prints-stop-token",
+      "fails_stage": "generate",
+      "why": "Prints the stop token as part of the output"
+     },
+     {
+      "name": "gguf-alignment-ignored",
+      "fails_stage": "gguf",
+      "why": "Always aligns the tensor data to 32 bytes, ignoring general.alignment"
+     },
+     {
+      "name": "gguf-strings-not-escaped",
+      "fails_stage": "gguf",
+      "why": "Prints string values as they are, so a newline in a string breaks the line"
+     },
+     {
+      "name": "gguf-u64-as-signed",
+      "fails_stage": "gguf",
+      "why": "Prints unsigned integers as signed, so values above 2^63 come out negative"
+     },
+     {
+      "name": "kernels-matvec-first-scale",
+      "fails_stage": "kernels",
+      "why": "Uses the scale of a row's first block for every block of the row"
+     },
+     {
+      "name": "kernels-rmsnorm-sum",
+      "fails_stage": "kernels",
+      "why": "Divides by the root of the sum of squares instead of their mean"
+     },
+     {
+      "name": "kernels-rope-interleaved",
+      "fails_stage": "kernels",
+      "why": "Rotates neighbouring pairs (2k, 2k+1), the GPT-J layout, instead of k with k + head_dim/2"
+     },
+     {
+      "name": "kernels-softmax-no-max",
+      "fails_stage": "kernels",
+      "why": "Takes exp of the raw values, which overflows for large inputs"
+     },
+     {
+      "name": "layer-no-qk-norm",
+      "fails_stage": "layer",
+      "why": "Skips Qwen3's RMSNorm on each query and key head"
+     },
+     {
+      "name": "layer-rope-theta-10000",
+      "fails_stage": "layer",
+      "why": "Uses the usual rotary base 10000 instead of the file's 1000000"
+     },
+     {
+      "name": "layer-wrong-kv-head",
+      "fails_stage": "layer",
+      "why": "In the model, query head h reads key-value head h % 8 instead of h / 2"
+     },
+     {
+      "name": "logits-no-final-norm",
+      "fails_stage": "logits",
+      "why": "Skips the final RMSNorm before the output matrix"
+     },
+     {
+      "name": "prefill-one-token-at-a-time",
+      "fails_stage": "prefill",
+      "why": "Runs the prompt through the model one token at a time"
+     },
+     {
+      "name": "sample-temperature-first",
+      "fails_stage": "sample",
+      "why": "Applies the temperature before top-p and min-p instead of last"
+     },
+     {
+      "name": "sample-top-p-stops-short",
+      "fails_stage": "sample",
+      "why": "Top-p keeps the tokens before the one that reaches p, not that one too"
+     },
+     {
+      "name": "simd-float-loop",
+      "fails_stage": "simd",
+      "why": "Turns every weight and input into a float and multiplies one pair at a time"
+     },
+     {
+      "name": "split-no-contractions",
+      "fails_stage": "split",
+      "why": "Leaves out the contractions ('s, 't, 're ...), the first part of the pattern"
+     },
+     {
+      "name": "split-space-run-whole",
+      "fails_stage": "split",
+      "why": "Takes a whole run of spaces, instead of leaving the last one for the next word"
+     },
+     {
+      "name": "split-stops-at-first-newline",
+      "fails_stage": "split",
+      "why": "Ends white space at the first newline instead of the last one"
+     },
+     {
+      "name": "threads-ignored",
+      "fails_stage": "threads",
+      "why": "set_threads does nothing: every matvec runs on one thread"
+     },
+     {
+      "name": "tokens-detokenize-vocab-text",
+      "fails_stage": "tokens",
+      "why": "detokenize prints the vocabulary strings as they are, without mapping their characters back to bytes"
+     },
+     {
+      "name": "tokens-merge-first-pair",
+      "fails_stage": "tokens",
+      "why": "Merges the first pair that has any merge, not the pair with the lowest rank"
+     },
+     {
+      "name": "tokens-no-special-tokens",
+      "fails_stage": "tokens",
+      "why": "Never looks for special tokens such as <|im_start|> in the text"
+     },
+     {
+      "name": "weights-f16-subnormal-zero",
+      "fails_stage": "weights",
+      "why": "Turns subnormal half floats into zero"
+     },
+     {
+      "name": "weights-q8-row-offset",
+      "fails_stage": "weights",
+      "why": "Moves to row R of a q8_0 tensor by R * length bytes, forgetting that 32 values take 34 bytes"
+     },
+     {
+      "name": "weights-q8-scale-as-bf16",
+      "fails_stage": "weights",
+      "why": "Reads the q8_0 block scale as a bfloat16 instead of a half float"
+     }
+    ]
+   }
+  },
+  {
+   "slug": "msg-bus",
+   "title": "Build a low-latency message bus",
+   "summary": "Write lock-free queues in C++ and measure them in nanoseconds, then a TCP broker that routes by topic and shrugs off slow clients.",
+   "language": "C++",
+   "checked_against": [
+    "rigtorp queues",
+    "nats-server"
+   ],
+   "parts": [
+    {
+     "title": "One queue, two threads",
+     "from": 1
+    },
+    {
+     "title": "Many threads",
+     "from": 5
+    },
+    {
+     "title": "Over the network",
+     "from": 9
+    }
+   ],
+   "stages_total": 12,
+   "stages": [
+    {
+     "n": 1,
+     "id": "ring",
+     "title": "A ring buffer",
+     "summary": "Store items in a fixed circle of slots.",
+     "command": "compiled by the test with bus.hpp",
+     "part": "One queue, two threads",
+     "has_lesson": true,
+     "reading": 4
+    },
+    {
+     "n": 2,
+     "id": "spsc",
+     "title": "Two threads, one queue",
+     "summary": "Share the ring safely with atomics.",
+     "command": "compiled by the test with bus.hpp",
+     "part": "One queue, two threads",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 3,
+     "id": "fast",
+     "title": "Make it fast",
+     "summary": "Match a well-known lock-free queue, rigtorp::SPSCQueue, on your own machine.",
+     "command": "compiled by the test with bus.hpp",
+     "part": "One queue, two threads",
+     "has_lesson": true,
+     "reading": 6
+    },
+    {
+     "n": 4,
+     "id": "latency",
+     "title": "Measure in nanoseconds",
+     "summary": "Count how long things take, and report percentiles.",
+     "command": "compiled by the test with bus.hpp",
+     "part": "One queue, two threads",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 5,
+     "id": "mpsc",
+     "title": "Many writers",
+     "summary": "Let several threads add at once without a lock.",
+     "command": "compiled by the test with bus.hpp",
+     "part": "Many threads",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 6,
+     "id": "broadcast",
+     "title": "One to many",
+     "summary": "Let every subscriber see every message.",
+     "command": "compiled by the test with bus.hpp",
+     "part": "Many threads",
+     "has_lesson": true,
+     "reading": 4
+    },
+    {
+     "n": 7,
+     "id": "topics",
+     "title": "Topics and bytes",
+     "summary": "Send messages of any size on named topics.",
+     "command": "compiled by the test with bus.hpp",
+     "part": "Many threads",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 8,
+     "id": "slow",
+     "title": "Never wait for the slow",
+     "summary": "Drop for one slow reader and count it.",
+     "command": "compiled by the test with bus.hpp",
+     "part": "Many threads",
+     "has_lesson": true,
+     "reading": 4
+    },
+    {
+     "n": 9,
+     "id": "frames",
+     "title": "Talk over TCP",
+     "summary": "Read and write frames on a socket.",
+     "command": ".build/bus.exe serve PORT",
+     "part": "Over the network",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 10,
+     "id": "route",
+     "title": "Route by topic",
+     "summary": "Deliver each message to its subscribers.",
+     "command": ".build/bus.exe serve PORT",
+     "part": "Over the network",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 11,
+     "id": "backpressure",
+     "title": "Slow clients",
+     "summary": "Never let one client hold up the others.",
+     "command": ".build/bus.exe serve PORT",
+     "part": "Over the network",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 12,
+     "id": "measure",
+     "title": "Measure it all",
+     "summary": "Report throughput and latency, then a final check.",
+     "command": ".build/bus.exe bench",
+     "part": "Over the network",
+     "has_lesson": true,
+     "reading": 5
+    }
+   ],
+   "has_future": true,
+   "trust": {
+    "reference_stages": 12,
+    "broken_versions": [
+     {
+      "name": "backpressure-blocking-send",
+      "fails_stage": "backpressure",
+      "why": "Client sockets stay in blocking mode, so one client that does not read stalls the whole broker"
+     },
+     {
+      "name": "backpressure-outbox-limit-4-kib",
+      "fails_stage": "backpressure",
+      "why": "Drops any client with more than 4 KiB waiting, which also drops clients that are only a little behind"
+     },
+     {
+      "name": "backpressure-outbox-never-limited",
+      "fails_stage": "backpressure",
+      "why": "Never drops a client, however much data is waiting for it"
+     },
+     {
+      "name": "backpressure-stops-reading-while-a-client-is-behind",
+      "fails_stage": "backpressure",
+      "why": "Stops reading from everybody while any client has more than 64 KiB waiting, and never drops it"
+     },
+     {
+      "name": "broadcast-allows-n-plus-1-behind",
+      "fails_stage": "broadcast",
+      "why": "Uses > instead of >= when checking how far behind the slowest subscriber is, overwriting one unread message"
+     },
+     {
+      "name": "broadcast-max-8-subscribers",
+      "fails_stage": "broadcast",
+      "why": "Has room for 8 subscribers, not 16"
+     },
+     {
+      "name": "broadcast-publish-before-write",
+      "fails_stage": "broadcast",
+      "why": "try_publish makes the message visible before it is written into its slot"
+     },
+     {
+      "name": "broadcast-waits-only-for-first-subscriber",
+      "fails_stage": "broadcast",
+      "why": "try_publish looks at the first subscriber only, so a slow second subscriber is overwritten"
+     },
+     {
+      "name": "fast-mutex-in-ring",
+      "fails_stage": "fast",
+      "why": "Wraps every try_push and try_pop in a std::mutex: correct but no faster than a locked queue"
+     },
+     {
+      "name": "fast-seq-cst",
+      "fails_stage": "fast",
+      "why": "Every load and store in Ring uses memory_order_seq_cst, the default, so each publish is a full fence"
+     },
+     {
+      "name": "fast-yield-when-blocked",
+      "fails_stage": "fast",
+      "why": "Calls std::this_thread::yield() whenever the ring is full or empty, to be nice to other threads"
+     },
+     {
+      "name": "frames-bad-frame-stops-broker",
+      "fails_stage": "frames",
+      "why": "After a bad frame it sends E and then shuts the whole broker down"
+     },
+     {
+      "name": "frames-frame-split-not-handled",
+      "fails_stage": "frames",
+      "why": "Parses each recv() as if it held whole frames and throws away a partial frame at the end"
+     },
+     {
+      "name": "frames-ignores-end-of-stdin",
+      "fails_stage": "frames",
+      "why": "Runs until an X frame only and does not notice that its standard input ended"
+     },
+     {
+      "name": "frames-limit-32-clients",
+      "fails_stage": "frames",
+      "why": "Accepts only 32 clients at a time and closes the rest at once"
+     },
+     {
+      "name": "frames-no-length-limit",
+      "fails_stage": "frames",
+      "why": "Never checks the upper limit of the frame length and waits for the whole body"
+     },
+     {
+      "name": "frames-topics-not-checked",
+      "fails_stage": "frames",
+      "why": "Accepts any topic in S, U and P frames"
+     },
+     {
+      "name": "frames-unknown-kind-ignored",
+      "fails_stage": "frames",
+      "why": "Silently ignores frames of an unknown kind instead of answering E"
+     },
+     {
+      "name": "frames-x-with-body-stops",
+      "fails_stage": "frames",
+      "why": "An X frame stops the broker even when it has a body"
+     },
+     {
+      "name": "latency-clamps-large-values",
+      "fails_stage": "latency",
+      "why": "Values of 2^20 and above all land in the last exact slot"
+     },
+     {
+      "name": "latency-coarse-buckets",
+      "fails_stage": "latency",
+      "why": "Above 2^20 it keeps only 8 buckets per power of two, so answers are off by up to 12 percent"
+     },
+     {
+      "name": "latency-empty-min-is-garbage",
+      "fails_stage": "latency",
+      "why": "min() of an empty Histogram returns the largest number instead of 0"
+     },
+     {
+      "name": "latency-now-in-microseconds",
+      "fails_stage": "latency",
+      "why": "now_ns() counts microseconds, not nanoseconds"
+     },
+     {
+      "name": "latency-rank-rounds-down",
+      "fails_stage": "latency",
+      "why": "percentile truncates p*count/100 instead of rounding up, so it returns the value one rank too low"
+     },
+     {
+      "name": "latency-stores-every-value",
+      "fails_stage": "latency",
+      "why": "Keeps every recorded value in a vector and sorts it, so memory grows with the count"
+     },
+     {
+      "name": "measure-bench-colon-format",
+      "fails_stage": "measure",
+      "why": "Prints `name: N` with a colon"
+     },
+     {
+      "name": "measure-bench-per-millisecond",
+      "fails_stage": "measure",
+      "why": "Reports messages per millisecond instead of per second"
+     },
+     {
+      "name": "measure-bench-wrong-name",
+      "fails_stage": "measure",
+      "why": "Prints spsc_msgs_per_s instead of spsc_msgs_per_sec"
+     },
+     {
+      "name": "measure-percentiles-swapped",
+      "fails_stage": "measure",
+      "why": "Prints percentile(99) as p50 and percentile(50) as p99"
+     },
+     {
+      "name": "measure-pingpong-in-one-thread",
+      "fails_stage": "measure",
+      "why": "The 'ping-pong' pushes and pops on one thread, so it measures a function call, not a thread to thread trip"
+     },
+     {
+      "name": "measure-sleep-poll",
+      "fails_stage": "measure",
+      "why": "The broker loop calls select() with no wait and sleeps 1 ms between looks, instead of letting select() wait for the sockets"
+     },
+     {
+      "name": "mpsc-check-then-claim-counter",
+      "fails_stage": "mpsc",
+      "why": "Checks for room and then claims a slot in two separate steps, and counts finished writes instead of marking each slot"
+     },
+     {
+      "name": "mpsc-claimed-slot-read-too-early",
+      "fails_stage": "mpsc",
+      "why": "The consumer reads a slot as soon as a producer has claimed it, before the producer has written the item"
+     },
+     {
+      "name": "mpsc-mutex-in-mpsc",
+      "fails_stage": "mpsc",
+      "why": "MpscQueue is a mutex around a plain array"
+     },
+     {
+      "name": "mpsc-ring-used-for-mpsc",
+      "fails_stage": "mpsc",
+      "why": "MpscQueue is just the single-producer Ring, so two producers race on the same index"
+     },
+     {
+      "name": "ring-capacity-n-minus-1",
+      "fails_stage": "ring",
+      "why": "Treats the ring as full when it holds N-1 items, so it holds only N-1"
+     },
+     {
+      "name": "ring-last-item-stuck",
+      "fails_stage": "ring",
+      "why": "try_pop reports empty while one item is left, so the last item can never be taken out"
+     },
+     {
+      "name": "ring-no-static-assert",
+      "fails_stage": "ring",
+      "why": "Accepts any N, so Ring<int, 6> compiles and silently misbehaves"
+     },
+     {
+      "name": "ring-size-after-wrap",
+      "fails_stage": "ring",
+      "why": "size() subtracts the slot numbers instead of the counts, so it is wrong after the indices wrap"
+     },
+     {
+      "name": "route-double-subscribe-delivers-twice",
+      "fails_stage": "route",
+      "why": "Subscribing twice to a topic delivers each message twice"
+     },
+     {
+      "name": "route-no-echo-to-sender",
+      "fails_stage": "route",
+      "why": "A client never gets its own publishes back, even when subscribed"
+     },
+     {
+      "name": "route-payload-cut-at-zero-byte",
+      "fails_stage": "route",
+      "why": "Treats the payload as text, so a 0 byte ends the message early"
+     },
+     {
+      "name": "route-sends-to-everyone",
+      "fails_stage": "route",
+      "why": "Publishes go to every connected client, subscribed or not"
+     },
+     {
+      "name": "route-unsubscribe-ignored",
+      "fails_stage": "route",
+      "why": "U frames are read but do nothing"
+     },
+     {
+      "name": "slow-checks-only-header-room",
+      "fails_stage": "slow",
+      "why": "Looks for room for the 4 byte length only, then writes the payload over unread messages"
+     },
+     {
+      "name": "slow-dropped-counted-as-reached",
+      "fails_stage": "slow",
+      "why": "publish returns the number of subscribers it tried, including the ones that skipped the message"
+     },
+     {
+      "name": "slow-dropped-never-counted",
+      "fails_stage": "slow",
+      "why": "Skips the message for a full subscriber but never adds to dropped()"
+     },
+     {
+      "name": "slow-one-full-ring-skips-everyone",
+      "fails_stage": "slow",
+      "why": "If any subscriber's ring is full the message is skipped for all subscribers of that topic"
+     },
+     {
+      "name": "slow-publish-waits-for-room",
+      "fails_stage": "slow",
+      "why": "publish spins until every subscriber has room, so a stuck subscriber blocks the publisher"
+     },
+     {
+      "name": "spsc-plain-indices",
+      "fails_stage": "spsc",
+      "why": "head and tail are ordinary integers, not atomics"
+     },
+     {
+      "name": "spsc-publish-before-write",
+      "fails_stage": "spsc",
+      "why": "try_push moves the head index forward before the item is written into the slot"
+     },
+     {
+      "name": "topics-no-topic-check",
+      "fails_stage": "topics",
+      "why": "Accepts any topic text"
+     },
+     {
+      "name": "topics-payload-cut-at-zero-byte",
+      "fails_stage": "topics",
+      "why": "Treats the payload as a C string, so it stops at the first 0 byte"
+     },
+     {
+      "name": "topics-payload-limit-off-by-one",
+      "fails_stage": "topics",
+      "why": "Refuses payloads of exactly 65536 bytes"
+     },
+     {
+      "name": "topics-prefix-match",
+      "fails_stage": "topics",
+      "why": "publish also reaches subscribers whose topic starts with the published topic"
+     },
+     {
+      "name": "topics-ring-size-rounded-down",
+      "fails_stage": "topics",
+      "why": "Rounds the ring size down to a power of two instead of up"
+     },
+     {
+      "name": "topics-topic-65-allowed",
+      "fails_stage": "topics",
+      "why": "Allows topics of up to 100 characters"
+     }
+    ]
+   }
+  }
+ ]
+}

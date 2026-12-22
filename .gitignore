@@ -7,3 +7,7 @@ dist/
 .wrangler/
 node_modules/
 solutions/
+
+web/node_modules/
+web/**/dist/
+web/**/.astro/

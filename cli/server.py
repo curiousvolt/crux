@@ -9,6 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
+import catalog
 import progress
 from progress import CruxError
 
@@ -222,6 +223,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def route(self, method, path):
         parts = path.strip("/").split("/")[1:]  # drop "api"
+        if parts[:1] == ["v1"]:  # /api/v1/... is the versioned address; /api/... stays as an alias
+            parts = parts[1:]
+        if parts == ["catalog"]:
+            return self.only("GET", method, catalog.build_catalog)
         if parts == ["guide"]:
             return self.only("GET", method, api_guide)
         if parts == ["courses"]:

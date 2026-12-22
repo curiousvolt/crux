@@ -1,0 +1,81 @@
+/* Crux colour tokens. Generated from the Figma file "Crux v2" (collection Crux/Theme, modes Dark and Light).
+   Dark is the default. Set data-theme="light" or "dark" on <html> to force one; with no attribute the
+   visitor's system setting decides. Use var(--c-name) everywhere; never write a colour value in a component. */
+
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --c-bg: #09090b;
+  --c-surface: #101013;
+  --c-surface-2: #16161a;
+  --c-line: #1f1f24;
+  --c-line-strong: #2e2e35;
+  --c-text: #f4f4f5;
+  --c-body: #a8a8b3;
+  --c-dim: #74747e;
+  --c-faint: #45454d;
+  --c-accent: #f5a524;
+  --c-accent-ink: #1a1203;
+  --c-accent-text: #f5a524;
+  --c-accent-soft: #f5a5241f;
+  --c-ok: #3dd68c;
+  --c-ok-soft: #3dd68c1f;
+  --c-bad: #f0605d;
+  --c-bad-soft: #f0605d1f;
+  --c-dot: #3a3a42;
+  --c-code-bg: #0d0d10;
+  --c-inverse-bg: #f4f4f5;
+  --c-inverse-text: #09090b;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --c-bg: #fafaf8;
+  --c-surface: #ffffff;
+  --c-surface-2: #f3f3ef;
+  --c-line: #e6e6e0;
+  --c-line-strong: #d2d2ca;
+  --c-text: #111113;
+  --c-body: #55555e;
+  --c-dim: #85858e;
+  --c-faint: #b8b8be;
+  --c-accent: #e8940f;
+  --c-accent-ink: #1a1203;
+  --c-accent-text: #a85f00;
+  --c-accent-soft: #e8940f1f;
+  --c-ok: #119b5c;
+  --c-ok-soft: #119b5c1a;
+  --c-bad: #d23a37;
+  --c-bad-soft: #d23a371a;
+  --c-dot: #c9c9c0;
+  --c-code-bg: #f1f1ec;
+  --c-inverse-bg: #111113;
+  --c-inverse-text: #fafaf8;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) {
+    color-scheme: light;
+    --c-bg: #fafaf8;
+    --c-surface: #ffffff;
+    --c-surface-2: #f3f3ef;
+    --c-line: #e6e6e0;
+    --c-line-strong: #d2d2ca;
+    --c-text: #111113;
+    --c-body: #55555e;
+    --c-dim: #85858e;
+    --c-faint: #b8b8be;
+    --c-accent: #e8940f;
+    --c-accent-ink: #1a1203;
+    --c-accent-text: #a85f00;
+    --c-accent-soft: #e8940f1f;
+    --c-ok: #119b5c;
+    --c-ok-soft: #119b5c1a;
+    --c-bad: #d23a37;
+    --c-bad-soft: #d23a371a;
+    --c-dot: #c9c9c0;
+    --c-code-bg: #f1f1ec;
+    --c-inverse-bg: #111113;
+    --c-inverse-text: #fafaf8;
+  }
+}
