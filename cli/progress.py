@@ -95,6 +95,30 @@ def load_progress():
     return data
 
 
+def validate_progress(data):
+    """Check an imported progress file. Raises CruxError (400) if it is not one this version can read."""
+    if not isinstance(data, dict) or data.get("version") != 1 or not isinstance(data.get("courses"), dict):
+        raise CruxError('That is not a Crux progress file: it needs "version": 1 and a "courses" object.', 400)
+    for slug, entry in data["courses"].items():
+        if not isinstance(slug, str) or not NAME_RE.match(slug) or not isinstance(entry, dict):
+            raise CruxError(f"Bad course entry: {slug!r}.", 400)
+        stages = entry.get("stages", {})
+        if not isinstance(stages, dict):
+            raise CruxError(f"Bad stages for {slug}.", 400)
+        folder = entry.get("solution_dir")
+        if folder is not None and not isinstance(folder, str):
+            raise CruxError(f"Bad solution_dir for {slug}.", 400)
+        for stage_id, state in stages.items():
+            if not NAME_RE.match(str(stage_id)) or not isinstance(state, dict):
+                raise CruxError(f"Bad stage entry: {slug}/{stage_id}.", 400)
+            if state.get("status") not in (None, "passed", "current", "locked"):
+                raise CruxError(f"Bad status for {slug}/{stage_id}.", 400)
+            attempts = state.get("attempts", 0)
+            if not isinstance(attempts, int) or isinstance(attempts, bool) or attempts < 0:
+                raise CruxError(f"Bad attempts for {slug}/{stage_id}.", 400)
+    return data
+
+
 def save_progress(data):
     """Write to a temporary file, then replace, so a crash never leaves half a file."""
     folder = data_dir()

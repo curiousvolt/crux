@@ -152,6 +152,26 @@ def api_test(slug, body):
     return progress.run_tests(slug, solution_dir, stage_id)
 
 
+def api_export():
+    """Everything Crux keeps on the server side, for the learner to save. Notes live in the browser and are added by the UI."""
+    return {"crux_export": 1, "progress": progress.load_progress()}
+
+
+def api_import(body):
+    data = body.get("progress")
+    with progress.LOCK:
+        progress.save_progress(progress.validate_progress(data))
+    return {"ok": True, "courses": len(data["courses"])}
+
+
+def api_reset(body):
+    if body.get("confirm") != "reset":
+        raise CruxError('Send {"confirm": "reset"} to clear all progress.', 400)
+    with progress.LOCK:
+        progress.save_progress({"version": 1, "courses": {}})
+    return {"ok": True}
+
+
 # ---------- HTTP ----------
 
 class Handler(BaseHTTPRequestHandler):
@@ -225,6 +245,12 @@ class Handler(BaseHTTPRequestHandler):
         parts = path.strip("/").split("/")[1:]  # drop "api"
         if parts[:1] == ["v1"]:  # /api/v1/... is the versioned address; /api/... stays as an alias
             parts = parts[1:]
+        if parts == ["export"]:
+            return self.only("GET", method, api_export)
+        if parts in (["import"], ["reset"]):
+            if method != "POST":
+                raise CruxError("Method not allowed.", 405)
+            return (api_import if parts == ["import"] else api_reset)(self.read_json_body())
         if parts == ["catalog"]:
             return self.only("GET", method, catalog.build_catalog)
         if parts == ["guide"]:

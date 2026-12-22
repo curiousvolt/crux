@@ -34,7 +34,7 @@ def build(out):
     out.mkdir(exist_ok=True)
     for child in out.iterdir():
         shutil.rmtree(child) if child.is_dir() else child.unlink()
-    shutil.copytree(ROOT / "ui", out, dirs_exist_ok=True)
+    shutil.copytree(ROOT / "site" / "legacy-ui", out, dirs_exist_ok=True)  # the read-only copy of the old app, kept until the new site replaces it
 
     index = out / "index.html"
     html = index.read_text(encoding="utf-8")

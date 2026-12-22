@@ -371,6 +371,23 @@ class ApiTests(Base):
         self.assertEqual(self.call("POST", "/api/v1/catalog", {})[0], 405)
         self.assertEqual(self.call("GET", "/api/v1/nothing")[0], 404)
 
+    def test_export_import_reset(self):
+        status, data = self.call("GET", "/api/v1/export")
+        self.assertEqual((status, data["crux_export"]), (200, 1))
+        mine = {"version": 1, "courses": {"fake": {"solution_dir": None, "stages": {"alpha": {"status": "passed", "attempts": 3}}}}}
+        self.assertEqual(self.call("POST", "/api/v1/import", {"progress": mine})[1], {"ok": True, "courses": 1})
+        status, data = self.call("GET", "/api/v1/courses/fake")
+        self.assertEqual([s["status"] for s in data["stages"]][:2], ["passed", "current"])
+        for bad in ({"version": 2, "courses": {}}, {"version": 1, "courses": {"../x": {}}},
+                    {"version": 1, "courses": {"fake": {"stages": {"alpha": {"attempts": -1}}}}},
+                    {"version": 1, "courses": {"fake": {"stages": {"alpha": {"status": "hacked"}}}}}, "nope"):
+            self.assertEqual(self.call("POST", "/api/v1/import", {"progress": bad})[0], 400, bad)
+        self.assertEqual(self.call("POST", "/api/v1/reset", {})[0], 400)
+        self.assertEqual(self.call("POST", "/api/v1/reset", {"confirm": "reset"})[1], {"ok": True})
+        status, data = self.call("GET", "/api/v1/courses/fake")
+        self.assertEqual(data["stages"][0]["status"], "current")
+        self.assertEqual(self.call("GET", "/api/v1/reset")[0], 405)
+
     def test_stage_detail_and_locked(self):
         status, data = self.call("GET", "/api/courses/fake/stages/alpha")
         self.assertEqual(status, 200)
