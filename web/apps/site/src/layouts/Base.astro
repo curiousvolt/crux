@@ -34,6 +34,11 @@ const full = title === "Crux" ? "Crux · Build the real thing" : `${title} · Cr
           try { localStorage.setItem("crux-theme", next); } catch (e) {}
         });
       });
+      document.querySelectorAll(".prose pre").forEach(function (pre) {
+        var b = document.createElement("button"); b.type = "button"; b.className = "copy-code"; b.textContent = "copy"; b.setAttribute("aria-label", "Copy code");
+        b.addEventListener("click", function () { var c = pre.querySelector("code"); navigator.clipboard && navigator.clipboard.writeText((c || pre).textContent).then(function () { b.textContent = "copied"; setTimeout(function () { b.textContent = "copy"; }, 1400); }); });
+        pre.appendChild(b);
+      });
       document.querySelectorAll("[data-copy]").forEach(function (b) {
         b.addEventListener("click", function () {
           navigator.clipboard && navigator.clipboard.writeText(b.getAttribute("data-copy")).then(function () {

@@ -1,7 +1,7 @@
 ---
 import Base from "../../../layouts/Base.astro";
 import { courses, installCommand } from "../../../data/catalog";
-import { lessonHtml } from "../../../data/lessons";
+import { lessonHtml, readingFor } from "../../../data/lessons";
 export function getStaticPaths() {
   return courses.flatMap((course) => course.stages.map((stage, i) => ({
     params: { slug: course.slug, stage: stage.id },
@@ -11,6 +11,8 @@ export function getStaticPaths() {
 const { course, stage, prev, next } = Astro.props;
 const html = lessonHtml(course.slug, stage.id);
 const cmd = installCommand(course.slug);
+const reading = readingFor(course.slug, stage.id);
+const key = `${course.slug}/${stage.id}`;
 ---
 <Base title={`${stage.title} · ${course.title}`} description={stage.summary}>
   <section class="band phead"><div class="dots"></div><div class="col">
@@ -22,9 +24,35 @@ const cmd = installCommand(course.slug);
   <section class="band cbody"><div class="col">
     <article class="article"><div class="prose" set:html={html ?? "<p>This stage has no written lesson yet.</p>"} /></article>
     <aside class="aside lesson-aside"><div class="stick">
+      <div class="box"><span class="label">Do this on your computer</span><span class="cmd"><span class="ps">$</span><code>{cmd}</code><button type="button" data-copy={cmd}>copy</button></span><p>Tests, hints and your progress live in the local app. This page is the lesson.</p></div>
+      <div class="box notes" data-key={key}>
+        <div class="row"><span class="label">Your notes</span><span class="saved mono" data-saved>saved in this browser</span></div>
+        <textarea data-note rows="5" placeholder="What clicked, what broke, what to try next." aria-label="Your notes for this stage"></textarea>
+        <div class="row"><button type="button" class="btn btn-secondary sm" data-export>Download .md</button><button type="button" class="btn btn-secondary sm" data-clear>Clear</button></div>
+      </div>
+      {reading.length > 0 && <div class="box"><span class="label">Read first</span>{reading.map((r) => <p class="rd"><a href={r.url} rel="noopener noreferrer">{r.title} ↗</a><span>{r.where}</span></p>)}</div>}
+      <div class="box stages-box"><span class="label">All stages · {course.title.replace(/^Build (a |an |your own )?/, "")}</span>
+        <nav class="mini">{course.stages.map((s2) => <a href={`/courses/${course.slug}/${s2.id}`} aria-current={s2.id === stage.id ? "page" : undefined}><i>{String(s2.n).padStart(2, "0")}</i>{s2.title}</a>)}</nav>
+        <div class="pn">{prev ? <a class="btn btn-secondary sm" href={`/courses/${course.slug}/${prev.id}`}>← Prev</a> : <span></span>}{next && <a class="btn btn-secondary sm" href={`/courses/${course.slug}/${next.id}`}>Next →</a>}</div>
+      </div>
+    </div></aside>
+  </div><i class="plus l"></i><i class="plus r"></i></section>
+  <section class="band cbody"><div class="col">
+    <article class="article"><div class="prose" set:html={html ?? "<p>This stage has no written lesson yet.</p>"} /></article>
+    <aside class="aside lesson-aside"><div class="stick">
       <div class="box"><span class="label">Do this on your computer</span><span class="cmd"><span class="ps">$</span><code>{cmd}</code><button type="button" data-copy={cmd}>copy</button></span><p>Tests, hints and your notes live in the local app. The website only shows the lesson.</p></div>
       {stage.reading > 0 && <div class="box"><span class="label">Read first</span><p>{stage.reading} {stage.reading === 1 ? "reading" : "readings"} come with this stage in the app.</p></div>}
       <div class="box"><span class="label">Stages</span>{prev && <p><a href={`/courses/${course.slug}/${prev.id}`}>← {prev.title}</a></p>}{next && <p><a href={`/courses/${course.slug}/${next.id}`}>{next.title} →</a></p>}</div>
     </div></aside>
   </div><i class="plus l"></i><i class="plus r"></i></section>
+  <script is:inline>
+    (function () {
+      var box = document.querySelector(".notes"); if (!box) return;
+      var k = "crux-note:" + box.getAttribute("data-key"), ta = box.querySelector("[data-note]"), st = box.querySelector("[data-saved]"), t;
+      try { ta.value = localStorage.getItem(k) || ""; } catch (e) { st.textContent = "notes need browser storage"; ta.disabled = true; }
+      ta.addEventListener("input", function () { st.textContent = "saving…"; clearTimeout(t); t = setTimeout(function () { try { localStorage.setItem(k, ta.value); st.textContent = "saved in this browser"; } catch (e) { st.textContent = "could not save"; } }, 350); });
+      box.querySelector("[data-clear]").addEventListener("click", function () { if (ta.value && !confirm("Clear your notes for this stage?")) return; ta.value = ""; try { localStorage.removeItem(k); } catch (e) {} st.textContent = "cleared"; });
+      box.querySelector("[data-export]").addEventListener("click", function () { var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([ta.value], { type: "text/markdown" })); a.download = box.getAttribute("data-key").replace("/", "-") + "-notes.md"; a.click(); URL.revokeObjectURL(a.href); });
+    })();
+  </script>
 </Base>
