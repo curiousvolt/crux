@@ -1,6 +1,6 @@
 /* Crux public site. Built from the Figma frames: a 1200px blueprint column with hairlines down both sides,
    full-width section rules, and "+" marks where they cross. Colours come from the design tokens. */
-:root { --col: 1200px; --edge: max(24px, calc((100vw - var(--col)) / 2)); }
+:root { --col: 1320px; --edge: max(24px, calc((100vw - var(--col)) / 2)); }
 body { overflow-x: hidden; }
 .skip { position: absolute; left: -999px; top: 8px; background: var(--c-inverse-bg); color: var(--c-inverse-text); padding: 8px 12px; border-radius: 8px; z-index: 100; }
 .skip:focus { left: 8px; }
@@ -39,7 +39,7 @@ body { overflow-x: hidden; }
 .plus { position: absolute; bottom: -7px; width: 13px; height: 13px; z-index: 2; pointer-events: none; }
 .plus::before, .plus::after { content: ""; position: absolute; background: var(--c-dim); }
 .plus::before { left: 6px; top: 0; width: 1px; height: 13px; } .plus::after { top: 6px; left: 0; height: 1px; width: 13px; }
-.plus.l { left: calc(50% - 600px - 6px); } .plus.r { left: calc(50% + 600px - 7px); }
+.plus.l { left: calc(50% - var(--col) / 2 - 6px); } .plus.r { left: calc(50% + var(--col) / 2 - 7px); }
 .dots { position: absolute; inset: 0; z-index: -1; pointer-events: none; background-image: radial-gradient(var(--c-dot) 1px, transparent 1.4px); background-size: 14px 14px; -webkit-mask-image: radial-gradient(ellipse 70% 100% at 62% 0%, #000 20%, transparent 80%); mask-image: radial-gradient(ellipse 70% 100% at 62% 0%, #000 20%, transparent 80%); }
 
 /* text styles */
@@ -114,7 +114,7 @@ body { overflow-x: hidden; }
 .croow .chk { font: 400 11px/1.4 var(--font-mono); color: var(--c-dim); } .croow .go { font-size: 18px; color: var(--c-faint); } .croow.first .go, .croow:hover .go { color: var(--c-text); }
 
 /* cruxie section */
-.tutor .col { display: grid; grid-template-columns: 560px minmax(0, 1fr); }
+.tutor .col { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); }
 .tutor .left { padding: 80px 56px; border-right: 1px solid var(--c-line); display: flex; flex-direction: column; align-items: flex-start; gap: 24px; }
 .tutor .left .h-md { font-size: 44px; line-height: 1.08; }
 .checks { display: flex; flex-direction: column; gap: 14px; } .checks div { display: flex; gap: 12px; font: 400 15px/1.5 var(--font-sans); color: var(--c-text); } .checks i { font: 400 13px/1.6 var(--font-mono); font-style: normal; color: var(--c-ok); }
@@ -154,7 +154,7 @@ body { overflow-x: hidden; }
 
 /* three-column reading layout (guide, note) */
 .read .col { display: grid; }
-.read.guide .col { grid-template-columns: 260px minmax(0, 1fr) 240px; } .read.note .col { grid-template-columns: 260px minmax(0, 1fr) 260px; }
+.read.guide .col { grid-template-columns: 240px minmax(0, 1fr) 220px; } .read.note .col { grid-template-columns: 250px minmax(0, 1fr) 240px; }
 .nav-col { padding: 32px; border-right: 1px solid var(--c-line); } .toc-col { padding: 32px; border-left: 1px solid var(--c-line); }
 .stick { position: sticky; top: var(--sticky-top); display: flex; flex-direction: column; gap: 22px; }
 .grp { display: flex; flex-direction: column; gap: 4px; } .grp .label { margin-bottom: 6px; }
@@ -162,8 +162,8 @@ body { overflow-x: hidden; }
 .nlist { display: flex; flex-direction: column; gap: 6px; } .nlist a { padding: 10px 12px; border-radius: 8px; } .nlist a i { font: 400 11px/1.6 var(--font-mono); font-style: normal; color: var(--c-faint); } .nlist a[aria-current] i { color: var(--c-accent-text); } .nlist .soon { display: flex; gap: 12px; padding: 10px 12px; font: 400 14px/1.35 var(--font-sans); color: var(--c-faint); } .nlist .soon i { font: 400 11px/1.6 var(--font-mono); font-style: normal; }
 .toc-col .stick { gap: 14px; } .toc-col .stick > a { display: flex; gap: 10px; align-items: center; font: 400 13px/1.3 var(--font-sans); color: var(--c-dim); text-decoration: none; } .toc-col .stick > a::before { content: ""; width: 2px; height: 16px; background: var(--c-line-strong); flex: none; } .toc-col .stick > a:hover { color: var(--c-text); } .toc-col .stick > a[aria-current] { color: var(--c-text); } .toc-col .stick > a[aria-current]::before { background: var(--c-accent); }
 .rough { padding: 16px; background: var(--c-surface); border: 1px solid var(--c-line-strong); border-radius: 10px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; } .rough b { font: 500 14px/1.2 var(--font-sans); color: var(--c-text); } .rough p { margin: 0; font: 400 12px/1.5 var(--font-sans); color: var(--c-body); }
-.article { padding: 56px 72px; min-width: 0; }
-.read .article .prose, .read .article.flow { max-width: 760px; }
+.article { padding: 56px 56px; min-width: 0; }
+.read .article .prose, .read .article.flow { max-width: 820px; }
 .article.flow { display: flex; flex-direction: column; gap: 22px; }
 .byline { display: flex; align-items: center; gap: 12px; padding-bottom: 18px; border-bottom: 1px solid var(--c-line); font: 400 14px/1 var(--font-sans); color: var(--c-dim); } .byline .av { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--c-surface-2); border: 1px solid var(--c-line-strong); font: 400 13px/1 var(--font-mono); color: var(--c-dim); } .byline b { font-weight: 500; color: var(--c-text); }
 .quote { margin: 0; padding: 4px 20px; border-left: 2px solid var(--c-accent); font: 500 20px/1.5 var(--font-sans); letter-spacing: -.01em; color: var(--c-text); }
@@ -187,7 +187,7 @@ body { overflow-x: hidden; }
 .lesson-aside .cmd { height: auto; padding: 10px 12px; } .lesson-aside .cmd code { white-space: normal; word-break: break-all; }
 
 /* responsive */
-@media (max-width: 1240px) { .plus { display: none; } }
+@media (max-width: 1360px) { .plus { display: none; } }
 @media (max-width: 1100px) {
   .h-xl { font-size: 64px; } .h-xl em { font-size: 74px; } .h-lg { font-size: 48px; } .h-md { font-size: 40px; } .cta .h-xl { font-size: 52px; }
   .win-body { grid-template-columns: 200px minmax(0, 1fr); } .tests { display: none; }
@@ -227,3 +227,23 @@ body { overflow-x: hidden; }
 .pn { display: flex; justify-content: space-between; gap: 8px; }
 
 .gh { display: inline-flex; align-items: center; gap: 8px; } .gh-ico { flex: none; } .f-cols a.with-ico { display: inline-flex; align-items: center; gap: 8px; }
+
+/* home course rows without language or progress */
+.croow.slim { grid-template-columns: 15px minmax(0, 1fr) 200px 18px; }
+.croow.more .no { font-size: 16px; color: var(--c-dim); } .croow.more h3 { font-size: 20px; }
+@media (max-width: 1100px) { .croow.slim { grid-template-columns: 15px minmax(0, 1fr) 18px; } .croow.slim .chk { display: none; } }
+@media (max-width: 760px) { .croow.slim { grid-template-columns: 1fr 18px; } .croow.slim .no { display: none; } }
+
+/* lesson page: Read first in the main column, sidebar fills the viewport and scrolls */
+.readfirst { margin: 0 0 32px; padding: 20px; border: 1px solid var(--c-line-strong); border-radius: 12px; background: var(--c-surface); display: flex; flex-direction: column; gap: 14px; }
+.rgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.rcard { display: flex; flex-direction: column; gap: 6px; padding: 14px; border: 1px solid var(--c-line); border-radius: 10px; background: var(--c-bg); text-decoration: none; color: inherit; } .rcard:hover { border-color: var(--c-dim); }
+.rcard b { font: 500 14px/1.35 var(--font-sans); color: var(--c-accent-text); } .rcard span { font: 400 12.5px/1.5 var(--font-sans); color: var(--c-dim); }
+.lesson-aside { padding: 0; }
+.lesson-aside .stick { top: var(--nav-h); height: calc(100vh - var(--nav-h)); max-height: none; overflow: hidden; padding: 20px 24px; gap: 14px; }
+.lesson-aside .stages-box { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.lesson-aside .mini { flex: 1 1 auto; min-height: 0; max-height: none; overflow-y: auto; scrollbar-width: thin; }
+.lesson-aside .notes textarea { min-height: 84px; }
+@media (max-width: 1100px) { .lesson-aside .stick { position: static; height: auto; overflow: visible; } .lesson-aside .mini { max-height: 280px; } }
+.lesson-aside .box .mini a { color: var(--c-body); } .lesson-aside .box .mini a:hover { color: var(--c-text); } .lesson-aside .box .mini a[aria-current] { color: var(--c-text); }
+.lesson-aside .box .pn a { color: var(--c-text); }

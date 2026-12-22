@@ -22,7 +22,9 @@ const key = `${course.slug}/${stage.id}`;
     {stage.part && <span class="tag">{stage.part}</span>}
   </div><i class="plus l"></i><i class="plus r"></i></section>
   <section class="band cbody"><div class="col">
-    <article class="article"><div class="prose" set:html={html ?? "<p>This stage has no written lesson yet.</p>"} /></article>
+    <article class="article">
+      {reading.length > 0 && <section class="readfirst"><span class="label">Read first</span><div class="rgrid">{reading.map((r) => <a class="rcard" href={r.url} rel="noopener noreferrer"><b>{r.title} <span aria-hidden="true">↗</span></b><span>{r.where}</span></a>)}</div></section>}
+      <div class="prose" set:html={html ?? "<p>This stage has no written lesson yet.</p>"} /></article>
     <aside class="aside lesson-aside"><div class="stick">
       <div class="box"><span class="label">Do this on your computer</span><span class="cmd"><span class="ps">$</span><code>{cmd}</code><button type="button" data-copy={cmd}>copy</button></span><p>Tests, hints and your progress live in the local app. This page is the lesson.</p></div>
       <div class="box notes" data-key={key}>
@@ -30,19 +32,10 @@ const key = `${course.slug}/${stage.id}`;
         <textarea data-note rows="5" placeholder="What clicked, what broke, what to try next." aria-label="Your notes for this stage"></textarea>
         <div class="row"><button type="button" class="btn btn-secondary sm" data-export>Download .md</button><button type="button" class="btn btn-secondary sm" data-clear>Clear</button></div>
       </div>
-      {reading.length > 0 && <div class="box"><span class="label">Read first</span>{reading.map((r) => <p class="rd"><a href={r.url} rel="noopener noreferrer">{r.title} ↗</a><span>{r.where}</span></p>)}</div>}
       <div class="box stages-box"><span class="label">All stages · {course.title.replace(/^Build (a |an |your own )?/, "")}</span>
         <nav class="mini">{course.stages.map((s2) => <a href={`/courses/${course.slug}/${s2.id}`} aria-current={s2.id === stage.id ? "page" : undefined}><i>{String(s2.n).padStart(2, "0")}</i>{s2.title}</a>)}</nav>
         <div class="pn">{prev ? <a class="btn btn-secondary sm" href={`/courses/${course.slug}/${prev.id}`}>← Prev</a> : <span></span>}{next && <a class="btn btn-secondary sm" href={`/courses/${course.slug}/${next.id}`}>Next →</a>}</div>
       </div>
-    </div></aside>
-  </div><i class="plus l"></i><i class="plus r"></i></section>
-  <section class="band cbody"><div class="col">
-    <article class="article"><div class="prose" set:html={html ?? "<p>This stage has no written lesson yet.</p>"} /></article>
-    <aside class="aside lesson-aside"><div class="stick">
-      <div class="box"><span class="label">Do this on your computer</span><span class="cmd"><span class="ps">$</span><code>{cmd}</code><button type="button" data-copy={cmd}>copy</button></span><p>Tests, hints and your notes live in the local app. The website only shows the lesson.</p></div>
-      {stage.reading > 0 && <div class="box"><span class="label">Read first</span><p>{stage.reading} {stage.reading === 1 ? "reading" : "readings"} come with this stage in the app.</p></div>}
-      <div class="box"><span class="label">Stages</span>{prev && <p><a href={`/courses/${course.slug}/${prev.id}`}>← {prev.title}</a></p>}{next && <p><a href={`/courses/${course.slug}/${next.id}`}>{next.title} →</a></p>}</div>
     </div></aside>
   </div><i class="plus l"></i><i class="plus r"></i></section>
   <script is:inline>

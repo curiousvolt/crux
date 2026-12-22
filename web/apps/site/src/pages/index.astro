@@ -1,6 +1,7 @@
 ---
 import Base from "../layouts/Base.astro";
-import { courses, catalog, installCommand } from "../data/catalog";
+import { courses, catalog, installCommand, brokenTotal } from "../data/catalog";
+const featured = courses.filter((c) => ["compression", "crash-db", "llm-engine"].includes(c.slug));
 import Demo from "../components/Demo.astro";
 const cmd = installCommand("compression");
 const blurb: Record<string, string> = {
@@ -25,12 +26,12 @@ const hexRows = [
   ["00000090", "0a 84 47 52 bb 83 33 8a 31 9e 62 26 11 b2 fb 06", "|..GR..3.1.b&....|", false],
 ] as const;
 ---
-<Base title="Crux" description="Five hands-on courses where you build a gzip, a crash-proof database, a message bus, an LLM inference engine and an energy calculator for AI agents. Tested on your own machine against the real tools.">
+<Base title="Crux" description="Hands-on courses where you build real systems from scratch, one stage at a time. Every stage is tested on your own machine against the real tool.">
   <section class="band hero"><div class="dots"></div>
     <div class="col">
-      <span class="tag">Open source · Python &amp; C++ · Runs offline</span>
+      <span class="tag">Open source · Runs offline · No account</span>
       <h1 class="h-xl">Build the real thing.<br />Understand the <em>crux.</em></h1>
-      <p class="lead">Five hands-on courses where you build a gzip, a crash-proof database, a message bus, an LLM inference engine and an energy calculator for AI agents. Every stage is checked by tests against the real tool, on your own machine.</p>
+      <p class="lead">Hands-on courses where you build real systems from scratch: a compressor, a database, an inference engine and more. Every stage is checked by tests against the real tool, on your own machine.</p>
       <div class="actions">
         <a class="btn btn-primary" href="#install">Start building <span aria-hidden="true">→</span></a>
         <a class="btn btn-secondary" href="/guide">Read the guide</a>
@@ -46,7 +47,7 @@ const hexRows = [
         <div class="win-bar"><span class="lights"><i></i><i></i><i></i></span><span>crux  /  llm-engine  /  stage 01 · Read the model file</span><span class="run">Run tests <span>⌘ ↵</span></span></div>
         <div class="win-body">
           <div class="rail">
-            <div class="hd"><b>LLM ENGINE</b><span>14 stages · C++</span></div>
+            <div class="hd"><b>LLM ENGINE</b><span>14 stages</span></div>
             {rail.map((t, i) => <div class={`st${i === 0 ? " on" : ""}`}><i>{String(i + 1).padStart(2, "0")}</i>{t}</div>)}
             <div class="more">+ 5 more</div>
           </div>
@@ -75,8 +76,8 @@ const hexRows = [
 
   <section class="band stats"><div class="col">
     <div class="stat"><b>{catalog.stages_total}</b><span>stages, each with tests</span></div>
-    <div class="stat"><b>{courses.length}</b><span>full courses</span></div>
-    <div class="stat"><b>0</b><span>dependencies — stdlib only</span></div>
+    <div class="stat"><b>{brokenTotal}</b><span>broken solutions the tests must catch</span></div>
+    <div class="stat"><b>0</b><span>dependencies to install</span></div>
     <div class="stat"><b>0</b><span>accounts, uploads or telemetry</span></div>
   </div><i class="plus l"></i><i class="plus r"></i></section>
 
@@ -89,7 +90,7 @@ const hexRows = [
     <span class="kw">for</span> b <span class="kw">in</span> open(path, "rb").read():
         counts[b] += 1
     <span class="kw">for</span> v, n <span class="kw">in</span> enumerate(counts):
-        <span class="kw">if</span> n: print(v, n)</pre></div></div><div class="copy"><span class="n">02</span><h3>Write it in your editor</h3><p>Your language, your tools. Python for most courses, C++ for the engine and the message bus. Crux never touches your files.</p></div></div>
+        <span class="kw">if</span> n: print(v, n)</pre></div></div><div class="copy"><span class="n">02</span><h3>Write it in your editor</h3><p>Your language, your editor, your tools. Crux only runs the tests and never touches your files.</p></div></div>
       <div class="cell"><div class="visual"><div class="vcard"><pre>$ python cli/crux.py test
 <span class="pass">✓</span> s01  Count the bytes
 <span class="pass">✓</span> s02  Choose code lengths
@@ -110,21 +111,20 @@ got       01101</span></div></div><div class="copy"><span class="n">03</span><h3
       <div class="cell"><div class="copy"><span class="label">New · Cruxie</span><h3 class="big">Bring your own key</h3><p>Ask questions about the stage you are on. Cruxie reads the lesson and your test output, nothing else, unless you let it.</p></div>
         <div class="provs"><span class="pill">Claude</span><span class="pill">OpenAI</span><span class="pill">Gemini</span><span class="pill">Ollama</span></div></div>
       <div class="cell"><div class="copy"><span class="label">Verified</span><h3 class="big">Checked against the real thing</h3><p>Every course ships a reference solution and deliberately broken ones. Crux runs them all, so the tests catch real mistakes.</p></div>
-        <div class="checked">{courses.map((c) => <div>{c.title}<span>{checked[c.slug]}</span></div>)}</div></div>
+        <div class="checked">{featured.map((c) => <div>{c.title}<span>{checked[c.slug]}</span></div>)}<div>…and every course that comes next<span>always against the real tool</span></div></div></div>
     </div>
   </div><i class="plus l"></i><i class="plus r"></i></section>
 
   <section class="band" id="courses"><div class="col">
-    <div class="sec-head"><span class="label">03 &nbsp;/&nbsp; Courses</span><h2 class="h-md">Five systems. Sixty-four stages.</h2><p class="lead-sm">Pick one. Each opens with a working skeleton and ends with something you can run against the real tool.</p></div>
-    {courses.map((c, i) => (
-      <a class={`croow${i === 0 ? " first" : ""}`} href={`/courses/${c.slug}`}>
+    <div class="sec-head"><span class="label">03 &nbsp;/&nbsp; Courses</span><h2 class="h-md">Pick a system. Build it.</h2><p class="lead-sm">A few good places to start. Each opens with a working skeleton and ends with something you can run against the real tool. More courses are on the way.</p></div>
+    {featured.map((c, i) => (
+      <a class={`croow slim${i === 0 ? " first" : ""}`} href={`/courses/${c.slug}`}>
         <span class="no">{String(i + 1).padStart(2, "0")}</span>
         <div><h3>{c.title}</h3><p>{blurb[c.slug] ?? c.summary}</p></div>
-        <span class="lang">{c.language}</span>
-        <div class="prog"><span>{c.stages_total} stages</span><span class="seg">{Array.from({ length: 12 }, (_, k) => <i style={i === 0 && k < 3 ? "background:var(--c-accent)" : ""}></i>)}</span></div>
         <span class="chk">{checked[c.slug]}</span><span class="go" aria-hidden="true">→</span>
       </a>
     ))}
+    <a class="croow slim more" href="/courses"><span class="no">+</span><div><h3>See every course</h3><p>The full list, with what each one builds and what it is checked against.</p></div><span class="chk"></span><span class="go" aria-hidden="true">→</span></a>
   </div><i class="plus l"></i><i class="plus r"></i></section>
 
   <section class="band tutor"><div class="col">
@@ -144,6 +144,6 @@ got       01101</span></div></div><div class="copy"><span class="n">03</span><h3
     <p class="lead">Fifteen minutes from now you will have a failing test and a clear idea why.</p>
     <div class="actions"><a class="btn btn-primary" href="/courses/compression">Start building <span aria-hidden="true">→</span></a><a class="btn btn-secondary" href="/guide">Read the guide</a></div>
     <span class="cmd"><span class="ps">$</span><code>{cmd}</code><button type="button" data-copy={cmd}>copy</button></span>
-    <p class="lead-sm dim" style="font-size:14px">Needs Python 3.14 and Git. Two courses also need g++. The guide covers each system.</p>
+    <p class="lead-sm dim" style="font-size:14px">The guide lists what you need for each course.</p>
   </div></section>
 </Base>
