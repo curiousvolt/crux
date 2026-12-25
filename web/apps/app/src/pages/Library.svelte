@@ -2,116 +2,103 @@
   import { onMount } from "svelte";
   import { api, message } from "../api";
   import type { CourseCard } from "../types";
-  import Enrol from "../lib/Enrol.svelte";
+  import Texture from "../lib/Texture.svelte";
   let courses = $state<CourseCard[] | null>(null);
   let err = $state("");
   let due = $state<{ course: string; stage: string; n: number; title: string; attempts: number }[]>([]);
-  let slides = $state<{ course: CourseCard; id: string; n: number; title: string }[]>([]);
-  let track: HTMLElement | undefined = $state();
+  let slides = $state<{ course: CourseCard; id: string; n: number; title: string; summary: string }[]>([]);
   let at = $state(0);
-  let q = $state("");
-  let level = $state("");
-  let lang = $state("");
-  const LEVELS = ["Beginner", "Intermediate", "Advanced"];
-  const TRACKS: Record<string, string> = { SDE: "Software engineering", ML: "Machine learning" };
-  const languages = $derived([...new Set((courses ?? []).map((c) => c.language).filter(Boolean))] as string[]);
-  const shown = $derived((courses ?? []).filter((c) => (!lang || c.language === lang) && (!level || c.level === level) &&
-    q.toLowerCase().split(/\s+/).every((w) => [c.slug, c.title, c.summary, c.language, c.track, c.level, ...c.checked_against].join(" ").toLowerCase().includes(w))));
-  // the courses you are working on come first, then everything else by track, easiest first
-  const groups = $derived.by(() => {
-    const rest = shown.filter((x) => !x.enrolled).sort((a, b) => LEVELS.indexOf(a.level) - LEVELS.indexOf(b.level));
-    const tracks = [...new Set(["SDE", "ML", ...rest.map((x) => x.track)])];
-    return [{ title: "Working on", items: shown.filter((x) => x.enrolled) },
-      ...tracks.map((t) => ({ title: TRACKS[t] ?? t, items: rest.filter((x) => x.track === t) }))].filter((g) => g.items.length);
-  });
-  function move(to: number) {
-    at = Math.max(0, Math.min(slides.length - 1, to));
-    track?.scrollTo({ left: at * track.clientWidth, behavior: "smooth" });
-  }
+  const cur = $derived(slides[at]);
+  const newest = $derived((courses ?? []).slice().sort((a, b) => (a.added < b.added ? 1 : a.added > b.added ? -1 : 0)).slice(0, 3));
+
   async function loadDue() { try { due = (await api("/review")).due; } catch { due = []; } }
   async function load() {
     loadDue();
     try {
       const list = (await api("/courses")).courses as CourseCard[];
       courses = list;
+      // the courses you are working on come first; nothing ticked: suggest the shortest course
       const mineOpen = list.filter((c) => c.enrolled && c.stages_passed < c.stages_total).sort((a, b) => b.stages_passed - a.stages_passed);
-      const pick = list.some((c) => c.enrolled) ? mineOpen : [...list].sort((a, b) => a.stages_total - b.stages_total).slice(0, 1); // nothing ticked: suggest the shortest course
+      const pick = list.some((c) => c.enrolled) ? mineOpen : [...list].sort((a, b) => a.stages_total - b.stages_total).slice(0, 1);
       const found = await Promise.all(pick.map(async (course) => {
-        const cur = (await api(`/courses/${course.slug}`)).stages.find((s: any) => s.status === "current");
-        return cur ? { course, id: cur.id, n: cur.n, title: cur.title } : null;
+        const detail = await api(`/courses/${course.slug}`);
+        const cur = detail.stages.find((s: any) => s.status === "current");
+        return cur ? { course, id: cur.id, n: cur.n, title: cur.title, summary: cur.summary } : null;
       }));
       slides = found.filter((x) => x !== null);
-      move(at);
+      at = Math.min(at, Math.max(0, slides.length - 1));
     } catch (e) { err = message(e); }
   }
   onMount(() => { load(); });
-  const mine = $derived(courses?.filter((c) => c.enrolled) ?? []);
-  const total = $derived(mine.reduce((n, c) => n + c.stages_total, 0));
-  const done = $derived(mine.reduce((n, c) => n + c.stages_passed, 0));
+  const passedOf = (c: CourseCard) => (c.stages_total ? c.stages_passed / c.stages_total : 0);
 </script>
 
-<div class="page">
-  <header class="phead tx-dots">
-    <div><p class="eyebrow">Library</p><h1>Pick a system. Build it.</h1>{#if courses}<p class="sub">{mine.length ? `working on ${mine.length} of ${courses.length} courses · ${done} of ${total} stages passed` : `${courses.length} courses · tick the ones you are working on`}</p>{/if}</div>
-    <a class="btn btn-secondary" href="#/guide">Read the guide</a>
-  </header>
-  {#if err}<section class="sec"><p class="bad" role="alert">{err}</p></section>{/if}
-  {#if slides.length}
-    <section class="slider" aria-roledescription="carousel" aria-label="Courses you are working on">
-      <div class="track" bind:this={track} onscroll={() => track && (at = Math.round(track.scrollLeft / track.clientWidth))}>
-        {#each slides as s}
-          <div class="slide resume">
-            <div>
-              <p class="label">{s.course.enrolled ? "Continue" : "Start here"}</p>
-              <h2>{s.course.title}</h2>
-              <p>Stage {String(s.n).padStart(2, "0")} · {s.title}</p>
-              <div class="bar" aria-hidden="true">{#each { length: s.course.stages_total } as _, i}<i class:ok={i < s.course.stages_passed} class:now={i === s.course.stages_passed}></i>{/each}</div>
-            </div>
-            <a class="btn btn-primary" href={`#/c/${s.course.slug}/s/${s.id}`}>{s.course.stages_passed ? "Continue" : "Start"} <span aria-hidden="true">→</span></a>
-          </div>
-        {/each}
+{#if err}<p class="bad" role="alert">{err}</p>{/if}
+
+{#if cur}
+  <section class="hero" aria-label="Continue">
+    <div class="hero-text">
+      <p class="kicker">{cur.course.title}, stage {cur.n} of {cur.course.stages_total}</p>
+      <h1 class="hero-title">{cur.title}</h1>
+      {#if cur.summary}<p class="hero-lead">{cur.summary}</p>{/if}
+      <div class="hero-cta">
+        <a class="btn btn-primary" href={`#/c/${cur.course.slug}/s/${cur.id}`}>{cur.course.stages_passed ? "Continue" : "Start"} <span class="arrow" aria-hidden="true">→</span></a>
       </div>
       {#if slides.length > 1}
-        <div class="slider-nav">
-          <span class="mono dim">{at + 1} / {slides.length}</span>
-          <button type="button" class="icon-btn" onclick={() => move(at - 1)} disabled={at === 0} aria-label="Previous course">←</button>
-          <button type="button" class="icon-btn" onclick={() => move(at + 1)} disabled={at === slides.length - 1} aria-label="Next course">→</button>
+        <div class="hero-nav">
+          <span>{at + 1} / {slides.length}</span>
+          <button type="button" onclick={() => (at = Math.max(0, at - 1))} disabled={at === 0} aria-label="Previous course">←</button>
+          <button type="button" onclick={() => (at = Math.min(slides.length - 1, at + 1))} disabled={at === slides.length - 1} aria-label="Next course">→</button>
         </div>
       {/if}
+    </div>
+    <div class="hero-pic"><Texture slug={cur.course.slug} progress={cur.course.enrolled ? passedOf(cur.course) : undefined} width={600} height={460} label={cur.course.title} /></div>
+  </section>
+{/if}
+
+{#if due.length}
+  <section class="review" aria-label="Review queue">
+    <div>
+      <h2>Worth another look: {due[0].title}</h2>
+      <p>It took you {due[0].attempts} tries a week ago. Explain it back to Cruxie (type <code>/review</code>) to lock it in.{due.length > 1 ? ` ${due.length - 1} more waiting.` : ""}</p>
+    </div>
+    <a class="btn" href={`#/c/${due[0].course}/s/${due[0].stage}`}>Explain it back</a>
+  </section>
+{/if}
+
+{#if courses}
+  {#if newest.length}
+    <section class="section" aria-label="Newest courses">
+      <h2 class="section-head">Newest courses</h2>
+      <ul class="courses">
+        {#each newest as c (c.slug)}
+          <li>
+            <a class="course-row" href={"#/c/" + c.slug}>
+              <Texture slug={c.slug} progress={c.enrolled ? passedOf(c) : undefined} width={120} height={120} />
+              <div><h3>{c.title}</h3><p>{c.summary}</p></div>
+              <span class="meta lang-col">{c.language}</span>
+              <span class="meta">{c.level}</span>
+              <span class="meta">{c.enrolled ? `${c.stages_passed} / ${c.stages_total} stages` : `${c.stages_total} stages`}</span>
+              <span class="go" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10h11M11 5l5 5-5 5"/></svg></span>
+            </a>
+          </li>
+        {/each}
+      </ul>
+      <a class="see-all" href="#/courses">
+        <span><span class="see-all__title">See every course</span><span class="see-all__sub">New ones are being added</span></span>
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10h11M11 5l5 5-5 5"/></svg>
+      </a>
     </section>
-  {/if}
-  {#if due.length}
-    <section class="review" aria-label="Review queue">
-      <div class="part-h"><span>Review</span><span>{due.length} due</span></div>
-      <p class="sec note">These stages took you {due[0].attempts >= 7 ? "many" : "several"} tries a week ago. Explaining one back to Cruxie (type <code>/review</code> in it) locks it in.</p>
-      <div class="list">{#each due as d}<a class="row" href={`#/c/${d.course}/s/${d.stage}`}><b class="mono">{String(d.n).padStart(2, "0")}</b><div><h4>{d.title}</h4><p>{d.course} · {d.attempts} tries</p></div><span class="st">review →</span></a>{/each}</div>
-    </section>
-  {/if}
-  {#if courses}
-    <section aria-label="Courses">
-      <div class="finder" role="search">
-        <input type="search" bind:value={q} placeholder="Search courses, tools or languages" aria-label="Search courses" />
-        {#each ["", ...LEVELS] as l}<button type="button" class="btn btn-secondary" aria-pressed={level === l} onclick={() => (level = l)}>{l || "All"}</button>{/each}
-        <select bind:value={lang} aria-label="Language"><option value="">Any language</option>{#each languages as l}<option>{l}</option>{/each}</select>
-      </div>
-      {#each groups as g (g.title)}
-        <div class="part-h"><span>{g.title}</span><span>{g.items.length}</span></div>
-        <div class="list">
-          {#each g.items as c, i (c.slug)}
-          <div class="entry">
-          <a class="row course" class:complete={c.stages_passed === c.stages_total} href={"#/c/" + c.slug}>
-            <b class="mono">{String(i + 1).padStart(2, "0")}</b>
-            <div><h3>{c.title}</h3><p>{c.summary}</p></div>
-            <span class="tags"><span class="tag">{c.level}</span><span class="tag">{c.language}</span></span>
-            <span class="prog"><span class="mono">{!c.enrolled ? `${c.stages_total} stages` : c.stages_passed === c.stages_total ? "✓ complete" : `${c.stages_passed} / ${c.stages_total} stages`}</span>{#if c.enrolled}<span class="meter"><i style:width={(c.stages_total ? (c.stages_passed / c.stages_total) * 100 : 0) + "%"}></i></span>{/if}</span>
-            <span class="go" aria-hidden="true">→</span>
-          </a>
-          <Enrol slug={c.slug} enrolled={c.enrolled} onchange={load} />
-          </div>
-          {/each}
+  {:else}
+    <section class="section">
+      <div class="hero">
+        <div class="hero-text">
+          <h1 class="hero-title">No courses yet.</h1>
+          <p class="hero-lead">Courses appear here once they are added to this Crux folder.</p>
+          <div class="hero-cta"><a class="btn btn-primary" href="#/guide">Read the guide</a></div>
         </div>
-      {:else}<p class="sec dim">No course matches. Try another word.</p>
-      {/each}
+        <div class="hero-pic"><Texture slug="" progress={0} width={600} height={460} label="No courses yet" /></div>
+      </div>
     </section>
-  {:else if !err}<section class="sec"><p class="dim">Loading…</p></section>{/if}
-</div>
+  {/if}
+{:else if !err}<p class="dim">Loading…</p>{/if}

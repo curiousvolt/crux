@@ -1,9 +1,10 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { api, message, enc, ApiError } from "../api";
-  import { splitLesson, partOf, esc } from "../md";
+  import { splitLesson, partOf } from "../md";
   import { store } from "../store";
   import Md from "../lib/Md.svelte";
+  import Texture from "../lib/Texture.svelte";
   import type { Course, Stage, TestResponse, Result } from "../types";
   let { slug, id }: { slug: string; id: string } = $props();
 
@@ -19,6 +20,8 @@
   let helpErr = $state("");
   let note = $state("");
   let caught = $state<{ name: string; why: string }[]>([]);
+  // set when this run passed the stage: the number passed before it, so the picture can fill the new slice
+  let filled = $state<{ from: number } | null>(null);
   $effect(() => { const want = id; api("/catalog").then((c) => { if (want === id) caught = (c.courses.find((x: any) => x.slug === slug)?.trust.broken_versions ?? []).filter((b: any) => b.fails_stage === id); }).catch(() => { caught = []; }); });
   let notes = $state(store.get(`notes:${slug}:${id}`));
   let explain = $state(store.get(`explain:${slug}:${id}`));
@@ -38,33 +41,35 @@
 
   const parts = $derived(st?.lesson ? splitLesson(st.lesson) : null);
   const total = $derived(course?.stages.length ?? 0);
+  const passedCount = (c: Course | null) => c?.stages.filter((s) => s.status === "passed").length ?? 0;
+  const doneCount = $derived(passedCount(course));
   const part = $derived(course && st ? partOf(course.parts, st.n) : null);
   const idx = $derived(course ? course.stages.findIndex((s) => s.id === id) : -1);
   const nextStage = $derived(course && idx >= 0 ? course.stages[idx + 1] : null);
   const prevStage = $derived(course && idx > 0 ? course.stages[idx - 1] : null);
-  const railGroups = $derived.by(() => {
-    const out: { title: string; stages: Course["stages"] }[] = [];
-    for (const s of course?.stages ?? []) {
-      const t = partOf(course!.parts, s.n) ?? "Stages";
-      if (!out.length || out[out.length - 1].title !== t) out.push({ title: t, stages: [] });
-      out[out.length - 1].stages.push(s);
-    }
-    return out;
-  });
   const last = $derived(resp ? resp.results[resp.results.length - 1] : st?.last_result && typeof st.last_result === "object" && st.last_result.stage ? st.last_result : null);
-  const earlier = $derived(resp ? resp.results.slice(0, -1) : []);
+  // paths in runner output are shown relative to the learner's folder
+  const rel = (t: string) => { const d = course?.solution_dir; return d ? t.split(d + "/").join("").split(d).join(".") : t; };
+  // the amber dot: the viewed stage while it is unpassed, else the next unpassed stage
+  const youId = $derived(course?.stages.find((s) => s.id === id && s.status !== "passed")?.id ?? course?.stages.find((s) => s.status !== "passed")?.id);
+  const checks = $derived(resp && resp.results.length > 1 ? resp.results : []);
   const fromLastRun = $derived(!resp && !!last);
   const used = $derived(st?.attempts ?? 0);
   const ladder = $derived(st?.solution_after ?? 10);
+  const passedNow = $derived(!!last && last.passed && !last.error);
+  const isPassed = $derived(st?.status === "passed");
 
   async function run() {
     if (running || !st) return;
-    running = true; runErr = ""; resp = null;
+    const before = passedCount(course);
+    running = true; runErr = ""; resp = null; filled = null;
     try {
       const r = (await api(`/courses/${enc(slug)}/test`, { stage: id })) as TestResponse;
       if (r.stage) st = { ...st, ...r.stage };
       try { course = await api(`/courses/${enc(slug)}`); } catch { /* keep the old list */ }
       resp = r;
+      const now = passedCount(course);
+      if (r.results.length && r.results[r.results.length - 1].passed && now > before) filled = { from: before };
     } catch (e) {
       runErr = e instanceof ApiError && e.status === 0 ? "Cannot reach the Crux server. Check that Crux is still running in its terminal, then try again." : message(e) + (course && !course.solution_dir ? " Start the course first." : "");
     }
@@ -87,26 +92,25 @@
 <svelte:window onkeydown={key} />
 
 {#if err}
-  <div class="page"><p class="eyebrow"><a href={"#/c/" + slug}>← Back to the course</a></p><h1>{err.locked ? "Locked" : "Something went wrong"}</h1><p class={err.locked ? "" : "bad"} role="alert">{err.text}</p></div>
+  <section class="gate is-small"><div class="gate-text"><a class="link dim" href={"#/c/" + slug}>← Back to the course</a><h1>{err.locked ? "Locked" : "Something went wrong"}</h1><p class={err.locked ? "" : "bad"} role="alert">{err.text}</p></div></section>
 {:else if st && course}
-  <div class="work">
-    <nav class="rail" aria-label="Stages">
-      <a class="rail-title" href={"#/c/" + slug}><b>{course.title.replace(/^Build (a |an |your own )?/, "")}</b><span class="mono">{course.stages.filter((s) => s.status === "passed").length} of {total} done · {course.language}</span></a>
-      {#each railGroups as g}
-        <h6>{g.title}</h6>
-        {#each g.stages as s}
-          {#if s.status === "locked"}<span class="it lock"><b>{String(s.n).padStart(2, "0")}</b>{s.title}</span>
-          {:else}<a class="it" class:on={s.id === id} class:ok={s.status === "passed"} href={`#/c/${slug}/s/${s.id}`} aria-current={s.id === id ? "page" : undefined}><b>{String(s.n).padStart(2, "0")}</b>{s.title}</a>{/if}
-        {/each}
+  <div class="stagebar">
+    <a href={"#/c/" + slug}>{course.title}</a>
+    <div class="stage-strip" role="img" aria-label={`${doneCount} of ${total} stages passed`}>
+      {#each course.stages as s (s.id)}
+        <span class={"dot" + (s.status === "passed" ? " is-done" : s.id === youId ? " is-you" : s.status === "locked" ? " is-locked" : "")}
+          class:is-filling={!!filled && s.id === id}></span>
       {/each}
-    </nav>
+    </div>
+    <span class="end">Stage {st.n} of {total}</span>
+  </div>
 
-    <article class="doc">
-      <p class="eyebrow">{part ? part + " · " : ""}Stage {String(st.n).padStart(2, "0")} of {total}</p>
-      <h1>{st.title}</h1>
-      <p class="lead">{st.summary}</p>
+  <div class="lesson">
+    <article class="lesson-main">
+      <h1 class="lesson-title">{st.title}</h1>
+      <p class="lesson-lead">{st.summary}</p>
       {#if parts}
-        {#if parts.before}<Md text={parts.before} class="prose" />{/if}
+        {#if parts.before}<Md text={parts.before} class="md prose" />{/if}
       {:else}
         <p class="dim">The lesson for this stage is not written yet. The reading and the tests still work.</p>
       {/if}
@@ -117,96 +121,142 @@
         {:else}<p class="dim">No reading for this stage.</p>{/if}
       </section>
       {#if parts}
-        {#if parts.after}<Md text={parts.after} class="prose" />{/if}
+        {#if parts.after}<Md text={parts.after} class="md prose" />{/if}
       {:else}
-        <h2>The command</h2><p>Your program must accept this command. <code>IN</code> and <code>OUT</code> stand for file paths that the tester gives your program.</p><pre><code>{st.command}</code></pre>
+        <h2 class="section-head">The command</h2>
+        <p class="dim">Your program must accept this command. <code>IN</code> and <code>OUT</code> stand for file paths that the tester gives your program.</p>
+        <div class="code-sheet"><pre><code>{st.command}</code></pre></div>
       {/if}
       {#if files}
-        <section class="solution" bind:this={solBox}><h2>Solution</h2>
-          {#if files.length}{#each files as f}<div class="file"><div class="name">{f.name}</div><pre><code>{f.content}</code></pre></div>{/each}{:else}<p class="dim">There are no solution files for this stage yet.</p>{/if}
+        <section class="solution" bind:this={solBox}><h2 class="section-head">Solution</h2>
+          {#if files.length}{#each files as f}<div class="solution-file"><span class="label">{f.name}</span><div class="code-sheet"><pre><code>{f.content}</code></pre></div></div>{/each}{:else}<p class="dim">There are no solution files for this stage yet.</p>{/if}
         </section>
       {/if}
       <div class="pager">
-        {#if prevStage}<a class="btn btn-secondary" href={`#/c/${slug}/s/${prevStage.id}`}>← {prevStage.title}</a>{:else}<span></span>{/if}
-        {#if nextStage && nextStage.status !== "locked"}<a class="btn btn-primary" href={`#/c/${slug}/s/${nextStage.id}`}>Next: {nextStage.title} →</a>{/if}
+        {#if prevStage}<a class="link dim" href={`#/c/${slug}/s/${prevStage.id}`}>← {prevStage.title}</a>{:else}<span></span>{/if}
+        {#if nextStage && nextStage.status !== "locked"}<a class="link dim" href={`#/c/${slug}/s/${nextStage.id}`}>{nextStage.title} →</a>{/if}
       </div>
     </article>
 
-    <aside class="panel" aria-label="Your work">
-      <div class="runbar">
-        <button type="button" class="btn btn-primary run" onclick={run} disabled={running} aria-busy={running}>{running ? "Running…" : "Run tests"} <span aria-hidden="true">→</span></button>
-        <span class={"status " + st.status}>{st.status === "passed" ? "passed" : st.status === "current" ? "in progress" : "locked"}</span>
-      </div>
-      <p class="hint-k mono"><kbd>Ctrl</kbd> + <kbd>Enter</kbd> runs the tests</p>
+    <aside class="lesson-aside" aria-label="Your work">
       <div class="tabs" role="tablist">
-        <button role="tab" aria-selected={tab === "tests"} class:on={tab === "tests"} onclick={() => (tab = "tests")}>Tests</button>
-        <button role="tab" aria-selected={tab === "notes"} class:on={tab === "notes"} onclick={() => (tab = "notes")}>Notes</button>
+        <button role="tab" type="button" class="tab-btn" aria-selected={tab === "tests"} onclick={() => (tab = "tests")}>Tests</button>
+        <button role="tab" type="button" class="tab-btn" aria-selected={tab === "notes"} onclick={() => (tab = "notes")}>Notes</button>
       </div>
 
       {#if tab === "tests"}
-        <div class="tab">
-          <div class="code">
-            {#if course.solution_dir}
-              <span class="label">Your code</span><code class="path" title={course.solution_dir}>{course.solution_dir}</code>
-              <div class="actions"><button class="btn btn-secondary s" onclick={() => open("folder")}>Open folder</button>{#if course.editor}<button class="btn btn-secondary s" onclick={() => open("code")}>VS Code</button>{/if}</div>
-            {:else}
-              <p><b>No code folder yet.</b> Start the course first.</p><button class="btn btn-accent s" onclick={start}>Start this course</button>
-            {/if}
-            {#if note}<p class="bad small" role="alert">{note}</p>{/if}
-          </div>
+        <div class="run-row">
+          <button type="button" class={"btn" + (passedNow ? "" : " btn-primary")} onclick={run} disabled={running} aria-busy={running}>{running ? "Running…" : "Run tests"}</button>
+          <span class="kbd-hint">Ctrl Enter</span>
+        </div>
 
-          {#if running}<p class="running" role="status"><i class="dot"></i>Running. This can take a few seconds.</p>{/if}
-          {#if runErr}<div class="result fault" role="alert"><h3>The tests did not run</h3><p>{runErr}</p></div>{/if}
-          <div aria-live="polite">
+        <div class="panel-body">
+          {#if running}<p class="dim" role="status">Running. This can take a few seconds.</p>{/if}
+          {#if runErr}<div class="fault-box" role="alert"><h3>The tests did not run</h3><p>{runErr}</p></div>{/if}
+
+          <div aria-live="polite" class="panel-body">
             {#if last}
-              {#if fromLastRun}<p class="label">Last run</p>{/if}
+              {#if fromLastRun}<p class="small dim">Last run</p>{/if}
+              {#if passedNow && !resp?.regression}
+                <Texture slug={slug} progress={total ? doneCount / total : 0} from={filled && total ? filled.from / total : undefined} pitch={8} width={480} height={170} label="Course picture" />
+              {/if}
               {#if resp?.regression}
                 {@const bad = resp.results.find((r) => !r.passed) ?? last}
-                <div class="result fail"><h3>An earlier stage no longer passes</h3><p>Stage {stageOf(bad.stage)?.n}: {stageOf(bad.stage)?.title ?? bad.stage} passed before, but it fails now. Fix it first. This stage was not run, and this run did not use a try.</p>{@render detail(bad)}</div>
+                <div class="verdict verdict--bad">
+                  <p class="verdict__word">Not yet</p>
+                  <p class="verdict__text">Stage {stageOf(bad.stage)?.n}: {stageOf(bad.stage)?.title ?? bad.stage} passed before, but it fails now. Fix it first. This stage was not run, and this run did not use a try.</p>
+                </div>
+                {@render sheet(bad)}
               {:else if last.error}
-                <div class="result fault"><h3>The tester has a fault</h3><p>This is a problem in the test, not in your code. It did not use a try. Run the tests again.</p>{@render detail(last)}</div>
+                <div class="verdict">
+                  <p class="verdict__word">Tester fault</p>
+                  <p class="verdict__text">This is a problem in the test, not in your code. It did not use a try. Run the tests again.</p>
+                </div>
+                {@render sheet(last)}
               {:else if last.passed}
-                <div class="result pass"><h3>Passed</h3><p>Your program gave the right answers.{#if last.duration_ms != null} <span class="dim">Took {(last.duration_ms / 1000).toFixed(1)} s.</span>{/if}</p></div>
+                <div class="verdict verdict--ok">
+                  <p class="verdict__word">Passed</p>
+                  <p class="verdict__text">Your program gave the right answers.{#if last.duration_ms != null}{" "}Took {(last.duration_ms / 1000).toFixed(1)} s.{/if}</p>
+                </div>
               {:else}
-                <div class="result fail"><h3>Failed</h3>{@render detail(last)}</div>
+                <div class="verdict verdict--bad">
+                  <p class="verdict__word">Not yet</p>
+                  <p class="verdict__text">{rel((last.message || "Your program did not give the right answers.").replace(/`/g, ""))}</p>
+                </div>
+                {@render sheet(last)}
               {/if}
-              {#if earlier.length}<ul class="earlier">{#each earlier as r}<li class={r.passed ? "ok" : "bad"}>{r.passed ? "Passed" : "Failed"}: stage {r.stage}</li>{/each}</ul>{/if}
-              {#if resp?.unlocked && nextStage}<a class="btn btn-accent block" href={`#/c/${slug}/s/${resp.unlocked}`}>Unlocked: stage {stageOf(resp.unlocked)?.n} →</a>{/if}
+              {#if checks.length}
+                <ul class="checks">
+                  {#each checks as r}
+                    <li class={r.passed ? "is-pass" : "is-fail"}>
+                      {#if r.passed}<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5"/></svg>{:else}<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>{/if}
+                      <span>{r.passed ? "Passed" : "Failed"}: stage {stageOf(r.stage)?.n ?? ""} {stageOf(r.stage)?.title ?? r.stage}</span>
+                    </li>
+                  {/each}
+                </ul>
+              {/if}
+            {/if}
+            {#if passedNow && !resp?.regression && nextStage && nextStage.status !== "locked"}
+              <a class="btn btn-primary" href={`#/c/${slug}/s/${nextStage.id}`}>Next: {nextStage.title} <span class="arrow" aria-hidden="true">→</span></a>
             {/if}
           </div>
 
-          <div class="ladder">
-            <div class="ladder-h"><span class="label">Tries</span><span class="mono dim">{used} of {ladder}</span></div>
-            <div class="dots" aria-label={`${used} failed tries`}>{#each { length: ladder } as _, i}<i class:used={i < used} class:mark={i + 1 === st.hint_after || i + 1 === ladder}></i>{/each}</div>
-            <p class="dim small">A try is a failed run after you changed your code. Hint at {st.hint_after}, solution at {st.solution_after}.</p>
-            <div class="helprow"><span>Hint</span>{#if hint !== null}<span class="dim">open</span>{:else if st.hint_available}<button class="btn btn-secondary s" onclick={showHint}>Show hint</button>{:else}<span class="dim">after {Math.max(0, st.hint_after - used)} more {st.hint_after - used === 1 ? "try" : "tries"}</span>{/if}</div>
-            {#if hint !== null}<Md text={hint} class="hint" />{/if}
-            <div class="helprow"><span>Solution</span>{#if files}<span class="dim">below the lesson</span>{:else if st.solution_available}<button class="btn btn-secondary s" onclick={showSolution}>Show solution</button>{:else}<span class="dim">after {Math.max(0, st.solution_after - used)} more {st.solution_after - used === 1 ? "try" : "tries"}</span>{/if}</div>
-            {#if caught.length}<p class="trust small"><span class="mono">✓ tested</span> {caught.length === 1 ? "A deliberately wrong solution" : caught.length + " deliberately wrong solutions"} fail{caught.length === 1 ? "s" : ""} this stage, so the tests are known to catch real mistakes: {caught[0].why}</p>{/if}
-            {#if helpErr}<p class="bad small" role="alert">{helpErr}</p>{/if}
+          {#if (passedNow || isPassed) && parts?.explain}
+            <div class="before">
+              <h3>Before you move on</h3>
+              <Md text={parts.explain} class="md is-small" />
+              <button type="button" class="btn btn-sm" onclick={() => (tab = "notes")}>Explain it back</button>
+            </div>
+          {/if}
+
+          <div class="tries">
+            <div class="tries-h">
+              <h3>{used} {used === 1 ? "try" : "tries"}</h3>
+              <div class="pips" aria-label={`${used} failed tries`}>{#each { length: ladder } as _, i}<i class:used={i < used} class:mark={i + 1 === st.hint_after || i + 1 === ladder}></i>{/each}</div>
+            </div>
+            <p class="small">A try is a failed run after you changed your code. Hint at {st.hint_after}, solution at {st.solution_after}.</p>
+            <div class="helprow"><span>Hint</span>{#if hint !== null}<span class="dim">open below</span>{:else if st.hint_available}<button class="btn btn-sm" onclick={showHint}>Show hint</button>{:else}<span class="dim">after {Math.max(0, st.hint_after - used)} more {st.hint_after - used === 1 ? "try" : "tries"}</span>{/if}</div>
+            {#if hint !== null}<Md text={hint} class="md hint-body is-small" />{/if}
+            <div class="helprow"><span>Solution</span>{#if files}<span class="dim">below the lesson</span>{:else if st.solution_available}<button class="btn btn-sm" onclick={showSolution}>Show solution</button>{:else}<span class="dim">after {Math.max(0, st.solution_after - used)} more {st.solution_after - used === 1 ? "try" : "tries"}</span>{/if}</div>
+            {#if caught.length}<p class="small">{caught.length === 1 ? "A deliberately wrong solution" : caught.length + " deliberately wrong solutions"} fail{caught.length === 1 ? "s" : ""} this stage, so the tests are known to catch real mistakes: {caught[0].why}</p>{/if}
+            {#if helpErr}<p class="small bad" role="alert">{helpErr}</p>{/if}
+          </div>
+
+          <div class="panel-foot">
+            {#if course.solution_dir}
+              <span class="path" title={course.solution_dir}>{course.solution_dir}</span>
+              <div class="actions"><button class="btn btn-quiet btn-sm" onclick={() => open("folder")}>Open folder</button>{#if course.editor}<button class="btn btn-quiet btn-sm" onclick={() => open("code")}>Open in VS Code</button>{/if}</div>
+            {:else}
+              <p>No code folder yet. Start the course first.</p>
+              <div class="actions"><button class="btn btn-sm" onclick={start}>Start this course</button></div>
+            {/if}
+            {#if note}<p class="small bad" role="alert">{note}</p>{/if}
           </div>
         </div>
       {:else}
-        <div class="tab">
-          <label class="label" for="explain">Explain it back</label>
-          {#if parts?.explain}<Md text={parts.explain} class="small" />{:else}<p class="small">Write in your own words what this stage does and why it works.</p>{/if}
-          <textarea id="explain" bind:value={explain} placeholder="Your answer"></textarea>
-          <label class="label" for="notes">Notes</label>
-          <textarea id="notes" bind:value={notes} placeholder="Anything to remember"></textarea>
-          <p class="dim small">Notes and answers are saved in this browser only.</p>
+        <div class="panel-body">
+          <div class="field-block">
+            <label for="explain">Explain it back</label>
+            {#if parts?.explain}<Md text={parts.explain} class="md is-small" />{:else}<p class="small dim">Write in your own words what this stage does and why it works.</p>{/if}
+            <textarea id="explain" bind:value={explain} placeholder="Your answer"></textarea>
+          </div>
+          <div class="field-block">
+            <label for="notes">Notes</label>
+            <textarea id="notes" bind:value={notes} placeholder="Anything to remember"></textarea>
+          </div>
+          <p class="small dim">Notes and answers are saved in this browser only.</p>
         </div>
       {/if}
     </aside>
   </div>
-{:else}<div class="page"><p class="dim">Loading…</p></div>{/if}
+{:else}<p class="dim">Loading…</p>{/if}
 
-{#snippet detail(r: Result)}
-  {#if r.message}<p>{r.message}</p>{/if}
+{#snippet sheet(r: Result)}
   {#if r.expected != null || r.actual != null}
-    <div class="diff">
-      {#if r.expected != null}<span class="label">Expected</span><pre>{r.expected}</pre>{/if}
-      {#if r.actual != null}<span class="label">What your program gave</span><pre>{r.actual}</pre>{/if}
+    <div class="sheet">
+      {#if r.expected != null}<div class="sheet-row"><span>Expected</span><pre>{rel(String(r.expected))}</pre></div>{/if}
+      {#if r.actual != null}<div class="sheet-row is-bad"><span>What your program gave</span><pre>{rel(String(r.actual))}</pre></div>{/if}
     </div>
   {/if}
-  {#if r.duration_ms != null}<p class="dim small">Took {(r.duration_ms / 1000).toFixed(1)} s.</p>{/if}
+  {#if r.duration_ms != null && !r.passed}<p class="small dim">Took {(r.duration_ms / 1000).toFixed(1)} s.</p>{/if}
 {/snippet}

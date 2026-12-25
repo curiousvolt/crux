@@ -4,6 +4,7 @@
   import { partOf } from "../md";
   import type { Course } from "../types";
   import Enrol from "../lib/Enrol.svelte";
+  import Texture from "../lib/Texture.svelte";
   let { slug }: { slug: string } = $props();
   let course = $state<Course | null>(null);
   let err = $state("");
@@ -36,63 +37,80 @@
   const hoursOf = (t: string) => course?.parts.find((p) => p.title === t)?.hours;
   const passed = $derived(course?.stages.filter((s) => s.status === "passed").length ?? 0);
   const current = $derived(course?.stages.find((s) => s.status === "current"));
+  const progress = $derived(course && course.stages.length ? passed / course.stages.length : 0);
 </script>
 
-<div class="page two">
-  {#if err}<p class="bad" role="alert">{err} <a href="#/">Back to the library</a></p>
-  {:else if course}
-    <div class="main">
-      <header class="phead tx-dots"><div>
-      <p class="eyebrow">{course.track} · {course.level} · {course.language}</p>
-      <h1>{course.title}</h1>
-      <p class="lead">{course.summary}</p>
-      <div class="facts">{#each course.checked_against as t}<span class="tag">checked against {t}</span>{/each}{#if course.future}<a class="tag" href={`#/c/${slug}/future`}>future scope →</a>{/if}</div>
-      </div></header>
-      {#each groups as g}
-        <section class="part"><h3 class="part-h"><span>{g.title}</span><span>{g.stages.length} {g.stages.length === 1 ? "stage" : "stages"}{hoursOf(g.title) ? ` · about ${hoursOf(g.title)} h` : ""}</span></h3>
-          <div class="list">
-            {#each g.stages as s}
-              {#if s.status === "locked"}
-                <div class="row locked"><b class="mono">{String(s.n).padStart(2, "0")}</b><div><h4>{s.title}</h4><p>{s.summary}</p></div><span class="mono dim">locked</span></div>
-              {:else}
-                <a class="row" href={`#/c/${slug}/s/${s.id}`}>
-                  <b class="mono">{String(s.n).padStart(2, "0")}</b>
-                  <div><h4>{s.title}</h4><p>{s.summary}</p></div>
-                  <span class={"st " + s.status}>{s.status === "passed" ? "✓ passed" : s.attempts ? `${s.attempts} ${s.attempts === 1 ? "try" : "tries"}` : "current"}</span>
-                </a>
-              {/if}
-            {/each}
-          </div>
-        </section>
-      {/each}
-    </div>
-    <aside class="side">
-      <div class="box">
-        <h4>Progress</h4>
-        <Enrol {slug} enrolled={course.enrolled} onchange={(v) => (course!.enrolled = v)} />
-        <p><b class="big2">{passed}</b> <span class="dim">of {course.stages.length} stages passed</span></p>
-        {#if current}<a class="btn btn-primary" href={`#/c/${slug}/s/${current.id}`}>{passed ? "Continue" : "Start"} stage {current.n} →</a>{/if}
-      </div>
-      {#if course.stages.length && passed === course.stages.length}
-        <div class="box tx-dots"><h4>Course complete</h4><p>Every stage passes. Save your badge: a dot picture drawn from a hash of your build log.</p>
-          <button class="btn btn-accent" onclick={badge}>Save badge</button>{#if badgeMsg}<p class="small" role="status">{badgeMsg}</p>{/if}</div>
-      {/if}
-      {#if trust && trust.broken_versions.length}
-        <div class="box"><h4>Can you trust the tests?</h4>
-          <p><b class="big2">{trust.broken_versions.length}</b> <span class="dim">deliberately wrong solutions</span></p>
-          <p class="small">The reference solution passes every stage. Each wrong one is built to fail at one stage, and the tests catch it.</p></div>
-      {/if}
-      <div class="box">
-        <h4>Your code</h4>
+{#if err}
+  <p class="bad" role="alert">{err} <a class="link" href="#/">Back to the library</a></p>
+{:else if course}
+  <section class="course-hero">
+    <div class="course-hero-text">
+      <p class="kicker">{course.track} · {course.level} · {course.language}</p>
+      <h1 class="course-title">{course.title}</h1>
+      <p class="read-lead">{course.summary}</p>
+      <p class="progress-line">{passed} of {course.stages.length} stages built</p>
+      <div class="actions">
         {#if course.solution_dir}
-          <code class="path" title={course.solution_dir}>{course.solution_dir}</code>
-          <div class="actions"><button class="btn btn-secondary" onclick={() => open("folder")}>Open folder</button>{#if course.editor}<button class="btn btn-secondary" onclick={() => open("code")}>Open in VS Code</button>{/if}</div>
+          {#if current}<a class="btn btn-primary" href={`#/c/${slug}/s/${current.id}`}>{passed ? "Continue" : "Start"} stage {current.n} <span class="arrow" aria-hidden="true">→</span></a>{/if}
+          <button class="btn" onclick={() => open("folder")}>Open code folder</button>
+          {#if course.editor}<button class="btn btn-quiet" onclick={() => open("code")}>Open in VS Code</button>{/if}
         {:else}
-          <p>No code folder yet. Starting sets one up for you.</p>
-          <button class="btn btn-accent" onclick={start} disabled={busy}>Start this course</button>
+          <button class="btn btn-primary" onclick={start} disabled={busy}>Start this course</button>
+          {#if current}<a class="btn btn-quiet" href={`#/c/${slug}/s/${current.id}`}>Read stage {current.n}</a>{/if}
         {/if}
-        {#if note}<p class="bad" role="alert">{note}</p>{/if}
       </div>
-    </aside>
-  {:else}<p class="dim">Loading…</p>{/if}
-</div>
+      {#if note}<p class="small bad" role="alert">{note}</p>{/if}
+      <p class="course-meta">{#if course.solution_dir}<code class="path" title={course.solution_dir}>{course.solution_dir}</code>{:else}<span>No code folder yet. Starting sets one up for you.</span>{/if}{#each course.checked_against as t}<span>checked against {t}</span>{/each}{#if course.future}<a href={`#/c/${slug}/future`}>Future scope →</a>{/if}</p>
+      <div class="quiet-toggle"><Enrol {slug} enrolled={course.enrolled} onchange={(v) => (course!.enrolled = v)} /></div>
+    </div>
+    <div class="pic-wrap"><Texture slug={slug} progress={course.enrolled ? progress : undefined} width={600} height={460} label={course.title} /></div>
+  </section>
+
+  {#each groups as g}
+    <section class="part">
+      <div class="part-head">
+        <h2>{g.title}</h2>
+        <p>{g.stages.length} {g.stages.length === 1 ? "stage" : "stages"}{hoursOf(g.title) ? ` · about ${hoursOf(g.title)} h` : ""}</p>
+      </div>
+      <ol class="stage-list">
+        {#each g.stages as s}
+          {#if s.status === "locked"}
+            <li class="stage-item is-locked">
+              <div class="stage-row">
+                <span class="mark is-locked"></span>
+                <span class="num">{String(s.n).padStart(2, "0")}</span>
+                <div><h3>{s.title}</h3><p>{s.summary}</p></div>
+                <span class="end" aria-label="Locked"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3.5" y="7" width="9" height="6.5" rx="1"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg></span>
+              </div>
+            </li>
+          {:else}
+            <li class="stage-item">
+              <a href={`#/c/${slug}/s/${s.id}`}>
+                <span class={"mark" + (s.status === "passed" ? " is-done" : s.status === "current" ? " is-you" : "")}></span>
+                <span class="num">{String(s.n).padStart(2, "0")}</span>
+                <div><h3>{s.title}</h3><p>{s.summary}</p></div>
+                {#if s.status === "passed"}<span class="end">Passed</span>{:else if s.status === "current"}<span class="btn btn-sm">Continue</span>{:else}<span class="end">{s.attempts ? `${s.attempts} ${s.attempts === 1 ? "try" : "tries"}` : ""}</span>{/if}
+              </a>
+            </li>
+          {/if}
+        {/each}
+      </ol>
+    </section>
+  {/each}
+
+  {#if course.stages.length && passed === course.stages.length}
+    <section class="course-end">
+      <h2>Course complete</h2>
+      <p>Every stage passes. Save your badge: a dot picture drawn from a hash of your build log.</p>
+      <div class="actions"><button class="btn" onclick={badge}>Save badge</button></div>
+      {#if badgeMsg}<p class="trust-note" role="status">{badgeMsg}</p>{/if}
+    </section>
+  {/if}
+
+  {#if trust && trust.broken_versions.length}
+    <section class="course-end">
+      <h2>Can you trust the tests?</h2>
+      <p><b>{trust.broken_versions.length}</b> deliberately wrong solutions. The reference solution passes every stage. Each wrong one is built to fail at one stage, and the tests catch it.</p>
+    </section>
+  {/if}
+{:else}<p class="dim">Loading…</p>{/if}

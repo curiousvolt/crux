@@ -1,5 +1,5 @@
 /* Fonts are bundled from npm (SIL Open Font License 1.1), so nothing loads from a CDN and the app works offline.
-   Latin subsets only; add the -ext files here if a course ever needs them. */
-@import "@fontsource-variable/geist/wght.css";
-@import "@fontsource-variable/geist-mono/wght.css";
-@import "@fontsource/instrument-serif/latin-400-italic.css";
+   Each family is a variable font; the browser only downloads the unicode-range slices a page actually uses. */
+@import "@fontsource-variable/funnel-display/wght.css";
+@import "@fontsource-variable/funnel-sans/wght.css";
+@import "@fontsource-variable/spline-sans-mono/wght.css";

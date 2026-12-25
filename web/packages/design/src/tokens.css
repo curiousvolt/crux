@@ -1,81 +1,100 @@
-/* Crux colour tokens. Generated from the Figma file "Crux v2" (collection Crux/Theme, modes Dark and Light).
-   Dark is the default. Set data-theme="light" or "dark" on <html> to force one; with no attribute the
-   visitor's system setting decides. Use var(--c-name) everywhere; never write a colour value in a component. */
+/* Crux v3 tokens. Light is the default on :root. Dark applies with data-theme="dark" on <html>.
+   This file does NOT follow prefers-color-scheme: the theme toggle decides, and light is the start state.
+   Use var(--c-*) everywhere; never write a colour value in a component.
+   The old names at the bottom (--c-text, --c-surface, --c-accent, ...) are aliases kept so existing apps still
+   render. New code should use the new names. */
 
-:root,
+:root {
+  color-scheme: light;
+
+  --c-bg: #ffffff;
+  --c-sunken: #f5f5f4;
+  --c-raised: #ffffff;
+  --c-line: #e8e8e6;
+  --c-line-strong: #8b8b92;
+  --c-ink: #141416;
+  --c-body: #45454c;
+  --c-dim: #6b6b74;
+  --c-faint: #b4b4ba;
+  --c-on-ink: #ffffff;
+  --c-you: #f5a524;
+  --c-ok: #0b7a4b;
+  --c-ok-soft: #e7f5ee;
+  --c-bad: #c2321f;
+  --c-bad-soft: #fdeeeb;
+  --c-tex-idle: #d9d9d8;
+
+  --c-tex-gzip-1: #f9bbaa; --c-tex-gzip-2: #f0785f; --c-tex-gzip-3: #cf3b28;
+  --c-tex-crash-db-1: #9fddd3; --c-tex-crash-db-2: #2fae9f; --c-tex-crash-db-3: #0c6f66;
+  --c-tex-msg-bus-1: #aecbfb; --c-tex-msg-bus-2: #4c86f0; --c-tex-msg-bus-3: #1a49b8;
+  --c-tex-llm-engine-1: #f3b9d3; --c-tex-llm-engine-2: #dc5c95; --c-tex-llm-engine-3: #a3235c;
+  --c-tex-agent-energy-1: #cfe3a0; --c-tex-agent-energy-2: #8dba3e; --c-tex-agent-energy-3: #4f7a12;
+  --c-tex-next-1-1: #cfc4f3; --c-tex-next-1-2: #8468db; --c-tex-next-1-3: #4c31a3;
+  --c-tex-next-2-1: #e3c7ae; --c-tex-next-2-2: #b4743f; --c-tex-next-2-3: #774316;
+  --c-tex-next-3-1: #b0dcea; --c-tex-next-3-2: #3a9dbd; --c-tex-next-3-3: #0f627e;
+
+  --font-display: "Funnel Display Variable", "Funnel Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Funnel Sans Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "Spline Sans Mono Variable", ui-monospace, "Cascadia Code", Menlo, Consolas, monospace;
+
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px;
+  --s-6: 32px; --s-7: 48px; --s-8: 64px; --s-9: 96px; --s-10: 160px;
+
+  --r-sm: 6px; --r-md: 10px; --r-lg: 16px;
+
+  --content-max: 1312px;
+  --gutter: 64px;
+  --read-max: 680px;
+  --control-h: 44px;
+  --control-h-sm: 32px;
+
+  --ease: cubic-bezier(.2, .7, .2, 1);
+  --shadow-float: 0 24px 56px -12px rgb(20 20 22 / .22);
+
+  /* aliases for the old names (see bottom of file) */
+  --c-text: var(--c-ink);
+  --c-surface: var(--c-raised);
+  --c-surface-2: var(--c-sunken);
+  --c-code-bg: var(--c-sunken);
+  --c-inverse-bg: var(--c-ink);
+  --c-inverse-text: var(--c-on-ink);
+  --c-accent: var(--c-you);
+  --c-accent-text: var(--c-ink);
+  --c-accent-soft: var(--c-sunken);
+  --c-accent-ink: var(--c-on-ink);
+  --c-dot: var(--c-faint);
+  --font-serif: var(--font-display);
+  --shadow-pop: var(--shadow-float);
+}
+
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --c-bg: #15161a;
-  --c-surface: #1b1d22;
-  --c-surface-2: #23252c;
-  --c-line: #2a2d34;
-  --c-line-strong: #3b3f49;
-  --c-text: #ededf0;
-  --c-body: #b5b7c0;
-  --c-dim: #8a8d98;
-  --c-faint: #565a65;
-  --c-accent: #f5a524;
-  --c-accent-ink: #1a1203;
-  --c-accent-text: #f5a524;
-  --c-accent-soft: #f5a5241f;
-  --c-ok: #3dd68c;
-  --c-ok-soft: #3dd68c1f;
-  --c-bad: #f0605d;
-  --c-bad-soft: #f0605d1f;
-  --c-dot: #41444d;
-  --c-code-bg: #1a1b20;
-  --c-inverse-bg: #f4f4f5;
-  --c-inverse-text: #15161a;
-}
 
-:root[data-theme="light"] {
-  color-scheme: light;
-  --c-bg: #fafaf8;
-  --c-surface: #ffffff;
-  --c-surface-2: #f3f3ef;
-  --c-line: #e6e6e0;
-  --c-line-strong: #d2d2ca;
-  --c-text: #111113;
-  --c-body: #55555e;
-  --c-dim: #85858e;
-  --c-faint: #b8b8be;
-  --c-accent: #e8940f;
-  --c-accent-ink: #1a1203;
-  --c-accent-text: #a85f00;
-  --c-accent-soft: #e8940f1f;
-  --c-ok: #119b5c;
-  --c-ok-soft: #119b5c1a;
-  --c-bad: #d23a37;
-  --c-bad-soft: #d23a371a;
-  --c-dot: #c9c9c0;
-  --c-code-bg: #f1f1ec;
-  --c-inverse-bg: #111113;
-  --c-inverse-text: #fafaf8;
-}
+  --c-bg: #111113;
+  --c-sunken: #19191c;
+  --c-raised: #1e1e22;
+  --c-line: #2a2a2f;
+  --c-line-strong: #6c6c76;
+  --c-ink: #f4f4f2;
+  --c-body: #c2c2c8;
+  --c-dim: #9595a0;
+  --c-faint: #55555e;
+  --c-on-ink: #141416;
+  --c-you: #f5a524;
+  --c-ok: #4cd69a;
+  --c-ok-soft: #16291f;
+  --c-bad: #ff8370;
+  --c-bad-soft: #331c18;
+  --c-tex-idle: #35353b;
 
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme]) {
-    color-scheme: light;
-    --c-bg: #fafaf8;
-    --c-surface: #ffffff;
-    --c-surface-2: #f3f3ef;
-    --c-line: #e6e6e0;
-    --c-line-strong: #d2d2ca;
-    --c-text: #111113;
-    --c-body: #55555e;
-    --c-dim: #85858e;
-    --c-faint: #b8b8be;
-    --c-accent: #e8940f;
-    --c-accent-ink: #1a1203;
-    --c-accent-text: #a85f00;
-    --c-accent-soft: #e8940f1f;
-    --c-ok: #119b5c;
-    --c-ok-soft: #119b5c1a;
-    --c-bad: #d23a37;
-    --c-bad-soft: #d23a371a;
-    --c-dot: #c9c9c0;
-    --c-code-bg: #f1f1ec;
-    --c-inverse-bg: #111113;
-    --c-inverse-text: #fafaf8;
-  }
+  --c-tex-gzip-1: #8a3426; --c-tex-gzip-2: #d9553c; --c-tex-gzip-3: #ff9a82;
+  --c-tex-crash-db-1: #14564f; --c-tex-crash-db-2: #25a394; --c-tex-crash-db-3: #86ebdd;
+  --c-tex-msg-bus-1: #1f3f80; --c-tex-msg-bus-2: #3f7bea; --c-tex-msg-bus-3: #a9c8ff;
+  --c-tex-llm-engine-1: #702347; --c-tex-llm-engine-2: #d04c87; --c-tex-llm-engine-3: #ffa9cc;
+  --c-tex-agent-energy-1: #3f5714; --c-tex-agent-energy-2: #7fae30; --c-tex-agent-energy-3: #cbeb8a;
+  --c-tex-next-1-1: #392a70; --c-tex-next-1-2: #8a6fe6; --c-tex-next-1-3: #c9baff;
+  --c-tex-next-2-1: #553519; --c-tex-next-2-2: #ba7b47; --c-tex-next-2-3: #ebc39d;
+  --c-tex-next-3-1: #164a5b; --c-tex-next-3-2: #359bbc; --c-tex-next-3-3: #9fdff3;
+
+  --shadow-float: 0 24px 56px -12px rgb(0 0 0 / .55);
 }

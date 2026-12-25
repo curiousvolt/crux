@@ -1,38 +1,67 @@
-/* Crux base: type, spacing, radius, motion. Colours live in tokens.css. */
-:root {
-  --font-sans: "Geist Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-mono: "Geist Mono Variable", ui-monospace, "Cascadia Code", Menlo, Consolas, monospace;
-  --font-serif: "Instrument Serif", ui-serif, Georgia, serif;
-
-  --r-sm: 6px; --r-md: 8px; --r-lg: 12px;
-  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px; --s-7: 48px; --s-8: 64px; --s-9: 96px;
-  --measure: 68ch;
-  --page: 1200px;
-  --nav-h: 64px;
-  --sticky-top: 88px;
-  --ease: cubic-bezier(.2, .7, .2, 1);
-  --shadow-pop: 0 24px 56px -12px rgb(0 0 0 / .45);
-}
+/* Crux base: fonts, body, type classes, links, focus, motion. Colours live in tokens.css, components in components.css. */
 
 *, *::before, *::after { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; scroll-padding-top: var(--sticky-top); }
+html { -webkit-text-size-adjust: 100%; scroll-padding-top: 88px; }
 body {
   margin: 0; background: var(--c-bg); color: var(--c-body);
-  font: 400 16px/1.6 var(--font-sans); letter-spacing: -0.005em; -webkit-font-smoothing: antialiased; font-kerning: normal; text-rendering: optimizeLegibility;
+  font: 400 16px/24px var(--font-sans); letter-spacing: -0.005em;
+  -webkit-font-smoothing: antialiased; font-kerning: normal; text-rendering: optimizeLegibility;
 }
-h1, h2, h3 { color: var(--c-text); font-weight: 600; margin: 0; text-wrap: balance; }
-h1 { font-size: clamp(2.5rem, 6vw, 5rem); line-height: 1.02; letter-spacing: -0.045em; }
-h2 { font-size: clamp(1.75rem, 3.4vw, 2.75rem); line-height: 1.08; letter-spacing: -0.035em; }
-h3 { font-size: 1.25rem; line-height: 1.25; letter-spacing: -0.02em; }
-a { color: inherit; }
-code, kbd, pre, .mono { font-family: var(--font-mono); font-size: .92em; letter-spacing: 0; font-variant-ligatures: none; }
-.accent-word { font-family: var(--font-serif); font-style: italic; font-weight: 400; color: var(--c-accent); letter-spacing: -0.02em; }
-.eyebrow { font: 500 12px/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--c-dim); }
-::selection { background: var(--c-accent-soft); color: var(--c-text); }
-:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 2px; border-radius: var(--r-sm); }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
-/* scrollbars: see-through until that area is being scrolled (.is-scrolling is set by a scroll listener) */
+/* headings default to the type scale; the classes below override size when a page needs it */
+h1, h2, h3, h4 { color: var(--c-ink); margin: 0; text-wrap: balance; font-weight: 600; }
+h1 { font: 600 64px/66px var(--font-display); letter-spacing: -0.03em; }
+h2 { font: 600 30px/36px var(--font-display); letter-spacing: -0.014em; }
+h3 { font: 600 22px/28px var(--font-display); letter-spacing: -0.008em; }
+h4 { font: 600 17px/24px var(--font-sans); }
+p { margin: 0; }
+
+/* ---- type classes: size / line-height / letter-spacing ---- */
+.display-xl { font: 600 96px/96px var(--font-display); letter-spacing: -0.035em; color: var(--c-ink); }
+.display-lg { font: 600 64px/66px var(--font-display); letter-spacing: -0.03em; color: var(--c-ink); }
+.display-md { font: 600 44px/48px var(--font-display); letter-spacing: -0.022em; color: var(--c-ink); }
+.heading-lg { font: 600 30px/36px var(--font-display); letter-spacing: -0.014em; color: var(--c-ink); }
+.heading-md { font: 600 22px/28px var(--font-display); letter-spacing: -0.008em; color: var(--c-ink); }
+.heading-sm { font: 600 17px/24px var(--font-sans); letter-spacing: 0; color: var(--c-ink); }
+.read-lead { font: 400 22px/34px var(--font-sans); letter-spacing: -0.01em; color: var(--c-body); }
+.read-body { font: 400 18px/30px var(--font-sans); letter-spacing: -0.005em; color: var(--c-body); }
+.ui-md { font: 500 16px/24px var(--font-sans); letter-spacing: -0.005em; }
+.ui-body { font: 400 16px/24px var(--font-sans); letter-spacing: -0.005em; }
+.ui-sm { font: 400 14px/20px var(--font-sans); letter-spacing: 0; }
+.code-md { font: 400 15px/26px var(--font-mono); letter-spacing: 0; font-variant-ligatures: none; }
+.code-sm { font: 400 13px/20px var(--font-mono); letter-spacing: 0; font-variant-ligatures: none; }
+.number-sm { font: 400 14px/20px var(--font-mono); letter-spacing: 0; font-variant-numeric: tabular-nums; }
+
+/* phone: the display sizes step down */
+@media (max-width: 640px) {
+  .display-xl { font-size: 52px; line-height: 54px; }
+  .display-lg { font-size: 44px; line-height: 46px; }
+  .display-md { font-size: 34px; line-height: 38px; }
+  h1 { font-size: 44px; line-height: 46px; }
+}
+
+code, kbd, pre, .mono { font-family: var(--font-mono); font-size: .92em; letter-spacing: 0; font-variant-ligatures: none; }
+::selection { background: var(--c-sunken); color: var(--c-ink); }
+
+/* ---- links: text links dim, current/hover ink ---- */
+a { color: var(--c-dim); text-decoration: none; transition: color 120ms var(--ease); }
+a:hover { color: var(--c-ink); }
+a[aria-current="page"] { color: var(--c-ink); }
+
+/* ---- focus: visible on every interactive thing, keyboard only ---- */
+:focus { outline: none; }
+:focus-visible { outline: 2px solid var(--c-ink); outline-offset: 3px; border-radius: var(--r-sm); }
+
+/* ---- legacy names still used by the app (redesign will drop these) ---- */
+.accent-word { font-family: var(--font-display); font-style: normal; font-weight: 600; color: var(--c-you); letter-spacing: -0.02em; }
+.eyebrow { font: 500 12px/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--c-dim); }
+
+/* ---- motion: buttons and links 120ms; nothing loops; reduced motion turns every transition off ---- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
+
+/* ---- scrollbars: see-through until that area is being scrolled (.is-scrolling is set by a scroll listener) ---- */
 * { scrollbar-width: thin; scrollbar-color: transparent transparent; }
 .is-scrolling { scrollbar-color: var(--c-line-strong) transparent; }
 @supports not (scrollbar-color: auto) {

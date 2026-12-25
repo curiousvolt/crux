@@ -1,4 +1,16 @@
 ---
 import Base from "../layouts/Base.astro";
+import { textureSvg } from "@crux/design/texture.js";
 ---
-<Base title="Not found"><section class="band phead"><div class="dots"></div><div class="col" style="padding-bottom:96px"><span class="tag">404</span><h1 class="h-lg">That page is not here.</h1><p class="lead"><a href="/" style="color:var(--c-accent-text)">Go home</a> or <a href="/courses" style="color:var(--c-accent-text)">browse the courses</a>.</p></div></section></Base>
+<Base title="Not found">
+  <section class="wrap phead">
+    <div class="nf-pic" set:html={textureSvg({ slug: "crash-db", width: 1312, height: 340, variant: "404" })} />
+    <div class="nf-row">
+      <h1 class="display-lg">This page did not<br />survive the crash.</h1>
+      <div class="actions">
+        <a class="btn btn-primary" href="/">Go home</a>
+        <a class="btn" href="/courses">See the courses</a>
+      </div>
+    </div>
+  </section>
+</Base>

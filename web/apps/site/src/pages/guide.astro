@@ -27,18 +27,19 @@ if (groups.length) groups[groups.length - 1][1].push(...toc.map((t) => t.text).f
 const idOf = (t: string) => slug(t);
 ---
 <Base title="Guide" description="Install Python, get a course and run your first stage.">
-  <section class="band phead"><div class="dots"></div><div class="col">
-    <span class="tag">Guide</span>
-    <h1 class="h-lg">How Crux works.</h1>
-    <p class="lead">Everything you need to start, in the order you will need it. Nothing here is required reading.</p>
-  </div><i class="plus l"></i><i class="plus r"></i></section>
-  <section class="band read guide"><div class="col">
-    <nav class="nav-col" aria-label="Guide sections"><div class="stick">
-      {groups.map(([g, items]) => <div class="grp"><span class="label">{g}</span>{items.map((t) => <a href={`#${idOf(t)}`} data-spy={idOf(t)}>{t}</a>)}</div>)}
-      <div class="support"><b>Like Crux?</b><p>A star helps other people find it.</p><a class="btn btn-primary" href="https://github.com/curiousvolt/crux" target="_blank" rel="noopener noreferrer">★ Star on GitHub</a><p>Want to add a course or fix something?</p><a class="btn btn-secondary" href="https://github.com/curiousvolt/crux/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener noreferrer">Work on the project</a><a class="quiet" href="https://github.com/curiousvolt/crux/issues" target="_blank" rel="noopener noreferrer">Report a problem ↗</a></div>
-    </div></nav>
-    <article class="article"><div class="prose" set:html={html} /></article>
-  </div><i class="plus l"></i><i class="plus r"></i></section>
+  <section class="wrap phead">
+    <h1 class="display-lg">From nothing to your<br />first failing test</h1>
+    <p class="read-lead lead-body" style="margin-top:24px">Set up once, in about fifteen minutes. After that you need one command.</p>
+  </section>
+  <section class="wrap">
+    <div class="guide-cols">
+      <nav class="guide-toc" aria-label="Guide sections">
+        <span class="label">In this guide</span>
+        {groups.map(([g, items]) => items.map((t) => <a href={`#${idOf(t)}`} data-spy={idOf(t)}>{t}</a>))}
+      </nav>
+      <article class="prose" set:html={html} />
+    </div>
+  </section>
   <script is:inline>
     (function () {
       var heads = Array.prototype.slice.call(document.querySelectorAll(".prose h2[id]"));
