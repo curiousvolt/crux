@@ -1,0 +1,1 @@
+{"fails_stage": "costs", "why": "Applies the full bid-ask spread on each side instead of spread / 2"}

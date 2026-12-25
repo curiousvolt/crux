@@ -1,0 +1,1 @@
+{"fails_stage": "metrics", "why": "Reports max_drawdown as a negative fraction instead of a positive fraction"}

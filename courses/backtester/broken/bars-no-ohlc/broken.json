@@ -1,0 +1,1 @@
+{"fails_stage": "bars", "why": "Skips checking high >= max(open, close, low) and low <= min(open, close)"}

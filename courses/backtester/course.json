@@ -1,0 +1,306 @@
+{
+  "slug": "backtester",
+  "added": "2026-12-25T12:40:59+05:30",
+  "track": "ML",
+  "level": "Intermediate",
+  "title": "Build a backtester that doesn't lie",
+  "summary": "Turn messy price bars into an honest event-driven backtester free of look-ahead bias.",
+  "language": "Python",
+  "checked_against": [
+    "backtrader"
+  ],
+  "parts": [
+    {
+      "title": "Core engine",
+      "from": 1,
+      "hours": 4
+    },
+    {
+      "title": "Execution and accounting",
+      "from": 4,
+      "hours": 5
+    }
+  ],
+  "stages": [
+    {
+      "n": 1,
+      "id": "bars",
+      "title": "Clean price bars",
+      "summary": "Validate raw OHLCV CSV rows, keep the last valid bar per date, and print them sorted.",
+      "lesson": "stages/01-bars.md",
+      "test": "tests/s01.py",
+      "command": "python main.py bars IN",
+      "reading": [
+        {
+          "title": "Python docs: csv — CSV File Reading and Writing",
+          "url": "https://docs.python.org/3/library/csv.html#csv.reader",
+          "where": "Read the csv.reader entry and the note on opening files with newline=\"\" so line endings are handled consistently."
+        },
+        {
+          "title": "Python docs: datetime.date.fromisoformat",
+          "url": "https://docs.python.org/3/library/datetime.html#datetime.date.fromisoformat",
+          "where": "Check how fromisoformat raises ValueError for impossible calendar dates like February 29 in a non-leap year, and note that it also accepts compact forms you should reject with a YYYY-MM-DD check."
+        },
+        {
+          "title": "Python docs: math.isfinite",
+          "url": "https://docs.python.org/3/library/math.html#math.isfinite",
+          "where": "Read why float() succeeds on \"nan\" and \"inf\", and how isfinite filters both out."
+        },
+        {
+          "title": "Python docs: Mapping Types — dict",
+          "url": "https://docs.python.org/3/library/stdtypes.html#dict",
+          "where": "Review storing values by key so that assigning a validated row to bars[date] naturally keeps the last valid row for duplicate dates."
+        },
+        {
+          "title": "Wikipedia: Open-high-low-close chart",
+          "url": "https://en.wikipedia.org/wiki/Open-high-low-close_chart",
+          "where": "Read the opening section to see what open, high, low, and close represent inside a single trading bar and why high must bracket the other prices from above and low from below."
+        }
+      ],
+      "hint": "Parse each row after the header with `csv.reader` and ignore any row whose length is not 6. Validate every field into local variables before touching your dictionary of accepted bars:\n\n1. Check the date matches `YYYY-MM-DD` (four digits, hyphen, two digits, hyphen, two digits) and passes `datetime.date.fromisoformat(date_str)`.\n2. Parse open, high, low, close with `float()`, check `math.isfinite(x)` and `x > 0` for each.\n3. Parse volume with `int()` (so decimals like `12.5` or `100.0` are rejected) and check `volume >= 0`.\n4. Check `high >= max(open_p, close_p, low_p)` and `low_p <= min(open_p, close_p)`.\n\nOnly after all four checks pass, store `bars[date_str] = (open_p, high_p, low_p, close_p, volume)`. That way an invalid later duplicate never overwrites an earlier valid bar, while a valid later duplicate replaces it. Finally, loop over `sorted(bars)` and print each price with `:.2f`.",
+      "solution_files": [
+        "bars.py"
+      ]
+    },
+    {
+      "n": 2,
+      "id": "metrics",
+      "title": "Measure returns and risk",
+      "summary": "Compute total return, annualized volatility, Sharpe ratio, and max drawdown from an equity curve.",
+      "lesson": "stages/02-metrics.md",
+      "test": "tests/s02.py",
+      "command": "python main.py metrics IN",
+      "reading": [
+        {
+          "title": "Python docs: statistics.stdev",
+          "url": "https://docs.python.org/3/library/statistics.html#statistics.stdev",
+          "where": "Read the entry for stdev (sample standard deviation, denominator n - 1, matching ddof=1) and contrast it with pstdev right below it."
+        },
+        {
+          "title": "Python docs: math.sqrt",
+          "url": "https://docs.python.org/3/library/math.html#math.sqrt",
+          "where": "See how to compute sqrt(252) to annualize daily volatility and the Sharpe ratio."
+        },
+        {
+          "title": "Wikipedia: Sharpe ratio",
+          "url": "https://en.wikipedia.org/wiki/Sharpe_ratio",
+          "where": "Read the Definition section: with a risk-free rate of 0, the ratio is mean return divided by return standard deviation, scaled by sqrt(252) for daily bars."
+        },
+        {
+          "title": "Wikipedia: Drawdown (economics)",
+          "url": "https://en.wikipedia.org/wiki/Drawdown_(economics)",
+          "where": "Read the opening section on measuring the percentage drop from a running historical peak to a subsequent trough."
+        },
+        {
+          "title": "Python docs: Format Specification Mini-Language",
+          "url": "https://docs.python.org/3/library/string.html#format-specification-mini-language",
+          "where": "Check fixed-point formatting (:.6f) so every output number has exactly six digits after the decimal point."
+        }
+      ],
+      "hint": "Read the non-empty lines as floats `equities`. Build simple period returns:\n\n```python\nreturns = [(equities[i] - equities[i - 1]) / equities[i - 1] for i in range(1, len(equities))]\n```\n\nCompute `total_return = equities[-1] / equities[0] - 1.0`. Compute `mean = statistics.mean(returns)` and `std = statistics.stdev(returns)` (this uses `ddof=1`). If `std < 1e-12`, set `volatility = 0.0` and `sharpe = 0.0`; otherwise multiply `std` by `math.sqrt(252)` for `volatility` and `(mean / std)` by `math.sqrt(252)` for `sharpe`.\n\nFor `max_drawdown`, track `peak = equities[0]` and `max_dd = 0.0`. For each value `e`, update `peak = max(peak, e)`, compute `(peak - e) / peak`, and update `max_dd = max(max_dd, dd)`. Print all four lines with `:.6f`.",
+      "solution_files": [
+        "metrics.py"
+      ]
+    },
+    {
+      "n": 3,
+      "id": "event-loop",
+      "title": "Fill orders without peeking",
+      "summary": "Replay orders so each decision at a bar's close fills at the next bar's open.",
+      "lesson": "stages/03-event-loop.md",
+      "test": "tests/s03.py",
+      "command": "python main.py run BARS ORDERS",
+      "reading": [
+        {
+          "title": "Kwaant: Look-ahead bias in backtesting",
+          "url": "https://kwaant.com/learn/look-ahead-bias-backtesting",
+          "where": "Read 'Deciding on the close, filling at the open' and the table 'When does each input become known?'."
+        },
+        {
+          "title": "Python docs: collections.defaultdict",
+          "url": "https://docs.python.org/3/library/collections.html#collections.defaultdict",
+          "where": "See how defaultdict(list) lets you group orders by their decision date while keeping the order they appeared in the file."
+        },
+        {
+          "title": "Python docs: csv.DictReader",
+          "url": "https://docs.python.org/3/library/csv.html#csv.DictReader",
+          "where": "Read how DictReader maps each CSV row by header name so you can read row[\"date\"] and row[\"open\"] without guessing column numbers."
+        },
+        {
+          "title": "Python docs: Sorting HOW TO",
+          "url": "https://docs.python.org/3/howto/sorting.html",
+          "where": "Read Sort Stability and Key Functions to understand why sorting fills by (fill_date, order_index) preserves ORDERS file order on ties instead of sorting alphabetically by side."
+        },
+        {
+          "title": "Python docs: enumerate",
+          "url": "https://docs.python.org/3/library/functions.html#enumerate",
+          "where": "Review using enumerate to keep track of each bar's position (so you can look up bar i + 1) and each order's line position in ORDERS."
+        }
+      ],
+      "hint": "Load the bars as a list of `(date, open_price)` sorted by date, and build a dictionary mapping each date to its index in that list: `bar_index = {date: i for i, (date, _) in enumerate(bars)}`.\n\nRead non-empty lines from `ORDERS` with `enumerate`. For each `(order_idx, line)`, split into `date, side, qty_str`. Look up `i = bar_index[date]`. If `i + 1 >= len(bars)`, the order was placed on the last bar, so skip it. Otherwise the fill happens on `fill_date, fill_price = bars[i + 1]` and you append `(fill_date, order_idx, side, int(qty_str), fill_price)`.\n\nSort the fills by `(fill_date, order_idx)` — never by the whole tuple including `side` or `qty`, or ties will reorder alphabetically. Print each fill as `fill_date side qty price` with `price` formatted to 2 decimals.",
+      "solution_files": [
+        "event_loop.py"
+      ]
+    },
+    {
+      "n": 4,
+      "id": "portfolio",
+      "title": "Track cash and equity",
+      "summary": "Maintain share position, cash balance, and daily mark-to-market equity across all bars.",
+      "lesson": "stages/04-portfolio.md",
+      "test": "tests/s04.py",
+      "command": "python main.py portfolio BARS ORDERS CASH",
+      "reading": [
+        {
+          "title": "Wikipedia: Mark-to-market accounting",
+          "url": "https://en.wikipedia.org/wiki/Mark-to-market_accounting",
+          "where": "Read the opening section on valuing open positions at current market prices (each bar's close) rather than historical entry cost."
+        },
+        {
+          "title": "Wikipedia: Short (finance)",
+          "url": "https://en.wikipedia.org/wiki/Short_(finance)",
+          "where": "Read how a negative share position profits when prices fall and loses when prices rise, so equity is always cash + position * close."
+        },
+        {
+          "title": "Python docs: collections.defaultdict",
+          "url": "https://docs.python.org/3/library/collections.html#collections.defaultdict",
+          "where": "See how defaultdict(list) groups fills by fill_date so each bar can apply all of its fills in order before computing equity."
+        },
+        {
+          "title": "Python docs: csv.DictReader",
+          "url": "https://docs.python.org/3/library/csv.html#csv.DictReader",
+          "where": "Check reading row[\"date\"] and row[\"close\"] by header name and sorting bars by date before stepping through them."
+        },
+        {
+          "title": "Python docs: Format Specification Mini-Language",
+          "url": "https://docs.python.org/3/library/string.html#format-specification-mini-language",
+          "where": "Review fixed-point formatting (:.2f) for printing cash and equity with exactly two decimals while keeping position as an integer."
+        }
+      ],
+      "hint": "Load `(date, close)` from `BARS` sorted by `date`, and reuse your stage 3 fill simulator to get `(fill_date, side, qty, fill_price)` in order. Group those fills by `fill_date` with `defaultdict(list)`.\n\nStart with `position = 0` and `cash = float(starting_cash)`. For each `(date, close)` in sorted bar order:\n\n1. Apply every fill on that date: for `buy`, do `position += qty` and `cash -= qty * fill_price`; for `sell`, do `position -= qty` and `cash += qty * fill_price`.\n2. After the bar's fills, compute `equity = cash + position * close` (never `open`, and never `abs(position)`).\n3. Print `f\"{date} {position} {cash:.2f} {equity:.2f}\"`.\n\nBars with no fills still print a line, and negative cash or position values are allowed.",
+      "solution_files": [
+        "portfolio.py"
+      ]
+    },
+    {
+      "n": 5,
+      "id": "costs",
+      "title": "Model trading costs",
+      "summary": "Apply half-spread, slippage, and percentage commissions to market fills and report final cash and equity.",
+      "lesson": "stages/05-costs.md",
+      "test": "tests/s05.py",
+      "command": "python main.py costs BARS ORDERS CASH COMMISSION SPREAD SLIPPAGE",
+      "reading": [
+        {
+          "title": "Wikipedia: Basis point",
+          "url": "https://en.wikipedia.org/wiki/Basis_point",
+          "where": "Read the Definition section: 1 basis point equals 0.01% (1 / 10000), not 1 / 100."
+        },
+        {
+          "title": "Wikipedia: Bid-ask spread",
+          "url": "https://en.wikipedia.org/wiki/Bid%E2%80%93ask_spread",
+          "where": "Read the opening section on why crossing the spread from the midpoint costs half the spread on a buy and half on a sell."
+        },
+        {
+          "title": "Wikipedia: Slippage (finance)",
+          "url": "https://en.wikipedia.org/wiki/Slippage_(finance)",
+          "where": "Read why slippage always moves against the trader: buyers pay more and sellers receive less."
+        },
+        {
+          "title": "Python docs: Floating Point Arithmetic",
+          "url": "https://docs.python.org/3/tutorial/floatingpoint.html",
+          "where": "Skim the opening section on representation error and why you should keep full float precision internally and round only when printing."
+        },
+        {
+          "title": "Python docs: Format Specification Mini-Language",
+          "url": "https://docs.python.org/3/library/string.html#format-specification-mini-language",
+          "where": "Check :.4f for fill prices and :.2f for commissions, final_cash, and final_equity."
+        }
+      ],
+      "hint": "Compute `impact = (spread_bps / 2.0 + slippage_bps) / 10000.0` and `comm_rate = commission_bps / 10000.0`. Reuse your stage 3 fills `(fill_date, side, qty, open_p)` in fill order.\n\nFor each fill:\n\n- On a `buy`: `fill_price = open_p * (1.0 + impact)`, `commission = qty * fill_price * comm_rate`, `position += qty`, `cash -= qty * fill_price + commission`.\n- On a `sell`: `fill_price = open_p * (1.0 - impact)`, `commission = qty * fill_price * comm_rate`, `position -= qty`, `cash += qty * fill_price - commission`.\n\nKeep the unrounded values in `cash` and print each fill as `date side qty price commission` with price `:.4f` and commission `:.2f`. After the loop, compute `final_equity = cash + position * last_close` (using the last sorted bar's `close`) and print `final_cash` and `final_equity` with `:.2f`.",
+      "solution_files": [
+        "costs.py"
+      ]
+    },
+    {
+      "n": 6,
+      "id": "orders",
+      "title": "Limit, stop, and partial fills",
+      "summary": "Simulate market, limit, and stop orders with gap pricing, order priority, and a shared per-bar volume cap.",
+      "lesson": "stages/06-orders.md",
+      "test": "tests/s06.py",
+      "command": "python main.py orders BARS ORDERS PERCENT",
+      "reading": [
+        {
+          "title": "Wikipedia: Order (exchange)",
+          "url": "https://en.wikipedia.org/wiki/Order_(exchange)",
+          "where": "Read the Market order, Limit order, and Stop order sections to compare when each order triggers and what price it accepts."
+        },
+        {
+          "title": "Python docs: Numeric Types — int, float, complex",
+          "url": "https://docs.python.org/3/library/stdtypes.html#numeric-types-int-float-complex",
+          "where": "Check integer floor division (//) in the operations table so you compute (volume * percent) // 100 without floating-point rounding."
+        },
+        {
+          "title": "Python docs: Sorting HOW TO",
+          "url": "https://docs.python.org/3/howto/sorting.html",
+          "where": "Review sorting keys and stability so active orders stay ordered by (decision_date, file_line)."
+        },
+        {
+          "title": "Python docs: min",
+          "url": "https://docs.python.org/3/library/functions.html#min",
+          "where": "See using min(order_remaining, remaining_cap) to clamp each fill to the remaining liquidity on the bar."
+        },
+        {
+          "title": "Python docs: dataclasses",
+          "url": "https://docs.python.org/3/library/dataclasses.html",
+          "where": "Optional reading on grouping an order's side, type, target price, and remaining quantity cleanly."
+        }
+      ],
+      "hint": "Group orders by their decision date in a `defaultdict(list)`, preserving file line order. Sort `BARS` by date ascending and start with `active = []`.\n\nOn each bar `(date, open, high, low, close, volume)`:\n\n1. Compute `remaining_cap = (volume * percent) // 100` using integer arithmetic.\n2. Walk through `active` in order. Check `open` before `low`/`high`:\n   - `market`: `open`\n   - `buy limit L`: `open` if `open <= L`, else `L` if `low <= L`\n   - `sell limit L`: `open` if `open >= L`, else `L` if `high >= L`\n   - `buy stop S`: `open` if `open >= S`, else `S` if `high >= S`\n   - `sell stop S`: `open` if `open <= S`, else `S` if `low <= S`\n3. If it triggers and `remaining_cap > 0`, fill `fill_qty = min(order.remaining, remaining_cap)`, subtract `fill_qty` from both `remaining_cap` and `order.remaining`, and print `date side fill_qty price` (`:.2f`).\n4. Keep every order with `order.remaining > 0` in `active` with its original type and target price.\n5. Only **after** processing the bar, extend `active` with the orders decided on `date`.\n\nBecause new orders are appended at the close of each bar in file order, `active` stays sorted by `(decision_date, file_line)` automatically.",
+      "solution_files": [
+        "orders.py"
+      ]
+    },
+    {
+      "n": 7,
+      "id": "cross-check",
+      "title": "Cross-check against backtrader",
+      "summary": "Combine market, limit, and stop orders with commissions and cash/equity tracking, verified against backtrader.",
+      "lesson": "stages/07-cross-check.md",
+      "test": "tests/s07.py",
+      "command": "python main.py backtest BARS ORDERS CASH COMMISSION",
+      "reading": [
+        {
+          "title": "Wikipedia: Differential testing",
+          "url": "https://en.wikipedia.org/wiki/Differential_testing",
+          "where": "Read the opening section on comparing two independent implementations on the same inputs to catch subtle semantic bugs."
+        },
+        {
+          "title": "Backtrader docs: Broker",
+          "url": "https://www.backtrader.com/docu/broker/",
+          "where": "Read how BackBroker tracks cash, positions, and pending orders, and how checksubmit controls pre-trade cash checks."
+        },
+        {
+          "title": "Backtrader docs: Orders",
+          "url": "https://www.backtrader.com/docu/order/",
+          "where": "Read the execution types section (Market, Limit, Stop) and how completed fills are reported via notify_order."
+        },
+        {
+          "title": "Backtrader docs: Commission Schemes",
+          "url": "https://www.backtrader.com/docu/commission-schemes/commission-schemes/",
+          "where": "Read how broker.setcommission configures stock-like percentage commissions when margin is None and percabs is True."
+        },
+        {
+          "title": "Python docs: Format Specification Mini-Language",
+          "url": "https://docs.python.org/3/library/string.html#format-specification-mini-language",
+          "where": "Verify :.2f formatting for fill price, commission, final_cash, and final_equity."
+        }
+      ],
+      "hint": "Combine your stage 6 order book (without a volume cap) and your stage 5 commission and cash accounting.\n\nSort `BARS` by date ascending, group `ORDERS` by decision date preserving file line order, and start with `position = 0`, `cash = float(starting_cash)`, `comm_rate = float(commission_bps) / 10000.0`, and `active = []`.\n\nOn each bar `(date, open, high, low, close, volume)`:\n\n1. Walk through `active` in order and check `trigger_price(order, open, high, low)`.\n2. If it does not trigger, keep it in `next_active`.\n3. If it triggers, fill the full `qty = order[\"remaining\"]` at `fill_price`, compute `commission = qty * fill_price * comm_rate`, update `position` and `cash` (subtracting `commission` on **both** buys and sells), and record `(date, side, qty, fill_price, commission)`.\n4. Set `active = next_active`, then **after** processing the bar extend `active` with `orders_by_date.get(date, ())`.\n\nAfter the last bar, compute `final_equity = cash + position * last_close`. Keep full precision internally and print every price, commission, `final_cash`, and `final_equity` with `:.2f`.",
+      "solution_files": [
+        "backtest.py"
+      ]
+    }
+  ]
+}

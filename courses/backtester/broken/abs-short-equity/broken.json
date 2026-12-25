@@ -1,0 +1,1 @@
+{"fails_stage": "portfolio", "why": "Uses abs(position) * close in equity, valuing short positions as positive assets"}

@@ -1,0 +1,1 @@
+{"fails_stage": "portfolio", "why": "Computes equity before applying the bar's fills instead of after"}

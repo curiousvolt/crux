@@ -1,0 +1,1 @@
+{"fails_stage": "cross-check", "why": "Activates orders decided on date d before evaluating bar d, causing same-bar look-ahead fills"}

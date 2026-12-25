@@ -1,0 +1,1 @@
+{"fails_stage": "metrics", "why": "Forgets to multiply volatility and Sharpe ratio by sqrt(252)"}
