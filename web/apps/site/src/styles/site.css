@@ -26,7 +26,7 @@ html { scroll-padding-top: 112px; }
 .nav-links a { position: relative; font: 400 16px/24px var(--font-sans); color: var(--c-dim); }
 .nav-links a:hover { color: var(--c-ink); }
 .nav-links a[aria-current="page"] { color: var(--c-ink); }
-.nav-links a[aria-current="page"]::after { content: ""; position: absolute; left: 50%; top: 30px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--c-ink); }
+.nav-links a[aria-current="page"]::after { content: ""; position: absolute; left: 50%; top: 27px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--c-ink); }
 .nav-end { display: flex; align-items: center; gap: 16px; margin-left: 40px; }
 .icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--c-ink); cursor: pointer; transition: background-color 120ms var(--ease); }
 .icon-btn:hover { background: var(--c-sunken); }
@@ -503,3 +503,93 @@ body { font-size: 15px; line-height: 23px; }
 .table .cell.is-long { display: inline-block; min-width: 24ch; max-width: 48ch; white-space: normal; vertical-align: top; }
 .table td.num .cell, .table th.num .cell { white-space: nowrap; }
 .table .cell.is-short code { display: inline; white-space: nowrap; overflow: visible; vertical-align: baseline; }
+
+/* ===== SCALE 2: about 12% smaller again. Nav 56px desktop, 52px phone. Body 14px. Small text never below 12.5px. ===== */
+:root { --gutter: 48px; --content-max: 1040px; --read-max: 540px; --control-h: 36px; --control-h-sm: 28px; }
+html { scroll-padding-top: 76px; }
+body { font-size: 14px; line-height: 22px; }
+.nav { position: sticky; top: 0; }
+.nav-in, .menu__top { height: 56px; }
+.nav-in { gap: 20px; }
+.nav-links { gap: 26px; }
+.nav-links a, .nav-links { font: 400 14px/20px var(--font-sans); }
+.nav-links a[aria-current="page"]::after { top: 24px; width: 3px; height: 3px; margin-left: -1.5px; }
+.nav-end { gap: 12px; margin-left: 32px; }
+.nav-end .btn, .btn-sm { font-size: 13px; line-height: 18px; min-height: 28px; padding: 0 12px; }
+.icon-btn { width: 30px; height: 30px; }
+.icon-btn svg { width: 15px; height: 15px; }
+.menu__links a { font-size: 36px; line-height: 40px; }
+.display-xl { font: 600 72px/72px var(--font-display); letter-spacing: -0.035em; }
+.display-lg { font: 600 48px/50px var(--font-display); letter-spacing: -0.03em; }
+.display-md { font: 600 34px/38px var(--font-display); letter-spacing: -0.022em; }
+.heading-lg { font: 600 23px/28px var(--font-display); }
+.heading-md { font: 600 17px/23px var(--font-display); }
+.read-lead { font: 400 17px/27px var(--font-sans); }
+.read-body { font: 400 14px/24px var(--font-sans); }
+.ui-md, .ui-body { font: 500 14px/20px var(--font-sans); }
+.btn { min-height: var(--control-h); padding: 0 16px; font: 500 14px/20px var(--font-sans); }
+.sec { padding-top: 72px; }
+.sec--tight { padding-top: 52px; }
+.hero, .phead, .course-hero, .stage-top { padding-top: 48px; }
+.footer { margin-top: 116px; }
+.stage-nav { margin-top: 80px; }
+.shelf { gap: 32px; }
+.shelf__pic { height: 210px; }
+.shelf__title { font-size: 17px; line-height: 22px; }
+.shelf__sub, .shelf__hint { font-size: 13px; line-height: 20px; }
+.stage-pic { height: 320px; }
+.course-hero__pic { height: 420px; }
+.facts { margin-top: 32px; }
+.facts dd, .srow h4, .srow p, .refs b, .refs span, .stage-cmd__label, .note__byline { font-size: 13px; line-height: 20px; }
+.part-head { top: 76px; }
+.part-head h2 { font-size: 23px; line-height: 28px; }
+.after__text { font: 400 17px/27px var(--font-sans); }
+.croow { grid-template-columns: 92px minmax(0, 1fr) 92px 108px 92px 20px; gap: 24px; }
+.croow__pic { width: 92px; height: 92px; }
+.croow h3 { font-size: 22px; line-height: 28px; }
+.croow p, .croow__meta { font-size: 13px; line-height: 20px; }
+.track__title { font-size: 17px; line-height: 23px; }
+.seg button { min-height: 30px; font-size: 13px; }
+.field input, .select select { font-size: 14px; }
+.toc, .guide-toc { top: 76px; font-size: 13px; line-height: 20px; }
+@media (min-width: 961px) {
+  .stage-cols, .guide-cols { grid-template-columns: 160px minmax(0, 540px); gap: 72px; }
+}
+.prose { font: 400 14px/24px var(--font-sans); }
+.prose > p:first-of-type { font: 400 17px/27px var(--font-sans); }
+.prose p { margin-bottom: 18px; }
+.prose h2 { font: 600 23px/28px var(--font-display); letter-spacing: -0.014em; margin: 56px 0 12px; scroll-margin-top: 76px; }
+.prose h3 { font: 600 17px/23px var(--font-display); margin: 36px 0 8px; scroll-margin-top: 76px; }
+.prose h4 { font-size: 14px; line-height: 20px; }
+.prose li { font-size: 14px; line-height: 23px; }
+.prose .code-sheet { padding: 12px 16px; }
+.prose .code-sheet pre { font-size: 13px; line-height: 21px; margin-top: 24px; }
+.prose .table th, .prose .table td, .prose .table tbody td { font-size: 13px; line-height: 20px; }
+.prose .table td.num, .prose .table code { font-size: 12.5px; }
+.note__quote, .log__ver { font: 600 23px/28px var(--font-display); }
+.log ul { font-size: 14px; line-height: 23px; }
+.footer__col a, .footer__brand p { font-size: 13px; line-height: 20px; }
+.footer__col h2 { font-size: 12.5px; line-height: 18px; }
+.callout__title { font-size: 14px; line-height: 20px; }
+.callout__text, .callout__label { font-size: 13px; line-height: 19px; }
+.nf-row .display-lg { font-size: 46px; line-height: 48px; }
+@media (max-width: 640px) {
+  :root { --gutter: 16px; }
+  .nav-in, .menu__top { height: 52px; }
+  .nav-end .menu-btn { width: 36px; height: 36px; }
+  .display-xl { font-size: 40px; line-height: 41px; }
+  .display-lg { font-size: 34px; line-height: 36px; }
+  .display-md { font-size: 27px; line-height: 31px; }
+  .read-lead, .prose > p:first-of-type, .after__text { font-size: 16px; line-height: 25px; }
+  .prose { font-size: 14px; line-height: 23px; }
+  .prose h2 { font-size: 20px; line-height: 25px; }
+  .prose .code-sheet pre { font-size: 12.5px; line-height: 20px; }
+  .seg button { min-height: 36px; }
+  .code-sheet__copy, .icon-btn { min-width: 36px; min-height: 36px; }
+  .btn { min-height: 36px; }
+  .shelf__pic { height: 170px; }
+  .course-hero__pic { height: 240px; }
+  .croow__pic { width: 76px; height: 76px; }
+  .croow { grid-template-columns: 76px minmax(0, 1fr) 20px; }
+  .sec { padding-top: 56px; }
+}
