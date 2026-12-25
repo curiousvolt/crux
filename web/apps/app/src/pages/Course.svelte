@@ -104,7 +104,7 @@
 
   {#if course.stages.length && passed === course.stages.length}
     <section class="course-end">
-      <div class="course-end-medal"><Medal slug={slug} progress={1} earned size={150} /></div>
+      <div class="course-end-medal"><Medal slug={slug} progress={1} earned width={280} /></div>
       <h2>Course complete</h2>
       <p>Every stage passes. Save your badge: a dot picture drawn from a hash of your build log.</p>
       <div class="actions"><button class="btn" onclick={badge}>Save badge</button></div>

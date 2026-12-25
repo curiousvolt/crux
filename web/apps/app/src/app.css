@@ -615,7 +615,7 @@ pre, .md pre, .code-sheet pre, .sheet-row pre { font: 400 13px/21px var(--font-m
 .test-result.is-ok { color: var(--c-ok); }
 .test-result.is-bad { color: var(--c-bad); }
 
-/* ---- badges: course medallions, milestone emblems, next to earn (Progress, and the course's finished state) ---- */
+/* ---- badges: poster tiles for courses, milestone tiles with dot emblems (no circles) ---- */
 .badges-block .badge-sub { margin: 36px 0 0; font: 600 17px/23px var(--font-sans); color: var(--c-ink); }
 .next-badge { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 24px; align-items: center; margin-top: 16px; padding: 24px; border-radius: var(--r-lg); background: var(--c-sunken); }
 .next-art { display: grid; place-items: center; }
@@ -624,31 +624,33 @@ pre, .md pre, .code-sheet pre, .sheet-row pre { font: 400 13px/21px var(--font-m
 .next-text h3 { margin: 0; font: 600 26px/30px var(--font-display); letter-spacing: -0.014em; color: var(--c-ink); }
 .next-text p { margin: 0; font: 400 14px/22px var(--font-sans); color: var(--c-body); }
 .next-text .dim { color: var(--c-dim); }
-.bar { height: 8px; margin-top: 8px; border-radius: 4px; background: var(--c-line); overflow: hidden; }
-.bar span { display: block; height: 100%; border-radius: 4px; background: var(--c-ink); }
+.bar { display: block; height: 6px; margin-top: 4px; border-radius: 3px; background: var(--c-line); overflow: hidden; }
+.bar span { display: block; height: 100%; border-radius: 3px; background: var(--c-ink); }
 
-.medal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(184px, 1fr)); gap: 28px 16px; margin-top: 16px; }
-.medal-card, .emblem-card { display: grid; justify-items: center; gap: 6px; min-width: 0; text-align: center; }
+.medal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 32px 20px; margin-top: 16px; }
+.medal-card { display: grid; align-content: start; gap: 8px; min-width: 0; }
+.medal-card .bar { margin-top: 6px; }
 .mc-title { font: 600 15px/22px var(--font-sans); color: var(--c-ink); }
 .mc-sub { font: 400 13px/18px var(--font-sans); color: var(--c-dim); }
-.mc-action { margin-top: 8px; }
-.medal-card.is-locked .mc-title, .emblem-card.is-locked .mc-title { color: var(--c-body); }
+.mc-action { justify-self: start; margin-top: 6px; }
+.medal-card.is-locked .mc-title { color: var(--c-body); }
 
-.medal { position: relative; display: inline-block; width: var(--size); height: var(--size); flex: none; }
-.medal-disc { position: absolute; inset: 9%; border-radius: 50%; overflow: hidden; background: var(--c-sunken); }
-.medal-disc .pic, .medal-disc .pic-base, .medal-disc .pic-top { position: absolute; inset: 0; width: 100%; height: 100%; }
-.medal-disc svg { display: block; width: 100%; height: 100%; }
-.medal-ring { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
-.medal-ring .ring-track { fill: none; stroke: var(--c-line-strong); stroke-width: 2.5; opacity: 0.6; }
-.medal-ring .ring-arc { fill: none; stroke: var(--c-ink); stroke-width: 2.5; }
-.medal.is-empty .medal-disc { opacity: 0.45; }
+.poster { display: block; width: 100%; max-width: 100%; }
+.poster-art { display: block; position: relative; aspect-ratio: 16 / 10; border-radius: var(--r-md); overflow: hidden; background: var(--c-sunken); }
+.poster-art .pic, .poster-art .pic-base, .poster-art .pic-top { position: absolute; inset: 0; width: 100%; height: 100%; }
+.poster-art svg { display: block; width: 100%; height: 100%; }
+.poster.is-empty .poster-art { opacity: 0.45; }
+
 .course-end-medal { margin-bottom: 8px; }
 
 .emblem-grid { list-style: none; margin: 16px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(184px, 1fr)); gap: 28px 16px; }
-.emblem-card { padding: 8px; border-radius: var(--r-lg); }
+.emblem-card { display: grid; justify-items: start; gap: 6px; min-width: 0; padding: 0; border-radius: var(--r-md); text-align: left; }
 .emblem-card:focus-visible, .mc-action:focus-visible, .btn-outline:focus-visible, .next-badge:focus-visible { outline: 2px solid var(--c-ink); outline-offset: 2px; }
+.emblem-card.is-locked .mc-title { color: var(--c-body); }
 .emblem { display: block; }
-.emblem .frame { fill: var(--c-sunken); stroke: var(--c-line-strong); stroke-width: 1.2; }
-.emblem.is-earned .frame { stroke: var(--c-ink); stroke-width: 2; }
-.emblem circle:not(.frame) { fill: var(--c-faint); }
-.emblem circle.on, .emblem.is-earned circle:not(.frame) { fill: var(--c-ink); }
+.emblem .tile { fill: var(--c-sunken); }
+.emblem.is-earned .tile { fill: var(--c-ink); }
+.emblem circle { fill: var(--c-faint); }
+.emblem circle.on { fill: var(--c-ink); }
+.emblem.is-earned circle { fill: var(--c-on-ink); }
+.emblem.is-earned circle.on { fill: var(--c-on-ink); }

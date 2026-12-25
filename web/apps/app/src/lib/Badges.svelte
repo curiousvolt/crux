@@ -62,7 +62,7 @@
   {#if next}
     <div class="next-badge">
       <div class="next-art">
-        {#if next.milestone}<Emblem kind={next.milestone.kind} value={next.milestone.value} need={next.milestone.need} size={104} />{:else}<Medal slug={next.slug} progress={next.progress} size={112} />{/if}
+        {#if next.milestone}<Emblem kind={next.milestone.kind} value={next.milestone.value} need={next.milestone.need} size={120} />{:else}<Medal slug={next.slug} progress={next.progress} width={240} />{/if}
       </div>
       <div class="next-text">
         <span class="next-label">Next to earn</span>
@@ -83,6 +83,7 @@
         <div class="medal-card" class:is-locked={!m.earned}>
           <Medal slug={m.slug} progress={m.progress} earned={m.earned} />
           <span class="mc-title">{m.title}</span>
+          <span class="bar" class:is-done={m.earned} aria-hidden="true"><span style:width={`${Math.round(m.progress * 100)}%`}></span></span>
           {#if m.earned}
             <span class="mc-sub">Finished {m.date}</span>
             <button type="button" class="btn-outline mc-action" onclick={() => save(m.slug)}>Save badge</button>
