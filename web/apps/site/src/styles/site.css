@@ -365,15 +365,6 @@ html { scroll-padding-top: 112px; }
 .prose .callout--mistake .callout__label { color: var(--c-bad); }
 .prose .callout--mistake .callout__label svg { color: var(--c-bad); }
 
-/* phone guide tables: each cell is a block, label on its own line, content flows below */
-@media (max-width: 640px) {
-  .prose .table td[data-label] { display: block; padding: 0; }
-  .prose .table td[data-label]::before { display: block; margin-bottom: 2px; font: 400 13px/18px var(--font-sans); color: var(--c-dim); }
-  .prose .table td[data-label] + td[data-label] { margin-top: 10px; }
-  .prose .table tbody td:first-child { padding-bottom: 4px; }
-  .prose .table tr { padding: 14px 0; }
-  .prose .table td.num { font: 400 14px/20px var(--font-mono); }
-}
 
 /* code keeps its real lines and scrolls sideways; tables scroll inside their wrapper */
 .table-scroll { max-width: 100%; overflow-x: auto; }
@@ -392,3 +383,123 @@ html { scroll-padding-top: 112px; }
 .prose .table td code, .prose .table th code { display: block; }
 .stage-nav { flex-wrap: wrap; }
 .stage-nav .btn { max-width: 100%; white-space: normal; text-align: center; }
+
+/* ===== TABLES: keep real columns; each column as wide as its content (prose capped at 48ch); the whole table scrolls in its own box ===== */
+.prose .table-scroll { overflow-x: auto; max-width: 100%; margin: 20px 0 32px; }
+.prose .table { display: table; width: auto; min-width: 100%; border-collapse: collapse; }
+.prose .table thead { position: static; width: auto; height: auto; overflow: visible; clip: auto; }
+.prose .table tr { display: table-row; padding: 0; }
+.prose .table th, .prose .table td { display: table-cell; white-space: normal; padding: 12px 20px 12px 0; vertical-align: top; }
+.prose .table td::before { content: none; display: none; }
+.prose .table td .cell { display: inline-block; max-width: 48ch; vertical-align: top; }
+.prose .table td.num .cell, .prose .table th.num .cell { max-width: none; white-space: nowrap; }
+.prose .table th:last-child, .prose .table td:last-child { padding-right: 0; }
+.prose .table tbody tr { border-bottom: 1px solid var(--c-line); }
+.prose .table tbody tr:last-child { border-bottom: 0; }
+.prose .table code, .prose .table td code { display: inline-block; max-width: 100%; white-space: nowrap; overflow-x: auto; vertical-align: bottom; }
+
+/* ===== SCALE: about 90% of the first pass (tokens + px values in site files). Body stays >= 14px. ===== */
+:root { --gutter: 56px; --content-max: 1180px; --read-max: 612px; --control-h: 40px; --control-h-sm: 30px; }
+html { scroll-padding-top: 100px; }
+body { font-size: 15px; line-height: 23px; }
+.display-xl { font: 600 86px/86px var(--font-display); letter-spacing: -0.035em; }
+.display-lg { font: 600 58px/60px var(--font-display); letter-spacing: -0.03em; }
+.display-md { font: 600 40px/44px var(--font-display); letter-spacing: -0.022em; }
+.heading-lg { font: 600 27px/32px var(--font-display); letter-spacing: -0.014em; }
+.heading-md { font: 600 20px/26px var(--font-display); letter-spacing: -0.008em; }
+.heading-sm { font: 600 16px/22px var(--font-sans); }
+.read-lead { font: 400 20px/31px var(--font-sans); }
+.read-body { font: 400 16px/27px var(--font-sans); }
+.ui-md, .ui-body { font: 500 15px/22px var(--font-sans); }
+.btn { min-height: var(--control-h); padding: 0 18px; font: 500 15px/22px var(--font-sans); }
+.btn-sm { min-height: var(--control-h-sm); font-size: 13px; line-height: 18px; }
+.nav-in { height: 80px; }
+.nav-links a, .nav-links { font-size: 15px; }
+.menu__top { height: 80px; }
+.sec { padding-top: 84px; }
+.hero, .phead, .course-hero { padding-top: 56px; }
+.stage-top { padding-top: 56px; }
+.footer { margin-top: 140px; }
+.shelf__pic { height: 250px; }
+.shelf__title { font-size: 20px; line-height: 26px; }
+.shelf__sub, .shelf__hint { font-size: 15px; line-height: 22px; }
+.stage-pic { height: 380px; }
+.course-hero__pic { height: 500px; }
+.facts { margin-top: 40px; }
+.facts dd { font-size: 15px; line-height: 22px; }
+.part-head { top: 100px; }
+.part-head h2 { font-size: 27px; line-height: 32px; }
+.srow h4 { font-size: 15px; line-height: 22px; }
+.srow p { font-size: 15px; line-height: 22px; }
+.after__text { font: 400 20px/31px var(--font-sans); }
+.croow { grid-template-columns: 108px minmax(0, 1fr) 108px 126px 108px 22px; gap: 28px; }
+.croow__pic { width: 108px; height: 108px; }
+.croow h3 { font-size: 26px; line-height: 32px; }
+.croow p, .croow__meta { font-size: 15px; line-height: 22px; }
+.track__title { font-size: 20px; line-height: 26px; }
+.seg button { min-height: 34px; font-size: 14px; }
+.field input, .select select { font-size: 15px; }
+@media (min-width: 961px) {
+  .stage-cols, .guide-cols { grid-template-columns: 180px minmax(0, 612px); gap: 84px; }
+}
+.toc, .guide-toc { top: 100px; font-size: 15px; line-height: 22px; }
+.prose { font: 400 16px/27px var(--font-sans); }
+.prose > p:first-of-type { font: 400 20px/31px var(--font-sans); }
+.prose p { margin-bottom: 22px; }
+.prose h2 { font: 600 27px/32px var(--font-display); letter-spacing: -0.014em; margin: 64px 0 14px; scroll-margin-top: 100px; }
+.prose h3 { font: 600 20px/26px var(--font-display); margin: 44px 0 10px; scroll-margin-top: 100px; }
+.prose h4 { font-size: 16px; line-height: 22px; }
+.prose li { font-size: 16px; line-height: 27px; }
+.prose .code-sheet pre { font-size: 14px; line-height: 23px; }
+.prose .code-sheet { padding: 14px 20px; }
+.prose .code-sheet pre { margin-top: 28px; }
+.prose .table th, .prose .table td, .prose .table tbody td { font-size: 14px; line-height: 21px; }
+.prose .table td.num { font-size: 13px; }
+.prose .table code { font-size: 13px; }
+.refs b, .stage-cmd__label { font-size: 15px; line-height: 22px; }
+.refs span { font-size: 15px; line-height: 22px; }
+.note__byline { font-size: 15px; line-height: 22px; }
+.note__quote { font: 600 27px/32px var(--font-display); }
+.log__ver { font: 600 27px/32px var(--font-display); }
+.log ul { font-size: 16px; line-height: 27px; }
+.footer__col a, .footer__brand p { font-size: 15px; line-height: 22px; }
+.footer__col h2 { font-size: 13px; line-height: 18px; }
+.callout__title { font-size: 16px; line-height: 22px; }
+.callout__text, .callout__label { font-size: 14px; line-height: 20px; }
+.nf-row .display-lg { font-size: 54px; line-height: 56px; }
+
+@media (max-width: 640px) {
+  :root { --gutter: 18px; }
+  .nav-in, .menu__top { height: 66px; }
+  .display-xl { font-size: 46px; line-height: 47px; }
+  .display-lg { font-size: 40px; line-height: 42px; }
+  .display-md { font-size: 31px; line-height: 35px; }
+  .read-lead, .prose > p:first-of-type, .after__text { font-size: 18px; line-height: 28px; }
+  .prose { font-size: 15px; line-height: 24px; }
+  .prose h2 { font-size: 23px; line-height: 28px; }
+  .prose .code-sheet pre { font-size: 13px; line-height: 21px; }
+  .seg button { min-height: 36px; }
+  .code-sheet__copy, .icon-btn { min-width: 36px; min-height: 36px; }
+  .btn { min-height: 40px; }
+  .shelf__pic { height: 200px; }
+  .course-hero__pic { height: 280px; }
+  .croow { grid-template-columns: 84px minmax(0, 1fr) 20px; }
+  .croow__pic { width: 84px; height: 84px; }
+  .sec { padding-top: 64px; }
+}
+
+/* ===== TABLES at every width (home table, guide, lesson): real header row, real cells, no stacked labels ===== */
+.table { display: table; width: auto; min-width: 100%; border-collapse: collapse; }
+.table thead { display: table-header-group; position: static; width: auto; height: auto; overflow: visible; clip: auto; }
+.table tbody { display: table-row-group; }
+.table tr { display: table-row; padding: 0; }
+.table thead th, .table tbody td, .table tbody td[data-label] { display: table-cell; padding: 12px 20px 12px 0; }
+.table td::before, .table td[data-label]::before { content: none; display: none; }
+.table thead th:last-child, .table tbody td:last-child { padding-right: 0; }
+
+/* ===== TABLE COLUMNS: size to content; short cells one line; long cells 24ch..48ch and may wrap; the whole table scrolls ===== */
+.table, .prose .table { width: max-content; min-width: 100%; }
+.table .cell.is-short { white-space: nowrap; }
+.table .cell.is-long { display: inline-block; min-width: 24ch; max-width: 48ch; white-space: normal; vertical-align: top; }
+.table td.num .cell, .table th.num .cell { white-space: nowrap; }
+.table .cell.is-short code { display: inline; white-space: nowrap; overflow: visible; vertical-align: baseline; }

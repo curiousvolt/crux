@@ -91,6 +91,7 @@ const arrow = `<svg width="20" height="20" viewBox="0 0 20 20" fill="none" strok
       <h2 class="display-md">The real tool is the judge.</h2>
       <p class="read-lead lead-body" style="margin-top:24px">Every course ships with deliberately broken solutions too. Each one must fail at the right stage, so you can trust a pass.</p>
       <div style="margin-top:64px">
+        <div class="table-scroll">
         <table class="table">
           <thead><tr><th>A few of them</th><th>It has to match</th><th>Language</th><th class="num">Stages</th></tr></thead>
           <tbody>
@@ -104,6 +105,7 @@ const arrow = `<svg width="20" height="20" viewBox="0 0 20 20" fill="none" strok
             ))}
           </tbody>
         </table>
+        </div>
         <a class="see-all" href="/courses">
           <span><span class="see-all__title">See every course</span><span class="see-all__sub">New ones are being added</span></span>
           <span set:html={arrow} />

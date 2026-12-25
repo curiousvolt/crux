@@ -14,7 +14,9 @@ const full = title === "Crux" ? "Crux · Build the real thing" : `${title} · Cr
     <title>{full}</title>
     <meta name="description" content={description} />
     <meta name="theme-color" id="theme-color" content="#ffffff" />
-    <link rel="icon" href="/logo.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon.ico?v=2" sizes="any" />
+    <link rel="icon" href="/logo.svg?v=2" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2" />
     <script is:inline>
       // Light is the default. Dark only when the reader chose it. Set before first paint so there is no flash.
       try { if (localStorage.getItem("crux:theme") === "dark") document.documentElement.dataset.theme = "dark"; } catch (e) {}
@@ -102,6 +104,12 @@ const full = title === "Crux" ? "Crux · Build the real thing" : `${title} · Cr
         t.classList.add("table");
         var wrap = document.createElement("div"); wrap.className = "table-scroll";
         t.parentNode.insertBefore(wrap, t); wrap.appendChild(t);
+        [].slice.call(t.querySelectorAll("th, td")).forEach(function (c) {
+          if (c.querySelector(".cell")) return;
+          var span = document.createElement("span"); span.className = "cell";
+          while (c.firstChild) span.appendChild(c.firstChild);
+          c.appendChild(span);
+        });
         var last = t.tHead && t.tHead.rows[0] ? t.tHead.rows[0].cells.length - 1 : -1;
         if (last < 0) return;
         [].slice.call(t.rows).forEach(function (r) {
@@ -111,6 +119,14 @@ const full = title === "Crux" ? "Crux · Build the real thing" : `${title} · Cr
         var heads = t.tHead ? [].slice.call(t.tHead.rows[0].cells) : [];
         [].slice.call(t.tBodies[0] ? t.tBodies[0].rows : []).forEach(function (r) {
           [].slice.call(r.cells).forEach(function (c, i) { if (heads[i]) c.setAttribute("data-label", heads[i].textContent.trim()); });
+        });
+      });
+      // Every table (lesson markdown, guide, home): short cells stay on one line; long cells keep a 24ch column (max 48ch) and may wrap.
+      document.querySelectorAll("table").forEach(function (t) {
+        [].slice.call(t.querySelectorAll("th, td")).forEach(function (c) {
+          var span = c.querySelector(":scope > .cell");
+          if (!span) { span = document.createElement("span"); while (c.firstChild) span.appendChild(c.firstChild); c.appendChild(span); }
+          span.className = "cell " + (span.textContent.trim().length < 40 ? "is-short" : "is-long");
         });
       });
       document.querySelectorAll("[data-copy]").forEach(function (b) {
