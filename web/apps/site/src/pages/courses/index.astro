@@ -1,37 +1,56 @@
 ---
 import Base from "../../layouts/Base.astro";
 import { courses, catalog, tracks, trackName, levels } from "../../data/catalog";
+import { textureSvg } from "@crux/design/texture.js";
 const languages = [...new Set(courses.map((c) => c.language).filter(Boolean))];
 const find = (c: (typeof courses)[number]) => [c.slug, c.title, c.summary, c.language, c.track, c.level, ...c.checked_against].join(" ").toLowerCase();
+const arrow = `<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10h11M11 5.5L15.5 10 11 14.5"/></svg>`;
+const search = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>`;
+const chevron = `<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5L6 7.5 9 4.5"/></svg>`;
 ---
 <Base title="Courses" description={`${courses.length} courses, ${catalog.stages_total} stages. Build real systems, tested against real tools.`}>
-  <section class="band phead"><div class="dots"></div><div class="col">
-    <span class="crumbs">Courses</span>
-    <h1 class="h-lg">{courses.length} systems. {catalog.stages_total} stages.</h1>
-    <p class="lead">Each one builds a real system and is tested against the real tool. Start with any course; the stages inside go in order.</p>
-  </div><i class="plus l"></i><i class="plus r"></i></section>
-  <section class="band"><div class="col">
+  <section class="wrap phead">
+    <h1 class="display-lg">Pick a system. Build it.</h1>
     <div class="finder" role="search">
-      <input type="search" placeholder="Search courses, tools or languages" aria-label="Search courses" data-q />
-      {["All", ...levels].map((l, i) => <button type="button" class="btn btn-secondary" aria-pressed={i === 0 ? "true" : "false"} data-level={i === 0 ? "" : l}>{l}</button>)}
-      <select aria-label="Language" data-lang><option value="">Any language</option>{languages.map((l) => <option>{l}</option>)}</select>
+      <label class="field">
+        <span set:html={search} />
+        <input type="search" placeholder="Search courses, tools or languages" aria-label="Search courses" data-q />
+        <kbd>Ctrl K</kbd>
+      </label>
+      <div class="seg" role="group" aria-label="Level">
+        {["All", ...levels].map((l, i) => <button type="button" aria-pressed={i === 0 ? "true" : "false"} data-level={i === 0 ? "" : l}>{l}</button>)}
+      </div>
+      <div class="select select--phone">
+        <select aria-label="Level" data-level-select><option value="">Any level</option>{levels.map((l) => <option value={l}>{l}</option>)}</select>
+      </div>
+      <div class="select">
+        <select aria-label="Language" data-lang><option value="">Any language</option>{languages.map((l) => <option>{l}</option>)}</select>
+      </div>
     </div>
+  </section>
+
+  <section class="wrap">
     {tracks.map((track) => (
-      <div data-group>
-        <div class="part"><span>{trackName[track] ?? track}</span><span>{courses.filter((c) => c.track === track).length} courses</span></div>
-        {courses.filter((c) => c.track === track).sort((a, b) => levels.indexOf(a.level) - levels.indexOf(b.level)).map((c, i) => (
-          <a class="croow" href={`/courses/${c.slug}`} data-find={find(c)} data-language={c.language} data-difficulty={c.level}>
-            <span class="no">{String(i + 1).padStart(2, "0")}</span>
-            <div><h3>{c.title}</h3><p>{c.summary}</p></div>
-            <span class="lang">{c.language}</span>
-            <div class="prog"><span>{c.level}</span><span data-course={c.slug}>{c.stages_total} stages</span></div>
-            <span class="chk">{c.checked_against.join(" · ")}</span><span class="go" aria-hidden="true">→</span>
-          </a>
-        ))}
+      <div class="track" data-group>
+        <h2 class="track__title">{trackName[track] ?? track}</h2>
+        <ul class="course-rows">
+          {courses.filter((c) => c.track === track).sort((a, b) => levels.indexOf(a.level) - levels.indexOf(b.level)).map((c) => (
+            <li>
+              <a class="croow" href={`/courses/${c.slug}`} data-find={find(c)} data-language={c.language} data-difficulty={c.level}>
+                <span class="croow__pic" set:html={textureSvg({ slug: c.slug, width: 120, height: 120 })} />
+                <div><h3>{c.title}</h3><p>{c.summary}</p><span class="croow__cmeta">{c.language} · {c.level} · <span data-course={c.slug}>{c.stages_total} stages</span></span></div>
+                <span class="croow__meta croow__hide">{c.language}</span>
+                <span class="croow__meta croow__hide">{c.level}</span>
+                <span class="croow__meta croow__hide"><span data-course={c.slug}>{c.stages_total} stages</span></span>
+                <span class="croow__go" set:html={arrow} />
+              </a>
+            </li>
+          ))}
+        </ul>
       </div>
     ))}
     <p class="no-match" hidden>No course matches. Try another word.</p>
-  </div><i class="plus l"></i><i class="plus r"></i></section>
+  </section>
   <script is:inline>
     (function () {
       var q = document.querySelector("[data-q]"), sel = document.querySelector("[data-lang]"), rows = [].slice.call(document.querySelectorAll("[data-find]")), chips = [].slice.call(document.querySelectorAll("[data-level]")), none = document.querySelector(".no-match"), level = "";
@@ -39,13 +58,16 @@ const find = (c: (typeof courses)[number]) => [c.slug, c.title, c.summary, c.lan
         var words = q.value.toLowerCase().split(/\s+/).filter(Boolean), n = 0;
         rows.forEach(function (r) {
           var ok = (!level || r.getAttribute("data-difficulty") === level) && (!sel.value || r.getAttribute("data-language") === sel.value) && words.every(function (w) { return r.getAttribute("data-find").indexOf(w) >= 0; });
-          r.hidden = !ok; if (ok) n++;
+          r.parentNode.hidden = !ok; if (ok) n++;
         });
-        document.querySelectorAll("[data-group]").forEach(function (g) { g.hidden = !g.querySelector("[data-find]:not([hidden])"); });
+        document.querySelectorAll("[data-group]").forEach(function (g) { g.hidden = !g.querySelector("li:not([hidden])"); });
         none.hidden = n > 0;
       }
       q.addEventListener("input", run); sel.addEventListener("change", run);
+      var lvl = document.querySelector("[data-level-select]");
+      lvl.addEventListener("change", function () { level = lvl.value; chips.forEach(function (x) { x.setAttribute("aria-pressed", String(x.getAttribute("data-level") === level || (!level && x.getAttribute("data-level") === ""))); }); run(); });
       chips.forEach(function (b) { b.addEventListener("click", function () { level = b.getAttribute("data-level"); chips.forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); }); run(); }); });
+      document.addEventListener("keydown", function (e) { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); q.focus(); } });
       run();
     })();
   </script>

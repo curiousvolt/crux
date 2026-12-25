@@ -1,5 +1,6 @@
-/* Crux textures: the dot halftone, the hairline blueprint column and the hex-dump text. Pure CSS, no images.
-   Put one on a section; they sit behind content (z-index 0) and fade out so they never fight with text. */
+/* Crux textures: the dot halftone behind page headers and empty states. Pure CSS, no images.
+   Used by the app (.tx-dots). The course pictures are SVG from texture.js, not from this file.
+   Put one on a section; it sits behind content (z-index -1) and fades out so it never fights with text. */
 
 .tx-dots { position: relative; isolation: isolate; }
 .tx-dots::before {
@@ -13,15 +14,3 @@
   -webkit-mask-image: radial-gradient(ellipse 85% 90% at 80% 15%, #000 10%, transparent 80%);
           mask-image: radial-gradient(ellipse 85% 90% at 80% 15%, #000 10%, transparent 80%);
 }
-
-/* The blueprint column: hairlines down both sides of a centred column, "+" marks where a row line meets them. */
-.blueprint { position: relative; max-width: var(--page); margin-inline: auto; border-inline: 1px solid var(--c-line); }
-.blueprint > .row { position: relative; border-top: 1px solid var(--c-line); }
-.blueprint > .row::before, .blueprint > .row::after {
-  content: "+"; position: absolute; top: -.62em; font: 400 14px/1 var(--font-mono); color: var(--c-faint);
-}
-.blueprint > .row::before { left: -.4em; }
-.blueprint > .row::after { right: -.4em; }
-
-.hexdump { font: 400 12px/1.6 var(--font-mono); color: var(--c-faint); white-space: pre; user-select: none; }
-.hexdump b { font-weight: 500; color: var(--c-accent-text); }

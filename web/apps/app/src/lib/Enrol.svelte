@@ -10,5 +10,7 @@
     catch (x) { box.checked = !value; err = message(x); }
   }
 </script>
-<label class="switch enrol"><input type="checkbox" checked={enrolled} onchange={set} /><span>I'm working on this</span></label>
-{#if err}<p class="bad small" role="alert">{err}</p>{/if}
+<span class="enrol-wrap">
+  <label class="switch"><input class="toggle" type="checkbox" checked={enrolled} onchange={set} /><span>I'm working on this</span></label>
+  {#if err}<span class="small bad" role="alert">{err}</span>{/if}
+</span>

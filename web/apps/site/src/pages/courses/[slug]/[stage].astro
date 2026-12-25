@@ -12,26 +12,80 @@ const { course, stage, prev, next } = Astro.props;
 const html = lessonHtml(course.slug, stage.id);
 const cmd = installCommand(course.slug);
 const reading = readingFor(course.slug, stage.id);
+const ext = `<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 3H3a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h7a1 1 0 0 0 1-1V8.5M8.5 2.5H11.5V5.5M11.5 2.5L6.5 7.5"/></svg>`;
+const arrow = `<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10h11M11 5.5L15.5 10 11 14.5"/></svg>`;
+const total = course.stages_total;
 ---
 <Base title={`${stage.title} · ${course.title}`} description={stage.summary}>
-  <section class="band phead"><div class="dots"></div><div class="col">
-    <span class="crumbs"><a href="/courses">Courses</a> / <a href={`/courses/${course.slug}`}>{course.title}</a> / Stage {String(stage.n).padStart(2, "0")} of {course.stages_total}</span>
-    <h1 class="h-lg" style="font-size:52px">{stage.title}</h1>
-    <p class="lead">{stage.summary}</p>
-    {stage.part && <span class="tag">{stage.part}</span>}
-  </div><i class="plus l"></i><i class="plus r"></i></section>
-  <section class="band cbody"><div class="col">
-    <article class="article">
-      <div class="prose" data-lesson set:html={html ?? "<p>This stage has no written lesson yet.</p>"} />
-      {reading.length > 0 && <footer class="footnotes" aria-label="Read first"><div class="fn-head"><span class="label">Read first</span><span class="fn-hint mono">{reading.length} {reading.length === 1 ? "source" : "sources"} · scroll →</span></div><div class="fn-row" tabindex="0">{reading.map((r, i) => <a class="fn" href={r.url} rel="noopener noreferrer"><i>{i + 1}</i><b>{r.title} <span aria-hidden="true">↗</span></b><span>{r.where}</span></a>)}</div></footer>}
-    </article>
-    <aside class="aside lesson-aside"><div class="stick">
-      <div class="box"><span class="label">Do this on your computer</span><span class="cmd"><span class="ps">$</span><code>{cmd}</code><button type="button" data-copy={cmd} aria-label="Copy command" title="Copy"><svg class="ci" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5V4A1.5 1.5 0 0 0 9 2.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5"/></svg></button></span><p>Tests, hints and your progress live in the local app. This page is the lesson.</p></div>
-      <div class="box"><span class="label">Notes and tests</span><p>Write notes, run tests and track this stage in the app.</p><a class="btn btn-primary" href={`/app/#/c/${course.slug}/s/${stage.id}`}>Open this stage in the app</a></div>
-      <div class="box stages-box"><span class="label">All stages · {course.title.replace(/^Build (a |an |your own )?/, "")}</span>
-        <nav class="mini">{course.stages.map((s2) => <a href={`/courses/${course.slug}/${s2.id}`} aria-current={s2.id === stage.id ? "page" : undefined}><i>{String(s2.n).padStart(2, "0")}</i>{s2.title}</a>)}</nav>
-        <div class="pn">{prev ? <a class="btn btn-secondary sm" href={`/courses/${course.slug}/${prev.id}`}>← Prev</a> : <span></span>}{next && <a class="btn btn-secondary sm" href={`/courses/${course.slug}/${next.id}`}>Next →</a>}</div>
+  <section class="wrap">
+    <div class="stage-top">
+      <p class="stage-top__meta"><a href={`/courses/${course.slug}`}>{course.title}</a>, stage {stage.n} of {total}</p>
+      <div class="stage-strip" aria-label={`Stage ${stage.n} of ${total}`} role="img">
+        {Array.from({ length: total }, (_, i) => (
+          <span class={`dot ${i < stage.n - 1 ? "is-done" : i === stage.n - 1 ? "is-you" : "is-locked"}`} />
+        ))}
       </div>
-    </div></aside>
-  </div><i class="plus l"></i><i class="plus r"></i></section>
+    </div>
+    <h1 class="display-lg stage-title">{stage.title}</h1>
+    <div class="stage-cols">
+      <aside class="toc" aria-label="On this page">
+        <span class="toc__label">On this page</span>
+        <nav id="toc-links" style="display:flex;flex-direction:column;gap:12px" />
+        <a class="btn btn-sm" href={`/app/#/c/${course.slug}/s/${stage.id}`}>Open in the app</a>
+      </aside>
+      <div class="lesson-col">
+        <div class="prose" set:html={html ?? "<p>This stage has no written lesson yet.</p>"} />
+        <div class="stage-cmd">
+          <span class="stage-cmd__label">Do this on your computer</span>
+          <div class="code-sheet install">
+            <pre><code><span class="prompt">$</span>{cmd}</code></pre>
+            <button type="button" class="code-sheet__copy" data-copy={cmd}></button>
+          </div>
+        </div>
+        {reading.length > 0 && (
+          <div class="refs">
+            <h2 class="display-md" style="font-size:30px;line-height:36px">Read first</h2>
+            <ul>
+              {reading.map((r) => (
+                <li><a href={r.url} rel="noopener noreferrer"><b>{r.title} <span set:html={ext} /></b><span>{r.where}</span></a></li>
+              ))}
+            </ul>
+          </div>
+        )}
+        <div class="stage-nav">
+          {prev ? <a class="btn btn-quiet" href={`/courses/${course.slug}/${prev.id}`}>Back to stage {prev.n}</a> : <span />}
+          {next && <a class="btn btn-primary" href={`/courses/${course.slug}/${next.id}`}>Next: {next.title} <span set:html={arrow} /></a>}
+        </div>
+      </div>
+    </div>
+  </section>
+  <script is:inline>
+    (function () {
+      var nav = document.getElementById("toc-links");
+      // "Common mistakes" becomes a mistake callout: the heading turns into its label, the list stays as it is.
+      var prose = document.querySelector(".prose");
+      [].slice.call(prose.querySelectorAll("h2")).forEach(function (h) {
+        if (!/common mistake/i.test(h.textContent)) return;
+        var box = document.createElement("div"); box.className = "callout callout--mistake";
+        var label = document.createElement("div"); label.className = "callout__label";
+        label.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5L14 13H2z"/><path d="M8 6.5v3M8 11.25v.01"/></svg>';
+        label.appendChild(document.createTextNode(h.textContent));
+        label.id = h.id || "mistakes";
+        h.parentNode.insertBefore(box, h);
+        box.appendChild(label);
+        var next = h.nextElementSibling;
+        while (next && next.tagName !== "H2") { var n2 = next.nextElementSibling; box.appendChild(next); next = n2; }
+        h.remove();
+      });
+      var heads = [].slice.call(prose.querySelectorAll("h2, .callout__label"));
+      heads.forEach(function (h, i) {
+        if (!h.id) h.id = "part-" + (i + 1);
+        var a = document.createElement("a"); a.href = "#" + h.id; a.textContent = h.textContent; a.setAttribute("data-spy", h.id); nav.appendChild(a);
+      });
+      if (!heads.length || !("IntersectionObserver" in window)) return;
+      var links = [].slice.call(nav.querySelectorAll("a"));
+      function mark(id) { links.forEach(function (a) { if (a.getAttribute("data-spy") === id) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current"); }); }
+      heads.forEach(function (h) { new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) mark(h.id); }); }, { rootMargin: "-90px 0px -70% 0px" }).observe(h); });
+    })();
+  </script>
 </Base>

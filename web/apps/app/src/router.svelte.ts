@@ -1,9 +1,10 @@
-// Hash routes: #/  #/c/slug  #/c/slug/s/id  #/c/slug/future  #/guide  #/progress  #/settings[/tab]
-export interface Route { name: "library" | "course" | "stage" | "future" | "guide" | "progress" | "settings" | "missing"; slug?: string; id?: string; tab?: string }
+// Hash routes: #/  #/courses  #/c/slug  #/c/slug/s/id  #/c/slug/future  #/guide  #/progress  #/settings[/tab]
+export interface Route { name: "library" | "courses" | "course" | "stage" | "future" | "guide" | "progress" | "settings" | "missing"; slug?: string; id?: string; tab?: string }
 
 function parse(): Route {
   const p = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent);
   if (!p.length) return { name: "library" };
+  if (p[0] === "courses" && p.length === 1) return { name: "courses" };
   if (p[0] === "c" && p[1]) {
     if (p.length === 2) return { name: "course", slug: p[1] };
     if (p[2] === "s" && p[3] && p.length === 4) return { name: "stage", slug: p[1], id: p[3] };

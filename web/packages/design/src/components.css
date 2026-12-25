@@ -1,0 +1,128 @@
+/* Crux components: buttons, code sheet, callouts, tables, stage strip, see-all row, verdict.
+   Colours only from tokens.css (var(--c-*)). No borders on cards, no grid lines, no left rules. */
+
+/* ---- buttons: 44px tall; primary = ink fill (one per page); default = sunken fill; quiet = text only ---- */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: var(--control-h); padding: 0 20px;
+  border: 0; border-radius: var(--r-md); background: var(--c-sunken); color: var(--c-ink);
+  font: 500 16px/24px var(--font-sans); letter-spacing: -0.005em; text-decoration: none; white-space: nowrap;
+  cursor: pointer; transition: background-color 120ms var(--ease), color 120ms var(--ease), opacity 120ms var(--ease);
+}
+.btn:hover { background: var(--c-line); }
+.btn:active { opacity: .85; }
+.btn svg { width: 16px; height: 16px; flex: none; }
+
+.btn-primary { background: var(--c-ink); color: var(--c-on-ink); }
+.btn-primary:hover { background: var(--c-ink); opacity: .88; }
+
+.btn-quiet { background: transparent; color: var(--c-ink); padding-inline: 12px; }
+.btn-quiet:hover { background: transparent; color: var(--c-dim); }
+
+.btn-sm { min-height: var(--control-h-sm); padding: 0 12px; font-size: 14px; line-height: 20px; border-radius: var(--r-sm); }
+.btn-sm svg { width: 14px; height: 14px; }
+
+.btn:disabled, .btn[aria-disabled="true"] { color: var(--c-faint); background: var(--c-sunken); cursor: not-allowed; opacity: 1; }
+.btn-primary:disabled, .btn-primary[aria-disabled="true"] { background: var(--c-sunken); color: var(--c-faint); }
+.btn-quiet:disabled, .btn-quiet[aria-disabled="true"] { background: transparent; }
+
+/* ---- code sheet: sunken sheet, no border, small dim filename top-left, copy icon top-right ---- */
+.code-sheet {
+  position: relative; background: var(--c-sunken); border-radius: var(--r-lg); padding: 24px;
+  font: 400 15px/26px var(--font-mono); color: var(--c-ink);
+}
+.code-sheet__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 20px; margin-bottom: 12px; }
+.code-sheet__label { font: 400 13px/20px var(--font-sans); color: var(--c-dim); }
+.code-sheet__copy {
+  display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; margin: -6px -6px 0 0;
+  border: 0; border-radius: var(--r-sm); background: transparent; color: var(--c-dim); cursor: pointer;
+  transition: color 120ms var(--ease), background-color 120ms var(--ease);
+}
+.code-sheet__copy:hover { color: var(--c-ink); background: var(--c-line); }
+.code-sheet__copy svg { width: 16px; height: 16px; }
+.code-sheet pre { margin: 0; overflow-x: auto; background: none; font: inherit; color: inherit; white-space: pre; }
+.code-sheet pre code { font: inherit; }
+/* "Copied" state for the copy button; the caller removes .is-copied after 1.5s */
+.code-sheet__copy.is-copied { color: var(--c-ok); }
+
+/* ---- callout: sheet shape, padding 24, no left line ---- */
+.callout { background: var(--c-sunken); border-radius: var(--r-lg); padding: 24px; color: var(--c-body); }
+.callout__label {
+  display: flex; align-items: center; gap: 8px;
+  font: 400 14px/20px var(--font-sans); color: var(--c-dim);
+}
+.callout__label svg { width: 16px; height: 16px; flex: none; }
+.callout__title { margin-top: 8px; font: 600 17px/24px var(--font-sans); color: var(--c-ink); }
+.callout__text { margin-top: 8px; font: 400 16px/24px var(--font-sans); color: var(--c-body); }
+
+/* "Common mistake": bad-soft sheet, bad label */
+.callout--mistake { background: var(--c-bad-soft); }
+.callout--mistake .callout__label { color: var(--c-bad); }
+
+/* ---- table: one ink rule under the headings, a 1px line between rows, no verticals, no box ---- */
+.table { width: 100%; border-collapse: collapse; border: 0; background: transparent; color: var(--c-body); }
+.table th, .table td { text-align: left; vertical-align: baseline; border: 0; background: transparent; padding: 16px 0; }
+.table thead th {
+  padding: 0 0 12px; font: 400 14px/20px var(--font-sans); color: var(--c-dim);
+  border-bottom: 1px solid var(--c-ink);
+}
+.table tbody td { font: 400 16px/24px var(--font-sans); border-bottom: 1px solid var(--c-line); }
+.table tbody tr:last-child td { border-bottom: 0; }
+.table tbody td:first-child { font-weight: 500; color: var(--c-ink); }
+/* number columns come last, right aligned, tabular */
+.table .num, .table th.num, .table td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.table td.num { font-family: var(--font-mono); font-size: 14px; line-height: 20px; }
+
+/* phone: each row stacks; the first column becomes the line's name, the other cells are label + value */
+@media (max-width: 640px) {
+  .table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .table, .table tbody, .table tr, .table td { display: block; width: 100%; }
+  .table tr { border-bottom: 1px solid var(--c-line); padding: 16px 0; }
+  .table tbody tr:last-child { border-bottom: 0; }
+  .table tbody td { border: 0; padding: 4px 0; }
+  .table tbody td:first-child { padding-bottom: 8px; font: 500 16px/24px var(--font-sans); color: var(--c-ink); }
+  .table td[data-label] { display: flex; justify-content: space-between; gap: 16px; align-items: baseline; }
+  .table td[data-label]::before { content: attr(data-label); color: var(--c-dim); font: 400 14px/20px var(--font-sans); }
+  .table td.num { text-align: right; }
+  .table tbody td:first-child[data-label]::before { content: none; }
+}
+
+/* ---- stage strip: one line, any stage count. Done = ink dot, you = amber dot (bigger), locked = small faint dot ---- */
+.stage-strip { display: flex; align-items: center; justify-content: center; gap: 10px; min-width: 0; }
+.stage-strip .dot {
+  display: block; flex: 0 1 8px; width: 8px; min-width: 4px; max-width: 8px; aspect-ratio: 1;
+  border-radius: 50%; background: var(--c-faint);
+}
+.stage-strip .dot.is-done { background: var(--c-ink); }
+.stage-strip .dot.is-you { flex-basis: 12px; width: 12px; max-width: 12px; background: var(--c-you); }
+.stage-strip .dot.is-locked { flex-basis: 6px; width: 6px; max-width: 6px; background: var(--c-faint); }
+/* the new slice fills left to right over 900ms when a stage is passed */
+.stage-strip .dot.is-filling { animation: dot-fill 900ms var(--ease) both; }
+@keyframes dot-fill { from { background: var(--c-faint); } to { background: var(--c-ink); } }
+
+/* ---- see-all: a row at the end of a shortened list. Never hardcode the course count ---- */
+.see-all {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 24px 0; border-top: 1px solid var(--c-line); color: var(--c-ink);
+  text-decoration: none;
+}
+.see-all__title { font: 600 17px/24px var(--font-sans); color: var(--c-ink); }
+.see-all__sub { display: block; margin-top: 4px; font: 400 14px/20px var(--font-sans); color: var(--c-dim); }
+.see-all svg { width: 20px; height: 20px; flex: none; color: var(--c-ink); }
+.see-all:hover .see-all__title { color: var(--c-body); }
+
+/* ---- verdict: the big answer first, then one sentence, then the sheet and checks ---- */
+.verdict__word { font: 600 44px/48px var(--font-display); letter-spacing: -0.022em; color: var(--c-ink); }
+.verdict--ok .verdict__word { color: var(--c-ok); }
+.verdict--bad .verdict__word { color: var(--c-bad); }
+.verdict__text { margin-top: 8px; font: 400 16px/24px var(--font-sans); color: var(--c-body); }
+@media (max-width: 640px) { .verdict__word { font-size: 34px; line-height: 38px; } }
+
+.checks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.checks li { display: flex; align-items: center; gap: 12px; font: 400 16px/24px var(--font-sans); color: var(--c-body); }
+.checks svg { width: 16px; height: 16px; flex: none; }
+.checks .is-pass svg { color: var(--c-ok); }
+.checks .is-fail { color: var(--c-ink); }
+.checks .is-fail svg { color: var(--c-bad); }
+.checks .is-locked { color: var(--c-dim); }
+.checks .is-locked svg { color: var(--c-faint); }

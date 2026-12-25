@@ -6,6 +6,11 @@ export function getStaticPaths() { return courses.filter((c) => c.has_future).ma
 const { course } = Astro.props;
 ---
 <Base title={`After the last stage · ${course.title}`} description={`Ideas the tests do not check, and where else ${course.title} could run.`}>
-  <section class="band phead"><div class="dots"></div><div class="col"><span class="crumbs"><a href="/courses">Courses</a> / <a href={`/courses/${course.slug}`}>{course.title}</a> / Future scope</span><h1 class="h-lg" style="font-size:52px">After the last stage</h1></div><i class="plus l"></i><i class="plus r"></i></section>
-  <section class="band"><div class="col"><article class="article" style="max-width:820px"><div class="prose" set:html={futureHtml(course.slug) ?? ""} /></article></div><i class="plus l"></i><i class="plus r"></i></section>
+  <section class="wrap phead">
+    <p class="stage-top__meta"><a href="/courses">Courses</a> / <a href={`/courses/${course.slug}`}>{course.title}</a></p>
+    <h1 class="display-lg" style="margin-top:24px">After the last stage</h1>
+  </section>
+  <section class="wrap sec">
+    <article class="prose" set:html={futureHtml(course.slug) ?? ""} />
+  </section>
 </Base>

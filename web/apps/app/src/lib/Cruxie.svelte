@@ -31,7 +31,7 @@
   const mode = $derived(forced ?? autoMode);
   const stageId = $derived(r.name === "stage" ? r.id : undefined);
   $effect(() => { autoMode; forced = null; }); // entering or leaving a course goes back to the automatic mode
-  const seesText = $derived(!cfg?.sees ? "" : mode === "guide" ? "sees progress, goal" : "sees " + ["lesson", "tests", "code", "notes"].filter((k) => cfg.sees[k]).join(", "));
+  const seesText = $derived(!cfg?.sees ? "" : mode === "guide" ? "Sees progress and goal. Not your code." : "Sees " + ["lesson", "tests", "code", "notes"].filter((k) => cfg.sees[k]).join(", ") + ".");
   const menu = $derived(input.startsWith("/") && !input.includes(" ") ? COMMANDS.filter((c) => c[0].startsWith(input.toLowerCase())) : []);
   $effect(() => { menu; sel = 0; });
 
@@ -40,8 +40,8 @@
     try {
       if (mode === "coach" && stageId) {
         const s = await api(`/courses/${r.slug}/stages/${stageId}`);
-        info = `${r.slug} › stage ${String(s.n).padStart(2, "0")} · try ${s.attempts} of ${s.solution_after}`;
-      } else if (mode === "coach") info = `${r.slug} · pick a stage to talk about it`;
+        info = `Stage ${s.n}, try ${s.attempts} of ${s.solution_after}`;
+      } else if (mode === "coach") info = "pick a stage to talk about it";
       else {
         const list = ((await api("/courses")).courses as any[]).filter((c) => c.enrolled);
         const g = (await api("/cruxie/goal")).goal;
@@ -137,26 +137,38 @@
     else if (e.key === "Enter") { e.preventDefault(); submit(); }
     else if (e.key === "Escape") { if (input) input = ""; else toggle(); }
   }
-  const prefix: Record<Line["kind"], string> = { you: ">", tool: "●", detail: "⎿", reply: "●", sys: "·", err: "!" };
 </script>
 
 <svelte:window onkeydown={key} />
 
 {#if !open}
-  <button type="button" class="cx-pill" onclick={toggle} aria-label="Ask Cruxie (Ctrl+/)"><Logo size={18} /><span>cruxie</span><i class="cur"></i><kbd>⌘/</kbd></button>
+  <button type="button" class="cx-pill" onclick={toggle} aria-label="Ask Cruxie (Ctrl /)"><Logo size={18} /><span>Ask Cruxie</span><kbd>Ctrl /</kbd></button>
 {:else}
-  <section class="term cx" aria-label="Cruxie">
-    <div class="term-bar"><div class="who"><Logo size={16} /> cruxie <span class="term-badge">{mode}</span></div><div class="meta"><span>⌘/ to close</span><button type="button" class="replay" onclick={toggle} aria-label="Close Cruxie">×</button></div></div>
+  <section class="cx" aria-label="Cruxie">
+    <header class="cx-head">
+      <span class="cx-title"><Logo size={18} />Cruxie</span>
+      <span class="cx-mode">{mode}{forced ? "" : " · auto"}</span>
+      <button type="button" class="cx-x" onclick={toggle} aria-label="Close Cruxie">×</button>
+    </header>
     <div class="cx-log" bind:this={logEl} aria-live="polite">
-      <div class="term-banner"><Logo size={46} /><div><b>Cruxie</b><span>{info || "…"}</span><span>{mode} · {forced ? "chosen with /" + mode : "started automatically"} · /{mode === "coach" ? "guide" : "coach"} to switch</span></div></div>
-      {#if cfg && !cfg.configured}<p class="cx-setup">Not connected. <a href="#/settings/cruxie" onclick={toggle}>Add a model in Settings</a> to talk to Cruxie. Slash commands that read local data still work.</p>{/if}
-      {#each lines as l}<div class={"ln " + (l.kind === "you" ? "you" : l.kind === "tool" ? "tool" : l.kind === "detail" ? "detail" : l.kind === "reply" ? "reply" : l.kind === "err" ? "err" : "detail")}><i>{prefix[l.kind]}</i><span class="cx-t">{l.text}</span></div>{/each}
-      {#if busy && !lines.length}<div class="ln tool"><i>●</i><span>thinking…</span></div>{/if}
+      {#if info}<p class="cx-info">{info}</p>{/if}
+      {#if cfg && !cfg.configured}<p class="cx-note">Not connected. <a href="#/settings/cruxie" onclick={toggle}>Add a model in Settings</a> to talk to Cruxie. Slash commands that read local data still work.</p>{/if}
+      {#each lines as l}
+        {#if l.kind === "you"}<p class="cx-you">{l.text}</p>
+        {:else if l.kind === "reply"}<p class="cx-reply">{l.text}</p>
+        {:else if l.kind === "err"}<p class="cx-err">{l.text}</p>
+        {:else if l.kind === "tool" || l.kind === "detail"}<p class="cx-small">{l.text}</p>
+        {:else}<p class="cx-sys">{l.text}</p>{/if}
+      {/each}
+      {#if busy && !lines.length}<p class="cx-small">Thinking…</p>{/if}
     </div>
     {#if menu.length}
       <div class="cx-menu" role="listbox">{#each menu as c, i}<button type="button" role="option" aria-selected={i === sel} class:sel={i === sel} onmousedown={(e) => { e.preventDefault(); input = c[0] + " "; inputEl?.focus(); }}><code>{c[0]}</code><span>{c[1]}</span></button>{/each}</div>
     {/if}
-    <div class="cx-in"><span class="pr">›</span><input bind:this={inputEl} bind:value={input} onkeydown={onkey} placeholder={mode === "coach" ? "ask about this stage, or type / for commands" : "tell Cruxie where you are and what you want"} aria-label="Message Cruxie" disabled={busy} /></div>
-    <div class="term-status"><span><span class="dot"></span>{mode}{forced ? "" : " · auto"} {cfg?.configured ? "· " + cfg.model : "· not connected"}</span><span>{seesText}</span></div>
+    <div class="cx-in">
+      <input bind:this={inputEl} bind:value={input} onkeydown={onkey} placeholder={mode === "coach" ? "Ask about this stage, or type / for commands" : "Tell Cruxie where you are and what you want"} aria-label="Message Cruxie" disabled={busy} />
+      <button type="button" class="cx-send" onclick={submit} disabled={busy || !input.trim()} aria-label="Send">→</button>
+    </div>
+    <p class="cx-foot">{seesText}</p>
   </section>
 {/if}

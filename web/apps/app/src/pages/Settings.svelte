@@ -1,8 +1,9 @@
 <script lang="ts">
   import { api, message } from "../api";
   import { store, getTheme, setTheme, type Theme } from "../store";
+  let fileInput: HTMLInputElement | undefined = $state();
   let { tab }: { tab?: string } = $props();
-  const tabs = [["cruxie", "Cruxie & API"], ["data", "Data"], ["appearance", "Appearance"]] as const;
+  const tabs = [["appearance", "Appearance"], ["data", "Your data"], ["cruxie", "Cruxie"]] as const;
   const cur = $derived(tabs.some((t) => t[0] === tab) ? tab! : "appearance");
 
   let theme = $state<Theme>(getTheme());
@@ -60,51 +61,60 @@
   }
 </script>
 
-<div class="page">
-  <header class="phead tx-dots"><div><p class="eyebrow">Settings</p><h1>Make it yours.</h1></div></header>
-  <div class="tabs wide" role="tablist">
-    {#each tabs as [k, label]}<a role="tab" href={"#/settings/" + k} class:on={cur === k} aria-selected={cur === k}>{label}</a>{/each}
-  </div>
+<header class="prog-head">
+  <div><h1 class="course-title">Settings</h1></div>
+</header>
 
+<div class="settings">
+  <nav class="settings-nav" aria-label="Settings sections">
+    {#each tabs as [k, label]}<a href={"#/settings/" + k} aria-current={cur === k ? "page" : undefined}>{label}</a>{/each}
+  </nav>
+
+  <div>
   {#if cur === "appearance"}
-    <section class="group"><h3>Theme</h3>
-      <div class="seg" role="radiogroup" aria-label="Theme">{#each ["system", "dark", "light"] as t}<label class:on={theme === t}><input type="radio" name="theme" value={t} bind:group={theme} />{t[0].toUpperCase() + t.slice(1)}</label>{/each}</div>
+    <section class="group"><h2>Appearance</h2>
+      <h3>Theme</h3>
+      <div class="seg" role="radiogroup" aria-label="Theme">{#each ["light", "dark", "system"] as t}<label class:on={theme === t}><input type="radio" name="theme" value={t} bind:group={theme} />{t[0].toUpperCase() + t.slice(1)}</label>{/each}</div>
+      <p>Light is the default. Dark is for when you want it; System follows your computer.</p>
     </section>
-    <section class="group"><h3>Dot texture</h3><label class="switch"><input type="checkbox" bind:checked={dots} /><span>Show the dot texture behind headings</span></label></section>
+    <section class="group"><h2>Pictures</h2>
+      <div class="toggles"><label class="switch"><span>Show the dot pictures on course pages</span><input class="toggle" type="checkbox" bind:checked={dots} /></label></div>
+    </section>
   {:else if cur === "data"}
-    <section class="group"><h3>Your data</h3>
-      <p>Progress is a plain file at <code>data/progress.json</code>. Notes and answers live in this browser. Export saves both together.</p>
-      <div class="actions"><button class="btn btn-secondary" onclick={exportAll}>Export</button><label class="btn btn-secondary file">Import<input type="file" accept="application/json,.json" onchange={importFile} /></label></div>
-      {#if status}<p class={bad ? "bad" : "ok"} role="status">{status}</p>{/if}
+    <section class="group"><h2>Keep a copy</h2>
+      <p>One file with your progress, notes and answers. Import it on another computer to carry on there.</p>
+      <div class="actions"><button class="btn" onclick={exportAll}>Export</button><button class="btn" onclick={() => fileInput?.click()}>Import</button><input bind:this={fileInput} hidden type="file" accept="application/json,.json" onchange={importFile} /></div>
+      {#if status}<p class={"status-line" + (bad ? " bad" : " ok")} role="status">{status}</p>{/if}
     </section>
-    <section class="group danger"><h3>Reset</h3>
-      <p>Clears your progress and notes. Your code folders are never touched. Type <code>reset</code> to enable the button.</p>
-      <div class="actions"><input class="confirm" bind:value={confirmText} placeholder="reset" aria-label="Type reset to confirm" /><button class="btn btn-danger" disabled={confirmText !== "reset"} onclick={reset}>Reset progress</button></div>
+    <section class="group"><h2>Start over</h2>
+      <p>Clears your progress and notes. Your code folders stay as they are. Type <code>reset</code> to enable the button.</p>
+      <div class="actions"><input class="confirm" bind:value={confirmText} placeholder="reset" aria-label="Type reset to confirm" /><button class="btn is-danger" disabled={confirmText !== "reset"} onclick={reset}>Reset progress</button></div>
     </section>
   {:else}
-    <section class="group"><h3>Connect a model</h3>
-      <p>Cruxie uses your own model and key. The key is saved in <code>data/tutor.json</code> on this computer and goes only to the provider you choose, from the Crux server, never from the page.</p>
+    <section class="group"><h2>Connect a model</h2>
+      <p>Your key is saved in a file on this computer. It goes only to the provider you pick.</p>
       {#if cx}
-        <div class="form">
-          <label>Provider<select bind:value={cxProvider}>{#each cx.providers as p}<option value={p.id}>{p.label}</option>{/each}</select></label>
-          <label>Model<input bind:value={cxModel} placeholder={prov?.example_model || "model name, as the provider calls it"} /></label>
-          {#if prov?.needs_base_url}<label>Base URL<input bind:value={cxBase} placeholder="http://localhost:11434/v1" /></label>{/if}
-          <label>API key{prov && !prov.needs_key ? " (optional)" : ""}<input type="password" bind:value={cxKey} autocomplete="off" placeholder={cx.key_saved ? "saved · leave blank to keep" : "paste your key"} /></label>
+        <div class="form-grid">
+          <label class="field">Provider<select bind:value={cxProvider}>{#each cx.providers as p}<option value={p.id}>{p.label}</option>{/each}</select>{#if cxProvider === "gemini"}<span class="hint">A free key works.</span>{/if}</label>
+          <label class="field">Model<input bind:value={cxModel} placeholder={prov?.example_model || "model name, as the provider calls it"} /><span class="hint">As your provider spells it.</span></label>
+          {#if prov?.needs_base_url}<label class="field wide">Base URL<input bind:value={cxBase} placeholder="http://localhost:11434/v1" /></label>{/if}
+          <label class="field wide">API key{prov && !prov.needs_key ? " (optional)" : ""}<input type="password" bind:value={cxKey} autocomplete="off" placeholder={cx.key_saved ? "saved · leave blank to keep" : "paste your key"} /><span class="hint">{cx.key_saved ? "Saved. Paste a new one to replace it." : "Paste it once. It is not shown again."}</span></label>
         </div>
         {#if cxProvider === "gemini"}
-          <p class="small">Get a free key at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a> and paste it above. On the free tier, Google uses what you send to improve its products, so leave “Your code” off if that matters to you.</p>
+          <p class="small">Get a free key at <a class="link" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>. On the free tier, Google uses what you send to improve its products, so leave “Your code” off if that matters to you.</p>
         {/if}
-        <h3 class="sub3">What Cruxie can see</h3>
-        <div class="sees">
-          <label class="switch"><input type="checkbox" bind:checked={cxSees.lesson} /><span>The lesson of the stage you are on</span></label>
-          <label class="switch"><input type="checkbox" bind:checked={cxSees.tests} /><span>Your latest test result</span></label>
-          <label class="switch"><input type="checkbox" bind:checked={cxSees.code} /><span>Your code (sent to your provider)</span></label>
-          <label class="switch"><input type="checkbox" bind:checked={cxSees.notes} /><span>Your notes for the stage (sent to your provider)</span></label>
+        <h3>What Cruxie can see</h3>
+        <div class="toggles">
+          <label class="switch"><span>The lesson you are on</span><input class="toggle" type="checkbox" bind:checked={cxSees.lesson} /></label>
+          <label class="switch"><span>Your latest test result</span><input class="toggle" type="checkbox" bind:checked={cxSees.tests} /></label>
+          <label class="switch"><span>Your code</span><input class="toggle" type="checkbox" bind:checked={cxSees.code} /></label>
+          <label class="switch"><span>Your notes for the stage</span><input class="toggle" type="checkbox" bind:checked={cxSees.notes} /></label>
         </div>
-        <p class="dim small">Hints and solutions are added to what Cruxie reads only after they unlock: the hint at {7} tries, the solution at {10}. Your progress and goal are always included.</p>
-        <div class="actions"><button class="btn btn-primary" onclick={saveCx}>Save</button>{#if cx.key_saved || cx.configured}<button class="btn btn-secondary" onclick={clearCx}>Disconnect</button>{/if}</div>
-        {#if cxMsg}<p class={cxBad ? "bad" : "ok"} role="status">{cxMsg}</p>{/if}
-      {:else if cxMsg}<p class="bad" role="alert">{cxMsg}</p>{:else}<p class="dim">Loading…</p>{/if}
+        <p class="small">Code and notes go to your provider when these are on. Hints and solutions are added to what Cruxie reads only after they unlock: the hint at 7 tries, the solution at 10. Your progress and goal are always included.</p>
+        <div class="actions"><button class="btn btn-primary" onclick={saveCx}>Save</button>{#if cx.key_saved || cx.configured}<button class="btn btn-quiet" onclick={clearCx}>Disconnect</button>{/if}</div>
+        {#if cxMsg}<p class={"status-line" + (cxBad ? " bad" : " ok")} role="status">{cxMsg}</p>{/if}
+      {:else if cxMsg}<p class="status-line bad" role="alert">{cxMsg}</p>{:else}<p class="dim">Loading…</p>{/if}
     </section>
   {/if}
+  </div>
 </div>
