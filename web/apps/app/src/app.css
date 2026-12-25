@@ -500,3 +500,59 @@ button.badge { border: 0; font: 400 14px/18px var(--font-sans); }
 /* lesson side column: tabs and the Run row stay at its top while the result scrolls */
 .lesson-aside .tabs { position: sticky; top: 0; z-index: 3; background: var(--c-bg); }
 .lesson-aside .run-row { position: sticky; top: 35px; z-index: 2; background: var(--c-bg); margin-top: 0; padding-top: 29px; padding-bottom: 12px; }
+
+/* ---- match the website's current scale (site.css: 56px gutters, 15px body, 40px controls, 56px nav) ---- */
+:root { --gutter: 56px; --content-max: 1180px; --read-max: 612px; --control-h: 40px; --control-h-sm: 30px; }
+html { scroll-padding-top: 76px; }
+body { font-size: 15px; line-height: 23px; }
+.top-in { height: 56px; }
+.nav a { font: 500 15px/22px var(--font-sans); }
+.btn { min-height: 40px; padding: 0 18px; font: 500 15px/22px var(--font-sans); }
+.btn-sm { min-height: 30px; padding: 0 12px; font: 500 13px/18px var(--font-sans); }
+.hero-title, .course-title { font-size: 58px; line-height: 60px; letter-spacing: -0.03em; }
+.lesson-title { font-size: 40px; line-height: 44px; letter-spacing: -0.022em; }
+.lesson-aside, .guide-side { top: 88px; }
+.lesson-aside, .guide-side { max-height: calc(100dvh - 262px); }
+@media (max-width: 640px) { .top-in { height: 52px; } :root { --gutter: 18px; } }
+/* tables: columns keep their width, the table scrolls in its own box; cells wrap only past 48ch */
+.scroll { overflow-x: auto; overscroll-behavior-x: contain; max-width: 100%; }
+.scroll > table, .table { min-width: max-content; }
+.md td, .md th, .table td, .table th { max-width: 48ch; white-space: normal; vertical-align: top; }
+.md td, .md th, .table td, .table th { min-width: 0; }
+/* code and commands never wrap: they scroll sideways */
+pre, .md pre, .code-sheet pre, .sheet-row pre { white-space: pre; overflow-x: auto; overflow-wrap: normal; }
+code, .md code, .code-sheet code, .sheet-row code { white-space: nowrap; }
+:not(pre) > code { display: inline-block; max-width: 100%; overflow-x: auto; vertical-align: bottom; }
+
+/* ---- exact website values (measured on the built site at 1440) ---- */
+:root { --content-max: 1040px; --read-max: 540px; }
+body { font-size: 14px; line-height: 21px; }
+.small { font-size: 12.5px; line-height: 18px; }
+.nav a { font: 500 14px/20px var(--font-sans); }
+h2, .section-head, .block-head h2, .reading h2, .lesson-main h2, .md h2, .part h2, .course-hero h2, .guide h2 { font-size: 23px; line-height: 28px; }
+h3, .md h3, .stage-item h3, .course-row h3, .tile h3, .tries h3, .checks li { font-size: 17px; line-height: 23px; }
+.lesson-title, .prog-head h1 { font-size: 48px; line-height: 50px; }
+.hero-title, .course-title { font-size: 58px; line-height: 60px; }
+.lesson-lead, .md p, .md li, .lesson-main p { font-size: 16px; line-height: 24px; }
+.doc > p:first-of-type { font-size: 17px; line-height: 27px; }
+.btn { min-height: 28px; padding: 0 14px; font: 500 13px/18px var(--font-sans); }
+.btn-primary { min-height: 32px; }
+.btn-sm { min-height: 28px; font: 500 13px/18px var(--font-sans); }
+@media (max-width: 640px) { .btn, .btn-primary, .btn-sm { min-height: 36px; } }
+pre, .md pre, .code-sheet pre, .sheet-row pre { font: 400 13px/21px var(--font-mono); }
+.md th, .md td, .table th, .table td { font: 400 13px/20px var(--font-sans); }
+.lesson { grid-template-columns: minmax(0, 540px) minmax(0, 432px); margin-top: 48px; }
+.lesson-main { max-width: 540px; }
+.guide { grid-template-columns: 216px minmax(0, 540px); }
+.section { margin-top: 89px; }
+.review { margin-top: 89px; }
+.block { margin-top: 71px; }
+.part { padding-top: 53px; }
+.hero { padding-top: 30px; }
+
+/* header logo at the website nav size */
+.top .logo { width: 22px; height: 22px; }
+
+/* table cells: 24px between columns, first column flush left, last column no right padding */
+.md td, .md th, .table td, .table th { padding: 14px 24px 14px 0; }
+.md td:last-child, .md th:last-child, .table td:last-child, .table th:last-child { padding-right: 0; }

@@ -74,14 +74,14 @@
   {#if stats.passed.length}
     <section class="block">
       <div class="block-head"><h2>Passed stages</h2><span class="dim">{stats.passed.length}</span></div>
-      <table class="table">
+      <div class="scroll"><table class="table">
         <thead><tr><th>Stage</th><th>Course</th><th class="num">Tries</th><th class="num">Passed</th></tr></thead>
         <tbody>
           {#each stats.passed as p}
             <tr><td><a href={`#/c/${p.course}/s/${p.stage}`}>{p.title}</a></td><td class="dim">{titleOf(p.course)}</td><td class="num">{tries(p.course, p.stage)}</td><td class="num">{when(p.passed_at)}</td></tr>
           {/each}
         </tbody>
-      </table>
+      </table></div>
     </section>
   {/if}
 
