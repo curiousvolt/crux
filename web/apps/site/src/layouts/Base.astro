@@ -100,6 +100,8 @@ const full = title === "Crux" ? "Crux · Build the real thing" : `${title} · Cr
       // Tables: shared table styles, number columns last and right aligned.
       document.querySelectorAll(".prose table").forEach(function (t) {
         t.classList.add("table");
+        var wrap = document.createElement("div"); wrap.className = "table-scroll";
+        t.parentNode.insertBefore(wrap, t); wrap.appendChild(t);
         var last = t.tHead && t.tHead.rows[0] ? t.tHead.rows[0].cells.length - 1 : -1;
         if (last < 0) return;
         [].slice.call(t.rows).forEach(function (r) {

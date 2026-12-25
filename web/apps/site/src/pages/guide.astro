@@ -15,15 +15,6 @@ renderer.heading = function ({ tokens, depth }) {
   return `<h${depth}>${text}</h${depth}>`;
 };
 const html = marked.parse(md, { renderer, async: false }) as string;
-const has = (t: string) => toc.some((x) => x.text === t);
-const groupsDef: [string, string[]][] = [
-  ["Start", ["What Crux is", "What you need", "Start one course"]],
-  ["Working", ["How a stage works", "Testing from a terminal", "Add another course later"]],
-  ["Reference", ["What is in the folder", "When you finish a course", "Updating Crux", "If something goes wrong"]],
-];
-const groups = groupsDef.map(([g, items]) => [g, items.filter(has)] as [string, string[]]).filter(([, i]) => i.length);
-const listed = new Set(groups.flatMap(([, i]) => i));
-if (groups.length) groups[groups.length - 1][1].push(...toc.map((t) => t.text).filter((t) => !listed.has(t)));
 const idOf = (t: string) => slug(t);
 ---
 <Base title="Guide" description="Install Python, get a course and run your first stage.">
@@ -35,19 +26,34 @@ const idOf = (t: string) => slug(t);
     <div class="guide-cols">
       <nav class="guide-toc" aria-label="Guide sections">
         <span class="label">In this guide</span>
-        {groups.map(([g, items]) => items.map((t) => <a href={`#${idOf(t)}`} data-spy={idOf(t)}>{t}</a>))}
+        {toc.map((t) => <a href={`#${t.id}`} data-spy={t.id}>{t.text}</a>)}
       </nav>
       <article class="prose" set:html={html} />
     </div>
   </section>
   <script is:inline>
     (function () {
-      var heads = Array.prototype.slice.call(document.querySelectorAll(".prose h2[id]"));
-      var links = Array.prototype.slice.call(document.querySelectorAll("[data-spy]"));
-      if (!heads.length || !("IntersectionObserver" in window)) return;
-      function mark(id) { links.forEach(function (a) { if (a.getAttribute("data-spy") === id) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current"); }); }
-      mark(heads[0].id);
-      heads.forEach(function (h) { new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) mark(h.id); }); }, { rootMargin: "-90px 0px -70% 0px" }).observe(h); });
+      var heads = [].slice.call(document.querySelectorAll(".prose h2[id]"));
+      var links = [].slice.call(document.querySelectorAll(".guide-toc a[data-spy]"));
+      if (!heads.length) return;
+      var current = null;
+      function mark(id) {
+        if (id === current) return; current = id;
+        links.forEach(function (a) { if (a.getAttribute("data-spy") === id) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current"); });
+      }
+      // The section being read: the last heading that has reached the top of the reading area.
+      // At the bottom of the page the last heading wins, so the final sections can be highlighted.
+      function update() {
+        var atEnd = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
+        if (atEnd) { mark(heads[heads.length - 1].id); return; }
+        var active = heads[0];
+        heads.forEach(function (h) { if (h.getBoundingClientRect().top <= 240) active = h; });
+        mark(active.id);
+      }
+      links.forEach(function (a) { a.addEventListener("click", function () { mark(a.getAttribute("data-spy")); }); });
+      window.addEventListener("scroll", update, { passive: true });
+      window.addEventListener("resize", update);
+      update();
     })();
   </script>
 </Base>
