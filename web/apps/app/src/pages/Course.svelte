@@ -10,6 +10,7 @@
   let err = $state("");
   let busy = $state(false);
   let note = $state("");
+  let noteBad = $state(true);
   let trust = $state<{ reference_stages: number; broken_versions: { name: string; fails_stage: string; why: string }[] } | null>(null);
   let badgeMsg = $state("");
   async function loadTrust() { try { trust = ((await api("/catalog")).courses as any[]).find((c) => c.slug === slug)?.trust ?? null; } catch { trust = null; } }
@@ -23,8 +24,12 @@
   }
   const load = async () => { try { course = await api("/courses/" + enc(slug)); } catch (e) { err = message(e); } };
   onMount(() => { load(); loadTrust(); });
-  async function start() { busy = true; note = ""; try { await api(`/courses/${enc(slug)}/start`, {}); await load(); } catch (e) { note = message(e); } busy = false; }
-  async function open(how: "code" | "folder") { note = ""; try { await api(`/courses/${enc(slug)}/open`, { with: how }); } catch (e) { note = message(e); } }
+  async function start() { busy = true; note = ""; try { await api(`/courses/${enc(slug)}/start`, {}); await load(); } catch (e) { noteBad = true; note = message(e); } busy = false; }
+  async function open(how: "code" | "folder") {
+    note = ""; noteBad = false;
+    try { await api(`/courses/${enc(slug)}/open`, { with: how }); note = how === "code" ? "Opened in VS Code." : "Opened the code folder."; }
+    catch (e) { noteBad = true; note = `${message(e)} The code folder is ${course?.solution_dir ?? "not set up yet"}.`; }
+  }
   const groups = $derived.by(() => {
     const out: { title: string; stages: Course["stages"] }[] = [];
     for (const s of course?.stages ?? []) {
@@ -59,7 +64,7 @@
           {#if current}<a class="btn btn-quiet" href={`#/c/${slug}/s/${current.id}`}>Read stage {current.n}</a>{/if}
         {/if}
       </div>
-      {#if note}<p class="small bad" role="alert">{note}</p>{/if}
+      {#if note}<p class="small" class:bad={noteBad} role="status">{note}</p>{/if}
       <p class="course-meta">{#if course.solution_dir}<code class="path" title={course.solution_dir}>{course.solution_dir}</code>{:else}<span>No code folder yet. Starting sets one up for you.</span>{/if}{#each course.checked_against as t}<span>checked against {t}</span>{/each}{#if course.future}<a href={`#/c/${slug}/future`}>Future scope →</a>{/if}</p>
       <div class="quiet-toggle"><Enrol {slug} enrolled={course.enrolled} onchange={(v) => (course!.enrolled = v)} /></div>
     </div>
