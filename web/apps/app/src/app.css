@@ -512,7 +512,7 @@ body { font-size: 15px; line-height: 23px; }
 .hero-title, .course-title { font-size: 58px; line-height: 60px; letter-spacing: -0.03em; }
 .lesson-title { font-size: 40px; line-height: 44px; letter-spacing: -0.022em; }
 .lesson-aside, .guide-side { top: 88px; }
-.lesson-aside, .guide-side { max-height: calc(100dvh - 262px); }
+.lesson-aside, .guide-side { max-height: calc(100dvh - 100px); }
 @media (max-width: 640px) { .top-in { height: 52px; } :root { --gutter: 18px; } }
 /* tables: columns keep their width, the table scrolls in its own box; cells wrap only past 48ch */
 .scroll { overflow-x: auto; overscroll-behavior-x: contain; max-width: 100%; }
@@ -556,3 +556,9 @@ pre, .md pre, .code-sheet pre, .sheet-row pre { font: 400 13px/21px var(--font-m
 /* table cells: 24px between columns, first column flush left, last column no right padding */
 .md td, .md th, .table td, .table th { padding: 14px 24px 14px 0; }
 .md td:last-child, .md th:last-child, .table td:last-child, .table th:last-child { padding-right: 0; }
+
+/* columns reach the bottom of the viewport; the padding keeps the last rows clear of Ask Cruxie */
+.lesson-aside, .guide-side { padding-bottom: 90px; }
+
+/* on desktop lesson pages drop the page's bottom padding, so the side column can stay pinned to the end of the page; the article keeps its own bottom space */
+@media (min-width: 1101px) { .page:has(.lesson), .page:has(.guide) { padding-bottom: 0; } .lesson-main { padding-bottom: 96px; } .guide .doc { padding-bottom: 96px; } }
