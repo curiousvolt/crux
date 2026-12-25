@@ -16,7 +16,8 @@
 .is-hidden { display: none !important; }
 
 /* ---------- header ---------- */
-.nav { position: relative; z-index: 20; background: var(--c-bg); }
+.nav { position: sticky; top: 0; z-index: 30; background: var(--c-bg); border-bottom: 1px solid var(--c-line); }
+html { scroll-padding-top: 112px; }
 .nav-in { display: flex; align-items: center; justify-content: space-between; gap: 24px; height: 88px; }
 .brand { display: inline-flex; align-items: flex-end; gap: 8px; color: var(--c-ink); text-decoration: none; }
 .brand:hover { color: var(--c-ink); }
@@ -253,7 +254,7 @@
 .nf-row .actions { margin-top: 0; }
 
 /* ---------- footer ---------- */
-.footer { margin-top: 160px; padding: 64px 0 96px; }
+.footer { margin-top: 160px; padding: 64px 0 96px; border-top: 1px solid var(--c-line); }
 .footer__grid { display: grid; grid-template-columns: minmax(0, 1fr) repeat(3, minmax(0, 160px)); gap: 48px; align-items: start; }
 .footer__brand p { margin-top: 16px; max-width: 280px; font: 400 16px/24px var(--font-sans); color: var(--c-dim); }
 .footer__col h2 { font: 500 14px/20px var(--font-sans); color: var(--c-ink); margin-bottom: 16px; }
@@ -328,14 +329,14 @@
 }
 .brand-lockup { display: inline-flex; align-items: flex-end; }
 .prose .code-sheet, .prose .table { max-width: 100%; min-width: 0; }
-.prose .table td code, .prose .table th code { white-space: normal; overflow-wrap: anywhere; }
+.prose .table td code, .prose .table th code { display: block; white-space: pre; overflow-x: auto; max-width: 100%; }
 .guide-cols > * { min-width: 0; }
-.code-sheet.install pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.code-sheet.install pre { white-space: pre; overflow-x: auto; }
 .prose .code-sheet { padding-top: 16px; }
-.prose .code-sheet .code-sheet__copy { position: absolute; top: 16px; right: 16px; margin: 0; }
-.prose .code-sheet pre { padding-right: 40px; }
+.prose .code-sheet .code-sheet__copy { position: absolute; top: 12px; right: 12px; margin: 0; }
+.prose .code-sheet pre { margin-top: 32px; }
 
-.prose .code-sheet pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.prose .code-sheet pre { white-space: pre; overflow-x: auto; max-width: 100%; }
 .prose .table code, .prose .table :not(pre) > code { background: none; padding: 0; }
 
 /* ---- phone: course page leads with the picture, then title, one line, full-width button, meta line ---- */
@@ -373,3 +374,21 @@
   .prose .table tr { padding: 14px 0; }
   .prose .table td.num { font: 400 14px/20px var(--font-mono); }
 }
+
+/* code keeps its real lines and scrolls sideways; tables scroll inside their wrapper */
+.table-scroll { max-width: 100%; overflow-x: auto; }
+.prose .table-scroll { margin: 24px 0 40px; }
+.prose .table-scroll .table { margin: 0; }
+.prose .table-scroll .table td code { font-size: 14px; }
+.prose .table-scroll code { overflow-x: auto; }
+@media (max-width: 640px) {
+  .prose .table-scroll { margin: 16px 0 32px; }
+}
+
+/* inline code: one line; a longer one scrolls inside itself */
+.prose :not(pre) > code, .prose li code, .prose h2 code, .prose h3 code, .prose td code, .prose th code {
+  display: inline-block; white-space: nowrap; max-width: 100%; overflow-x: auto; vertical-align: bottom; overflow-wrap: normal;
+}
+.prose .table td code, .prose .table th code { display: block; }
+.stage-nav { flex-wrap: wrap; }
+.stage-nav .btn { max-width: 100%; white-space: normal; text-align: center; }

@@ -82,10 +82,25 @@ const total = course.stages_total;
         if (!h.id) h.id = "part-" + (i + 1);
         var a = document.createElement("a"); a.href = "#" + h.id; a.textContent = h.textContent; a.setAttribute("data-spy", h.id); nav.appendChild(a);
       });
-      if (!heads.length || !("IntersectionObserver" in window)) return;
+      if (!heads.length) return;
       var links = [].slice.call(nav.querySelectorAll("a"));
-      function mark(id) { links.forEach(function (a) { if (a.getAttribute("data-spy") === id) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current"); }); }
-      heads.forEach(function (h) { new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) mark(h.id); }); }, { rootMargin: "-90px 0px -70% 0px" }).observe(h); });
+      var current = null;
+      function mark(id) {
+        if (id === current) return; current = id;
+        links.forEach(function (a) { if (a.getAttribute("data-spy") === id) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current"); });
+      }
+      // Last heading that has reached the reading area; at the bottom of the page the last heading wins.
+      function update() {
+        var atEnd = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
+        if (atEnd) { mark(heads[heads.length - 1].id); return; }
+        var active = heads[0];
+        heads.forEach(function (h) { if (h.getBoundingClientRect().top <= 240) active = h; });
+        mark(active.id);
+      }
+      links.forEach(function (a) { a.addEventListener("click", function () { mark(a.getAttribute("data-spy")); }); });
+      window.addEventListener("scroll", update, { passive: true });
+      window.addEventListener("resize", update);
+      update();
     })();
   </script>
 </Base>
