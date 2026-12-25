@@ -62,17 +62,23 @@ def api_open(slug, body):
     progress.load_course(slug)
     if not folder or not Path(folder).is_dir():
         raise CruxError("This course has no code folder yet. Start the course first.", 400)
-    if how == "code":
-        code = editor_path()
-        if not code:
-            raise CruxError("VS Code was not found. Open the folder yourself, or install VS Code with its `code` command.", 400)
-        command = ["cmd", "/c", code, folder] if os.name == "nt" else [code, folder]
-        subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    elif os.name == "nt":
-        os.startfile(folder)
-    else:
-        opener = "open" if sys.platform == "darwin" else "xdg-open"
-        subprocess.Popen([opener, folder], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    code = editor_path() if how == "code" else None
+    if how == "code" and not code:
+        raise CruxError("VS Code was not found. Open the folder yourself, or install VS Code with its `code` command.", 400)
+    quiet = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+    try:
+        if how == "code" and os.name == "nt":
+            # code is a .cmd file. With /s and one outer pair of quotes, cmd keeps the inner quotes, so both
+            # paths may contain spaces.
+            subprocess.Popen(f'cmd /s /c ""{code}" "{folder}""', **quiet)
+        elif how == "code":
+            subprocess.Popen([code, folder], **quiet)
+        elif os.name == "nt":
+            os.startfile(folder)
+        else:
+            subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", folder], **quiet)
+    except OSError:
+        raise CruxError(f"Could not open it from here. Your code folder is {folder}", 400) from None
     return {"ok": True}
 
 

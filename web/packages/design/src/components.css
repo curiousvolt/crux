@@ -13,11 +13,16 @@
 .btn:active { opacity: .85; }
 .btn svg { width: 16px; height: 16px; flex: none; }
 
+/* Keep each variant's own text colour on hover, focus and visited (base.css `a:hover` would otherwise win for links). */
+.btn:is(:hover, :focus-visible, :visited) { color: var(--c-ink); }
+
 .btn-primary { background: var(--c-ink); color: var(--c-on-ink); }
+.btn-primary:is(:hover, :focus-visible, :visited) { color: var(--c-on-ink); }
 .btn-primary:hover { background: var(--c-ink); opacity: .88; }
 
 .btn-quiet { background: transparent; color: var(--c-ink); padding-inline: 12px; }
-.btn-quiet:hover { background: transparent; color: var(--c-dim); }
+.btn-quiet:hover, .btn-quiet:is(:focus-visible, :visited) { background: transparent; color: var(--c-dim); }
+.btn-quiet:focus-visible { color: var(--c-ink); }
 
 .btn-sm { min-height: var(--control-h-sm); padding: 0 12px; font-size: 14px; line-height: 20px; border-radius: var(--r-sm); }
 .btn-sm svg { width: 14px; height: 14px; }

@@ -19,6 +19,7 @@
   let files = $state<{ name: string; content: string }[] | null>(null);
   let helpErr = $state("");
   let note = $state("");
+  let noteBad = $state(true);
   let caught = $state<{ name: string; why: string }[]>([]);
   // set when this run passed the stage: the number passed before it, so the picture can fill the new slice
   let filled = $state<{ from: number } | null>(null);
@@ -76,8 +77,12 @@
     running = false;
   }
   function key(e: KeyboardEvent) { if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && tab !== "notes") { e.preventDefault(); run(); } }
-  async function start() { note = ""; try { await api(`/courses/${enc(slug)}/start`, {}); course = await api(`/courses/${enc(slug)}`); } catch (e) { note = message(e); } }
-  async function open(how: "code" | "folder") { note = ""; try { await api(`/courses/${enc(slug)}/open`, { with: how }); } catch (e) { note = message(e); } }
+  async function start() { note = ""; try { await api(`/courses/${enc(slug)}/start`, {}); course = await api(`/courses/${enc(slug)}`); } catch (e) { noteBad = true; note = message(e); } }
+  async function open(how: "code" | "folder") {
+    note = ""; noteBad = false;
+    try { await api(`/courses/${enc(slug)}/open`, { with: how }); note = how === "code" ? "Opened in VS Code." : "Opened the code folder."; }
+    catch (e) { noteBad = true; note = `${message(e)} The code folder is ${course?.solution_dir ?? "not set up yet"}.`; }
+  }
   async function showHint() {
     helpErr = "";
     try { hint = (await api(`/courses/${enc(slug)}/stages/${enc(id)}/hint`)).hint?.trim() || "There is no hint written for this stage yet."; } catch (e) { helpErr = message(e); }
@@ -230,7 +235,7 @@
               <p>No code folder yet. Start the course first.</p>
               <div class="actions"><button class="btn btn-sm" onclick={start}>Start this course</button></div>
             {/if}
-            {#if note}<p class="small bad" role="alert">{note}</p>{/if}
+            {#if note}<p class="small" class:bad={noteBad} role="status">{note}</p>{/if}
           </div>
         </div>
       {:else}
