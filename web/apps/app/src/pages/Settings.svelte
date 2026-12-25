@@ -20,11 +20,29 @@
   }
   loadCx();
   const prov = $derived(cx?.providers.find((p: any) => p.id === cxProvider));
+  // the connection check: one tiny request with the form's values; never needed to save
+  let cxTest = $state<{ state: "idle" | "testing" | "ok" | "bad"; text: string }>({ state: "idle", text: "" });
+  let cxTestRun = 0;
+  const cxLabels: Record<string, string> = { key: "Key not accepted", model: "Model not found", access: "No access", quota: "Over the limit", unreachable: "Cannot reach the provider", timeout: "Timed out", other: "Not working" };
+  function resetTest() { cxTestRun++; cxTest = { state: "idle", text: "" }; }
+  async function testCx() {
+    const run = ++cxTestRun;
+    cxTest = { state: "testing", text: "Testing…" };
+    try {
+      const r = await api("/cruxie/test", { provider: cxProvider, model: cxModel, base_url: cxBase, api_key: cxKey });
+      if (run !== cxTestRun) return;
+      cxTest = r.ok ? { state: "ok", text: r.message } : { state: "bad", text: `${cxLabels[r.kind] ?? cxLabels.other}. ${r.message}` };
+    } catch (e) {
+      if (run !== cxTestRun) return;
+      cxTest = { state: "bad", text: `Cannot reach the Crux server. ${message(e)}` };
+    }
+  }
   async function saveCx() {
     cxMsg = ""; cxBad = false;
     try {
       cx = await api("/cruxie/config", { provider: cxProvider, model: cxModel, base_url: cxBase, api_key: cxKey, sees: cxSees });
       cxKey = ""; cxMsg = cx.configured ? "Saved. Cruxie is connected." : "Saved, but something is still missing: a model name, a key or a base URL.";
+      if (cx.configured) testCx();
     } catch (e) { cxBad = true; cxMsg = message(e); }
   }
   async function clearCx() {
@@ -95,10 +113,14 @@
       <p>Your key is saved in a file on this computer. It goes only to the provider you pick.</p>
       {#if cx}
         <div class="form-grid">
-          <label class="field">Provider<select bind:value={cxProvider}>{#each cx.providers as p}<option value={p.id}>{p.label}</option>{/each}</select>{#if cxProvider === "gemini"}<span class="hint">A free key works.</span>{/if}</label>
-          <label class="field">Model<input bind:value={cxModel} placeholder={prov?.example_model || "model name, as the provider calls it"} /><span class="hint">As your provider spells it.</span></label>
-          {#if prov?.needs_base_url}<label class="field wide">Base URL<input bind:value={cxBase} placeholder="http://localhost:11434/v1" /></label>{/if}
-          <label class="field wide">API key{prov && !prov.needs_key ? " (optional)" : ""}<input type="password" bind:value={cxKey} autocomplete="off" placeholder={cx.key_saved ? "saved · leave blank to keep" : "paste your key"} /><span class="hint">{cx.key_saved ? "Saved. Paste a new one to replace it." : "Paste it once. It is not shown again."}</span></label>
+          <label class="field">Provider<select bind:value={cxProvider} onchange={resetTest}>{#each cx.providers as p}<option value={p.id}>{p.label}</option>{/each}</select>{#if cxProvider === "gemini"}<span class="hint">A free key works.</span>{/if}</label>
+          <label class="field">Model<input bind:value={cxModel} oninput={resetTest} placeholder={prov?.example_model || "model name, as the provider calls it"} /><span class="hint">As your provider spells it.</span></label>
+          <div class="test-row wide">
+            <button type="button" class="btn-outline" onclick={testCx} disabled={cxTest.state === "testing"} aria-busy={cxTest.state === "testing"}>Test connection</button>
+            {#if cxTest.state !== "idle"}<p class={"test-result is-" + cxTest.state} role="status">{#if cxTest.state === "ok"}<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5"/></svg>{:else if cxTest.state === "bad"}<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>{/if}<span>{cxTest.text}</span></p>{/if}
+          </div>
+          {#if prov?.needs_base_url}<label class="field wide">Base URL<input bind:value={cxBase} oninput={resetTest} placeholder="http://localhost:11434/v1" /></label>{/if}
+          <label class="field wide">API key{prov && !prov.needs_key ? " (optional)" : ""}<input type="password" bind:value={cxKey} oninput={resetTest} autocomplete="off" placeholder={cx.key_saved ? "saved · leave blank to keep" : "paste your key"} /><span class="hint">{cx.key_saved ? "Saved. Paste a new one to replace it." : "Paste it once. It is not shown again."}</span></label>
         </div>
         {#if cxProvider === "gemini"}
           <p class="small">Get a free key at <a class="link" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>. On the free tier, Google uses what you send to improve its products, so leave “Your code” off if that matters to you.</p>

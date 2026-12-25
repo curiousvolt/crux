@@ -5,6 +5,7 @@
   import { store } from "../store";
   import Md from "../lib/Md.svelte";
   import Texture from "../lib/Texture.svelte";
+  import CodeFolder from "../lib/CodeFolder.svelte";
   import type { Course, Stage, TestResponse, Result } from "../types";
   let { slug, id }: { slug: string; id: string } = $props();
 
@@ -20,7 +21,6 @@
   let files = $state<{ name: string; content: string }[] | null>(null);
   let helpErr = $state("");
   let note = $state("");
-  let noteBad = $state(true);
   let caught = $state<{ name: string; why: string }[]>([]);
   // set when this run passed the stage: the number passed before it, so the picture can fill the new slice
   let filled = $state<{ from: number } | null>(null);
@@ -83,12 +83,7 @@
     running = false;
   }
   function key(e: KeyboardEvent) { if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && tab !== "notes") { e.preventDefault(); run(); } }
-  async function start() { note = ""; try { await api(`/courses/${enc(slug)}/start`, {}); course = await api(`/courses/${enc(slug)}`); } catch (e) { noteBad = true; note = message(e); } }
-  async function open(how: "code" | "folder") {
-    note = ""; noteBad = false;
-    try { await api(`/courses/${enc(slug)}/open`, { with: how }); note = how === "code" ? "Opened in VS Code." : "Opened the code folder."; }
-    catch (e) { noteBad = true; note = `${message(e)} The code folder is ${course?.solution_dir ?? "not set up yet"}.`; }
-  }
+  async function start() { note = ""; try { await api(`/courses/${enc(slug)}/start`, {}); course = await api(`/courses/${enc(slug)}`); } catch (e) { note = message(e); } }
   async function showHint() {
     helpErr = "";
     try { hint = (await api(`/courses/${enc(slug)}/stages/${enc(id)}/hint`)).hint?.trim() || "There is no hint written for this stage yet."; } catch (e) { helpErr = message(e); }
@@ -165,7 +160,7 @@
           {#if running}<p class="dim" role="status">Running. This can take a few seconds.</p>{/if}
           {#if runErr}<div class="fault-box" role="alert"><h3>The tests did not run</h3><p>{runErr}</p></div>{/if}
 
-          <div aria-live="polite" class="panel-body">
+          <div aria-live="polite" class="result">
             {#if last}
               {#if fromLastRun}<p class="small dim">Last run</p>{/if}
               {#if passedNow && !resp?.regression}
@@ -213,10 +208,10 @@
           </div>
 
           {#if (passedNow || isPassed) && parts?.explain}
-            <div class="before">
+            <div class="explain-box">
               <h3>Before you move on</h3>
               <Md text={parts.explain} class="md is-small" />
-              <button type="button" class="btn btn-sm" onclick={() => (tab = "notes")}>Explain it back</button>
+              <button type="button" class="btn-outline explain-btn" onclick={() => (tab = "notes")}>Explain it back</button>
             </div>
           {/if}
 
@@ -233,29 +228,28 @@
             {#if helpErr}<p class="small bad" role="alert">{helpErr}</p>{/if}
           </div>
 
-          <div class="panel-foot">
-            {#if course.solution_dir}
-              <span class="path" title={course.solution_dir}>{course.solution_dir}</span>
-              <div class="actions"><button class="btn btn-quiet btn-sm" onclick={() => open("folder")}>Open folder</button>{#if course.editor}<button class="btn btn-quiet btn-sm" onclick={() => open("code")}>Open in VS Code</button>{/if}</div>
-            {:else}
-              <p>No code folder yet. Start the course first.</p>
+          {#if course.solution_dir}
+            <CodeFolder slug={slug} dir={course.solution_dir} editor={course.editor} />
+          {:else}
+            <div class="nofolder">
+              <p class="small dim">No code folder yet. Start the course first.</p>
               <div class="actions"><button class="btn btn-sm" onclick={start}>Start this course</button></div>
-            {/if}
-            {#if note}<p class="small" class:bad={noteBad} role="status">{note}</p>{/if}
-          </div>
+            </div>
+          {/if}
+          {#if note}<p class="small bad" role="status">{note}</p>{/if}
         </div>
       {:else}
-        <div class="panel-body">
+        <div class="panel-body notes">
           <div class="field-block">
             <label for="explain">Explain it back</label>
-            {#if parts?.explain}<Md text={parts.explain} class="md is-small" />{:else}<p class="small dim">Write in your own words what this stage does and why it works.</p>{/if}
-            <textarea id="explain" bind:value={explain} placeholder="Your answer"></textarea>
+            {#if parts?.explain}<Md text={parts.explain} class="md is-small prompt" />{:else}<p class="small dim">Write in your own words what this stage does and why it works.</p>{/if}
+            <textarea id="explain" class="note-area" bind:value={explain} placeholder="Write it in your own words"></textarea>
           </div>
           <div class="field-block">
             <label for="notes">Notes</label>
-            <textarea id="notes" bind:value={notes} placeholder="Anything to remember"></textarea>
+            <textarea id="notes" class="note-area" bind:value={notes} placeholder="Anything to remember about this stage"></textarea>
           </div>
-          <p class="small dim">Notes and answers are saved in this browser only.</p>
+          <p class="small dim saved-hint">Saved on this computer.</p>
         </div>
       {/if}
     </aside>

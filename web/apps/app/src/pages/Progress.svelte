@@ -3,6 +3,7 @@
   import { api, message, enc } from "../api";
   import type { CourseCard } from "../types";
   import Texture from "../lib/Texture.svelte";
+  import Badges from "../lib/Badges.svelte";
   interface Stats {
     streak: number; best_streak: number; days: string[];
     passed: { course: string; stage: string; title: string; n: number; passed_at: string }[];
@@ -13,7 +14,6 @@
   // per-course detail, for each stage's tries
   let details = $state<Record<string, any>>({});
   let err = $state("");
-  let note = $state("");
   onMount(async () => {
     try {
       courses = (await api("/courses")).courses as CourseCard[];
@@ -36,13 +36,6 @@
   const tries = (course: string, stage: string) => details[course]?.stages?.find((s: any) => s.id === stage)?.attempts ?? 0;
   const started = $derived(feature ? [feature, ...enrolled.filter((c) => c !== feature)] : []);
   const share = (c: CourseCard) => (c.stages_total ? c.stages_passed / c.stages_total : 0);
-  async function badge(slug: string) {
-    note = "";
-    try {
-      const b = await api(`/buildlog/${enc(slug)}`);
-      const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([b.svg], { type: "image/svg+xml" })); a.download = `crux-${slug}.svg`; a.click(); URL.revokeObjectURL(a.href);
-    } catch (e) { note = message(e); }
-  }
 </script>
 
 <section class="prog-head">
@@ -85,17 +78,7 @@
     </section>
   {/if}
 
-  <section class="block">
-    <div class="block-head"><h2>Badges</h2><span class="dim">{[...stats.milestones, ...stats.courses].filter((b) => b.earned).length} earned</span></div>
-    <div class="badges">
-      {#each stats.milestones as m}<span class="badge" class:earned={m.earned}>{m.earned ? "✓ " : ""}{m.title}</span>{/each}
-      {#each stats.courses as c}
-        {#if c.earned}<button type="button" class="badge earned" onclick={() => badge(c.course)}>✓ {c.title} · save</button>
-        {:else}<span class="badge">{c.title}</span>{/if}
-      {/each}
-    </div>
-    {#if note}<p class="small bad" role="alert">{note}</p>{/if}
-  </section>
+  <Badges {stats} {courses} />
 
   {#if waiting.length}
     <section class="block">

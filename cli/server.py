@@ -416,6 +416,9 @@ class Handler(BaseHTTPRequestHandler):
         elif parts == ["chat"]:
             if method == "POST":
                 return Stream(cruxie.chat_events(self.read_json_body()))
+        elif parts == ["test"]:
+            if method == "POST":
+                return cruxie.test_connection(self.read_json_body())
         else:
             raise CruxError("Not found.", 404)
         raise CruxError("Method not allowed.", 405)
