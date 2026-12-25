@@ -74,7 +74,7 @@
       // bring the result to the top of the side column, without moving the page
       if (aside) { const v = aside.querySelector<HTMLElement>(".verdict") ?? aside.querySelector<HTMLElement>(".tabs")!; aside.scrollTop += v.getBoundingClientRect().top - aside.getBoundingClientRect().top - 126; }
       // stacked below 1100px: bring the result under the header
-      if (matchMedia("(max-width: 1100px)").matches) { const v = document.querySelector<HTMLElement>(".lesson-aside .verdict"); if (v) window.scrollTo({ top: window.scrollY + v.getBoundingClientRect().top - 96, behavior: "auto" }); }
+      if (matchMedia("(max-width: 1100px)").matches) { const v = document.querySelector<HTMLElement>(".lesson-aside .verdict"); if (v) window.scrollTo({ top: window.scrollY + v.getBoundingClientRect().top - 76, behavior: "auto" }); }
       const now = passedCount(course);
       if (r.results.length && r.results[r.results.length - 1].passed && now > before) filled = { from: before };
     } catch (e) {

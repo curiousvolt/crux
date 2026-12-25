@@ -6,8 +6,8 @@
     { slug?: string; progress?: number; from?: number; pitch?: number; width?: number; height?: number; variant?: "404"; label?: string } = $props();
   let started = $state(false);
   const animate = $derived(from !== undefined && progress !== undefined && from < progress);
-  const w = $derived(Math.round(width * 0.9));
-  const h = $derived(Math.round(height * 0.9));
+  const w = $derived(Math.round(width * 0.72));
+  const h = $derived(Math.round(height * 0.72));
   const base = $derived(textureSvg({ slug, width: w, height: h, pitch, variant, progress: animate ? from : progress }));
   const top = $derived(textureSvg({ slug, width: w, height: h, pitch, variant, progress }));
   $effect(() => {
