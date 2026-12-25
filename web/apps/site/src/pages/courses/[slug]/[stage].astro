@@ -94,7 +94,7 @@ const total = course.stages_total;
         var atEnd = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
         if (atEnd) { mark(heads[heads.length - 1].id); return; }
         var active = heads[0];
-        heads.forEach(function (h) { if (h.getBoundingClientRect().top <= 240) active = h; });
+        heads.forEach(function (h) { if (h.getBoundingClientRect().top <= 140) active = h; });
         mark(active.id);
       }
       links.forEach(function (a) { a.addEventListener("click", function () { mark(a.getAttribute("data-spy")); }); });

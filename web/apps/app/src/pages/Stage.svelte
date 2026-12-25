@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { api, message, enc, ApiError } from "../api";
   import { splitLesson, partOf } from "../md";
   import { store } from "../store";
@@ -14,6 +14,7 @@
   let tab = $state<"tests" | "notes">("tests");
   let running = $state(false);
   let resp = $state<TestResponse | null>(null);
+  let aside: HTMLElement | undefined = $state();
   let runErr = $state("");
   let hint = $state<string | null>(null);
   let files = $state<{ name: string; content: string }[] | null>(null);
@@ -69,6 +70,11 @@
       if (r.stage) st = { ...st, ...r.stage };
       try { course = await api(`/courses/${enc(slug)}`); } catch { /* keep the old list */ }
       resp = r;
+      await tick();
+      // bring the result to the top of the side column, without moving the page
+      if (aside) { const v = aside.querySelector<HTMLElement>(".verdict") ?? aside.querySelector<HTMLElement>(".tabs")!; aside.scrollTop += v.getBoundingClientRect().top - aside.getBoundingClientRect().top - 126; }
+      // stacked below 1100px: bring the result under the header
+      if (matchMedia("(max-width: 1100px)").matches) { const v = document.querySelector<HTMLElement>(".lesson-aside .verdict"); if (v) window.scrollTo({ top: window.scrollY + v.getBoundingClientRect().top - 96, behavior: "auto" }); }
       const now = passedCount(course);
       if (r.results.length && r.results[r.results.length - 1].passed && now > before) filled = { from: before };
     } catch (e) {
@@ -143,7 +149,7 @@
       </div>
     </article>
 
-    <aside class="lesson-aside" aria-label="Your work">
+    <aside class="lesson-aside" aria-label="Your work" bind:this={aside}>
       <div class="tabs" role="tablist">
         <button role="tab" type="button" class="tab-btn" aria-selected={tab === "tests"} onclick={() => (tab = "tests")}>Tests</button>
         <button role="tab" type="button" class="tab-btn" aria-selected={tab === "notes"} onclick={() => (tab = "notes")}>Notes</button>

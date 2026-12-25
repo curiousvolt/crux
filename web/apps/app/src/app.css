@@ -176,7 +176,7 @@ input[type="checkbox"] { accent-color: var(--c-ink); }
 .lesson-main { min-width: 0; max-width: 612px; }
 .lesson-title { text-wrap: wrap; margin: 0; font: 600 58px/59px var(--font-display); letter-spacing: -0.03em; color: var(--c-ink); }
 .lesson-lead { margin: 22px 0 0; font: 400 20px/31px var(--font-sans); color: var(--c-body); }
-.lesson-aside { position: sticky; top: 94px; min-width: 0; }
+.lesson-aside { position: sticky; top: 94px; min-width: 0; max-height: calc(100dvh - 270px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding-bottom: 96px; }
 .reading { margin: 50px 0 0; }
 .reading h2 { margin: 0 0 14px; font: 600 20px/25px var(--font-display); color: var(--c-ink); }
 .reading ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
@@ -358,7 +358,7 @@ button.badge { border: 0; font: 400 14px/18px var(--font-sans); }
 
 /* ---- guide and future ---- */
 .guide { display: grid; grid-template-columns: 216px minmax(0, 612px); column-gap: 86px; margin-top: 65px; align-items: start; }
-.guide-side { position: sticky; top: 94px; display: grid; gap: 36px; }
+.guide-side { position: sticky; top: 94px; display: grid; gap: 36px; max-height: calc(100dvh - 106px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding-bottom: 96px; }
 .guide-side nav { display: grid; gap: 4px; }
 .guide-side nav button { padding: 5px 0; border: 0; background: none; color: var(--c-dim); font: 400 14px/22px var(--font-sans); text-align: left; cursor: pointer; }
 .guide-side nav button:hover { color: var(--c-ink); }
@@ -410,7 +410,10 @@ button.badge { border: 0; font: 400 14px/18px var(--font-sans); }
   .hero, .course-hero, .feature, .prog-head { grid-template-columns: minmax(0, 1fr); }
   .hero-pic, .course-hero .pic-wrap, .feature .pic-wrap { max-width: 504px; }
   .lesson { grid-template-columns: minmax(0, 1fr); }
-  .lesson-aside { position: static; }
+  .lesson-aside { position: static; max-height: none; overflow: visible; padding-bottom: 0; }
+  .lesson-aside .tabs, .lesson-aside .run-row { position: static; }
+  .lesson-aside .run-row { padding-top: 0; margin-top: 29px; background: none; }
+  .guide-side { position: static; max-height: none; overflow: visible; padding-bottom: 0; }
   .part { grid-template-columns: minmax(0, 1fr); row-gap: 22px; }
   .settings, .guide { grid-template-columns: minmax(0, 1fr); row-gap: 29px; }
   .guide-side { position: static; }
@@ -475,7 +478,7 @@ button.badge { border: 0; font: 400 14px/18px var(--font-sans); }
 .stage-strip .dot { flex-basis: 9px; width: 9px; max-width: 9px; }
 .stage-strip .dot.is-you { flex-basis: 13px; width: 13px; max-width: 13px; }
 .stage-strip .dot.is-locked { flex-basis: 7px; width: 7px; max-width: 7px; }
-.sheet-row pre { max-height: 234px; overflow: auto; }
+.lesson-aside .sheet-row pre { max-height: none; overflow-x: auto; }
 .page { padding-bottom: 86px; }
 .md .callout--mistake ul { margin: 11px 0 0; padding-left: 18px; }
 .md .callout--mistake li { font: 400 14px/22px var(--font-sans); color: var(--c-body); margin: 0 0 7px; }
@@ -493,3 +496,7 @@ button.badge { border: 0; font: 400 14px/18px var(--font-sans); }
 .btn { font: 500 14px/22px var(--font-sans); }
 .code-sheet pre, .md pre, .sheet-row pre { white-space: pre; overflow-x: auto; overflow-wrap: normal; }
 .md pre code, .code-sheet code { white-space: pre; }
+
+/* lesson side column: tabs and the Run row stay at its top while the result scrolls */
+.lesson-aside .tabs { position: sticky; top: 0; z-index: 3; background: var(--c-bg); }
+.lesson-aside .run-row { position: sticky; top: 35px; z-index: 2; background: var(--c-bg); margin-top: 0; padding-top: 29px; padding-bottom: 12px; }
