@@ -11,6 +11,7 @@ Before that the model has nothing to leak.
 import json
 import os
 import tempfile
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -101,6 +102,49 @@ def save_config(body):
         cfg["sees"] = {**cfg["sees"], **sees}
     _write(config_path(), cfg, private=True)
     return public_config()
+
+
+TEST_TIMEOUT = 20
+TEST_PROMPT = [{"role": "user", "content": "Reply with the word ok."}]
+
+
+def test_connection(body):
+    """Send one tiny request through the same code path as chat. Nothing is saved.
+
+    The form's values are used. A blank key box means the saved key, and only when the provider and address are the
+    ones it was saved for, so a saved key never goes to another provider or address.
+    """
+    saved = load_config()
+    provider = body.get("provider") or saved.get("provider") or ""
+    if provider not in llm.PROVIDERS:
+        raise CruxError("Choose one of the listed providers.", 400)
+    for field, limit in (("model", 200), ("base_url", 500), ("api_key", 500)):
+        if field in body and (not isinstance(body[field], str) or len(body[field]) > limit):
+            raise CruxError(f'"{field}" must be text of at most {limit} characters.', 400)
+    label, _, needs_key, needs_base, _ = llm.PROVIDERS[provider]
+    model = (body.get("model") or "").strip()
+    base = (body.get("base_url") or "").strip()
+    key = (body.get("api_key") or "").strip()
+    if not key:
+        same_place = saved.get("provider") == provider and (saved.get("base_url") or "").strip() == base
+        if same_place and saved.get("api_key"):
+            key = saved["api_key"]
+    if not model:
+        return {"ok": False, "kind": "model", "message": "Type the model name first."}
+    if needs_key and not key:
+        return {"ok": False, "kind": "key", "message": "Paste the API key first. A saved key is only used with the provider and address it was saved for."}
+    if needs_base and not base:
+        return {"ok": False, "kind": "other", "message": "Type the base URL first."}
+    cfg = {"provider": provider, "model": model, "api_key": key, "base_url": base, "max_tokens": 16, "timeout": TEST_TIMEOUT}
+    started = time.monotonic()
+    try:
+        "".join(llm.stream(cfg, "Reply with the word ok.", TEST_PROMPT))
+    except llm.LlmError as error:
+        return {"ok": False, "kind": error.kind, "message": llm.scrub(str(error), key)}
+    except Exception:
+        return {"ok": False, "kind": "other", "message": "Something went wrong while testing the connection."}
+    seconds = max(0.1, round(time.monotonic() - started, 1))
+    return {"ok": True, "kind": "ok", "model": model, "seconds": seconds, "message": f"Works: {model} answered in {seconds} s."}
 
 
 def goal_path():
@@ -269,7 +313,7 @@ def chat_events(body):
                 yield {"type": "delta", "text": piece}
             yield {"type": "done"}
         except llm.LlmError as error:
-            yield {"type": "error", "message": str(error)}
+            yield {"type": "error", "message": llm.scrub(str(error), cfg.get("api_key", ""))}
         except Exception:
             yield {"type": "error", "message": "Something went wrong while talking to the model."}
     return events()

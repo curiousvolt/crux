@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 
@@ -599,6 +600,14 @@ class FakeProvider:
             def do_POST(self):
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 outer.requests.append({"path": self.path, "headers": dict(self.headers), "body": body})
+                if body.get("model") == "slow":
+                    time.sleep(2)
+                if body.get("model") == "missing":
+                    self.send_response(404); self.send_header("Content-Type", "application/json"); self.end_headers()
+                    self.wfile.write(b'{"error": {"message": "no such model"}}'); return
+                if self.headers.get("Authorization") == "Bearer leak-me-123":
+                    self.send_response(400); self.send_header("Content-Type", "application/json"); self.end_headers()
+                    self.wfile.write(b'{"error": {"message": "invalid token leak-me-123"}}'); return
                 if self.headers.get("Authorization") == "Bearer bad":
                     self.send_response(401); self.send_header("Content-Type", "application/json"); self.end_headers()
                     self.wfile.write(b'{"error": {"message": "bad key"}}'); return
@@ -759,6 +768,54 @@ class CruxieTests(Base):
         self.assertIn("finish fake by Jan 31", system); self.assertIn("fake:", system); self.assertNotIn("Lesson B", system)
         self.assertEqual(self.call("POST", "/api/v1/cruxie/goal", {"text": ""})[1], {"goal": None})
         self.assertEqual(self.call("POST", "/api/v1/cruxie/goal", {"text": "x" * 400})[0], 400)
+
+    def check(self, **body):
+        status, result = self.call("POST", "/api/v1/cruxie/test", body)
+        self.assertEqual(status, 200)
+        return result
+
+    def test_connection_success_uses_the_form_values_and_saves_nothing(self):
+        result = self.check(provider="compatible", model="m", base_url=self.fake.url + "/v1")
+        self.assertTrue(result["ok"], result)
+        self.assertRegex(result["message"], r"^Works: m answered in [0-9.]+ s\.$")
+        self.assertEqual(self.fake.requests[-1]["body"]["max_tokens"], 16)
+        self.assertFalse(cruxie.config_path().exists())
+
+    def test_connection_reports_wrong_key_unknown_model_and_unreachable(self):
+        bad_key = self.check(provider="compatible", model="m", base_url=self.fake.url + "/v1", api_key="bad")
+        self.assertEqual((bad_key["ok"], bad_key["kind"]), (False, "key"))
+        missing = self.check(provider="compatible", model="missing", base_url=self.fake.url + "/v1")
+        self.assertEqual((missing["ok"], missing["kind"]), (False, "model"))
+        unreachable = self.check(provider="compatible", model="m", base_url="http://127.0.0.1:1/v1")
+        self.assertEqual((unreachable["ok"], unreachable["kind"]), (False, "unreachable"))
+
+    def test_connection_times_out(self):
+        old = cruxie.TEST_TIMEOUT
+        cruxie.TEST_TIMEOUT = 0.5
+        try:
+            slow = self.check(provider="compatible", model="slow", base_url=self.fake.url + "/v1")
+        finally:
+            cruxie.TEST_TIMEOUT = old
+        self.assertEqual((slow["ok"], slow["kind"]), (False, "timeout"))
+
+    def test_connection_never_echoes_the_key(self):
+        leaked = self.check(provider="compatible", model="m", base_url=self.fake.url + "/v1", api_key="leak-me-123")
+        self.assertFalse(leaked["ok"])
+        self.assertNotIn("leak-me-123", json.dumps(leaked))
+        self.assertIn("[key]", leaked["message"])
+
+    def test_saved_key_only_goes_to_the_place_it_was_saved_for(self):
+        self.setup_model(key="sk-SAVED-42")
+        same = self.check(provider="compatible", model="m", base_url=self.fake.url + "/v1")
+        self.assertTrue(same["ok"], same)
+        self.assertEqual(self.fake.requests[-1]["headers"].get("Authorization"), "Bearer sk-SAVED-42")
+        before = len(self.fake.requests)
+        other_address = self.check(provider="compatible", model="m", base_url=self.fake.url + "/other/v1")
+        other_provider = self.check(provider="openai", model="m", base_url=self.fake.url + "/v1")
+        self.assertEqual(other_provider["kind"], "key")
+        self.assertIn("message", other_address)
+        sent = [r["headers"].get("Authorization") for r in self.fake.requests[before:]]
+        self.assertFalse(any(a and "sk-SAVED-42" in a for a in sent), sent)
 
     def test_provider_errors_become_readable_events(self):
         self.setup_model(key="bad")

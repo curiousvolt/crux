@@ -5,12 +5,13 @@
   import type { Course } from "../types";
   import Enrol from "../lib/Enrol.svelte";
   import Texture from "../lib/Texture.svelte";
+  import Medal from "../lib/Medal.svelte";
+  import CodeFolder from "../lib/CodeFolder.svelte";
   let { slug }: { slug: string } = $props();
   let course = $state<Course | null>(null);
   let err = $state("");
   let busy = $state(false);
   let note = $state("");
-  let noteBad = $state(true);
   let trust = $state<{ reference_stages: number; broken_versions: { name: string; fails_stage: string; why: string }[] } | null>(null);
   let badgeMsg = $state("");
   async function loadTrust() { try { trust = ((await api("/catalog")).courses as any[]).find((c) => c.slug === slug)?.trust ?? null; } catch { trust = null; } }
@@ -24,12 +25,7 @@
   }
   const load = async () => { try { course = await api("/courses/" + enc(slug)); } catch (e) { err = message(e); } };
   onMount(() => { load(); loadTrust(); });
-  async function start() { busy = true; note = ""; try { await api(`/courses/${enc(slug)}/start`, {}); await load(); } catch (e) { noteBad = true; note = message(e); } busy = false; }
-  async function open(how: "code" | "folder") {
-    note = ""; noteBad = false;
-    try { await api(`/courses/${enc(slug)}/open`, { with: how }); note = how === "code" ? "Opened in VS Code." : "Opened the code folder."; }
-    catch (e) { noteBad = true; note = `${message(e)} The code folder is ${course?.solution_dir ?? "not set up yet"}.`; }
-  }
+  async function start() { busy = true; note = ""; try { await api(`/courses/${enc(slug)}/start`, {}); await load(); } catch (e) { note = message(e); } busy = false; }
   const groups = $derived.by(() => {
     const out: { title: string; stages: Course["stages"] }[] = [];
     for (const s of course?.stages ?? []) {
@@ -57,15 +53,18 @@
       <div class="actions">
         {#if course.solution_dir}
           {#if current}<a class="btn btn-primary" href={`#/c/${slug}/s/${current.id}`}>{passed ? "Continue" : "Start"} stage {current.n} <span class="arrow" aria-hidden="true">→</span></a>{/if}
-          <button class="btn" onclick={() => open("folder")}>Open code folder</button>
-          {#if course.editor}<button class="btn btn-quiet" onclick={() => open("code")}>Open in VS Code</button>{/if}
         {:else}
           <button class="btn btn-primary" onclick={start} disabled={busy}>Start this course</button>
           {#if current}<a class="btn btn-quiet" href={`#/c/${slug}/s/${current.id}`}>Read stage {current.n}</a>{/if}
         {/if}
       </div>
-      {#if note}<p class="small" class:bad={noteBad} role="status">{note}</p>{/if}
-      <p class="course-meta">{#if course.solution_dir}<code class="path" title={course.solution_dir}>{course.solution_dir}</code>{:else}<span>No code folder yet. Starting sets one up for you.</span>{/if}{#each course.checked_against as t}<span>checked against {t}</span>{/each}{#if course.future}<a href={`#/c/${slug}/future`}>Future scope →</a>{/if}</p>
+      {#if course.solution_dir}
+        <div class="hero-folder"><CodeFolder slug={slug} dir={course.solution_dir} editor={course.editor} /></div>
+      {:else}
+        <p class="course-meta"><span>No code folder yet. Starting sets one up for you.</span></p>
+      {/if}
+      {#if note}<p class="small bad" role="status">{note}</p>{/if}
+      <p class="course-meta">{#each course.checked_against as t}<span>checked against {t}</span>{/each}{#if course.future}<a href={`#/c/${slug}/future`}>Future scope →</a>{/if}</p>
       <div class="quiet-toggle"><Enrol {slug} enrolled={course.enrolled} onchange={(v) => (course!.enrolled = v)} /></div>
     </div>
     <div class="pic-wrap"><Texture slug={slug} progress={course.enrolled ? progress : undefined} width={600} height={460} label={course.title} /></div>
@@ -105,6 +104,7 @@
 
   {#if course.stages.length && passed === course.stages.length}
     <section class="course-end">
+      <div class="course-end-medal"><Medal slug={slug} progress={1} earned width={280} /></div>
       <h2>Course complete</h2>
       <p>Every stage passes. Save your badge: a dot picture drawn from a hash of your build log.</p>
       <div class="actions"><button class="btn" onclick={badge}>Save badge</button></div>
