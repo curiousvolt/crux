@@ -46,10 +46,122 @@ def course_future(course):
     return path.read_text(encoding="utf-8") if path.is_file() else ""
 
 
-def editor_path():
-    """VS Code's command, if it is installed."""
+def platform_name():
+    """The system the runner is on: windows, macos, wsl or linux."""
+    if os.name == "nt":
+        return "windows"
+    if sys.platform == "darwin":
+        return "macos"
+    try:
+        if "microsoft" in Path("/proc/version").read_text(errors="ignore").lower():
+            return "wsl"
+    except OSError:
+        pass
+    return "linux"
+
+
+def vscode_candidates(system):
+    """Where VS Code's `code` command usually lives when it is not on PATH."""
+    if system == "windows":
+        found = []
+        local = os.environ.get("LOCALAPPDATA")
+        if local:
+            found.append(Path(local) / "Programs" / "Microsoft VS Code" / "bin" / "code.cmd")
+        for var in ("ProgramFiles", "ProgramFiles(x86)"):
+            if os.environ.get(var):
+                found.append(Path(os.environ[var]) / "Microsoft VS Code" / "bin" / "code.cmd")
+        return found
+    if system == "macos":
+        return [Path("/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code")]
+    if system == "wsl":
+        return [Path("/mnt/c/Program Files/Microsoft VS Code/bin/code.cmd")]
+    return [Path("/usr/bin/code"), Path("/snap/bin/code"), Path("/usr/share/code/bin/code")]
+
+
+def vscode_path(system=None):
+    """The command that opens VS Code, or None when VS Code is not found on this computer."""
     import shutil
-    return shutil.which("code")
+    system = system or platform_name()
+    found = shutil.which("code")
+    if found:
+        return found
+    for path in vscode_candidates(system):
+        if path.exists():
+            return str(path)
+    return None
+
+
+def open_plan(how, folder, system, code=None, exe=None):
+    """The command to run for one open request, and the words to show the learner: (argv, message).
+
+    On Windows, `exe` is Code.exe next to code.cmd when it exists: starting it directly is more reliable than cmd.
+    """
+    if how == "code":
+        if system == "windows":
+            if exe:
+                return [exe, folder], f"Asked VS Code to open {folder}."
+            # code is a .cmd file: cmd needs this exact quoting to keep both paths intact
+            return f'cmd /s /c ""{code}" "{folder}""', f"Asked VS Code to open {folder}."
+        if system == "macos" and code is None:
+            return ["open", "-a", "Visual Studio Code", folder], f"Asked VS Code to open {folder}."
+        if system == "wsl" and code and code.lower().endswith(".cmd"):
+            return ["cmd.exe", "/c", code, win_path(folder)], f"Asked VS Code to open {folder}."
+        return [code, folder], f"Asked VS Code to open {folder}."
+    if system == "windows":
+        return None, f"Asked Windows to open {folder}. Look in the taskbar if no window appears."  # os.startfile
+    if system == "wsl":
+        return ["explorer.exe", win_path(folder)], f"Asked Windows to open {folder}. Look in the taskbar if no window appears."
+    if system == "macos":
+        return ["open", folder], f"Asked macOS to open {folder}."
+    return ["xdg-open", folder], f"Asked Linux to open {folder}. If nothing appears, open that folder in your file manager."
+
+
+def win_path(folder):
+    """A Windows path for a folder seen from WSL."""
+    import subprocess
+    try:
+        return subprocess.run(["wslpath", "-w", folder], capture_output=True, text=True, timeout=4).stdout.strip() or folder
+    except (OSError, subprocess.SubprocessError):
+        return folder
+
+
+def run_opener(argv, folder_ok_codes=(0,), timeout=4, env=None, creationflags=0):
+    """Start the opener and wait up to `timeout` seconds. Returns (ok, first line of its error text)."""
+    import subprocess
+    import tempfile
+    with tempfile.TemporaryFile() as errors:
+        try:
+            proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=errors, env=env, creationflags=creationflags)
+        except OSError as error:
+            return False, f"Could not run {argv[0] if isinstance(argv, list) else argv.split()[0]}: {error.strerror or error}."
+        try:
+            code = proc.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            return True, ""  # still running after a few seconds: the program is up, which is what we need
+        if code in folder_ok_codes:
+            return True, ""
+        errors.seek(0)
+        text = errors.read().decode("utf-8", "replace").strip().splitlines()
+        return False, (text[0] if text else f"the command exited with code {code}.")
+
+
+def win_exe(code):
+    """Code.exe for a code.cmd found in VS Code's bin folder, if it is there."""
+    if not code:
+        return None
+    exe = Path(code).parent.parent / "Code.exe"
+    return str(exe) if exe.exists() else None
+
+
+def allow_foreground():
+    """Let the window we start come to the front (best effort, Windows only; the browser may still stay on top)."""
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+        ctypes.windll.user32.AllowSetForegroundWindow(-1)  # ASFW_ANY
+    except Exception:
+        pass
 
 
 def api_open(slug, body):
@@ -62,24 +174,35 @@ def api_open(slug, body):
     progress.load_course(slug)
     if not folder or not Path(folder).is_dir():
         raise CruxError("This course has no code folder yet. Start the course first.", 400)
-    code = editor_path() if how == "code" else None
+    system = platform_name()
+    folder = os.path.normpath(folder)
+    code = vscode_path(system) if how == "code" else None
     if how == "code" and not code:
-        raise CruxError("VS Code was not found. Open the folder yourself, or install VS Code with its `code` command.", 400)
-    quiet = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
-    try:
-        if how == "code" and os.name == "nt":
-            # code is a .cmd file. With /s and one outer pair of quotes, cmd keeps the inner quotes, so both
-            # paths may contain spaces.
-            subprocess.Popen(f'cmd /s /c ""{code}" "{folder}""', **quiet)
-        elif how == "code":
-            subprocess.Popen([code, folder], **quiet)
-        elif os.name == "nt":
+        raise CruxError("VS Code was not found on this computer. Open the folder yourself, or install VS Code with its `code` command.", 400)
+    exe = win_exe(code) if system == "windows" and how == "code" else None
+    argv, message = open_plan(how, folder, system, code, exe)
+    env = None
+    flags = 0
+    if system == "windows":
+        allow_foreground()
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    if exe:  # Code.exe started by hand: drop the variable that makes it behave as plain Node when Crux runs in a VS Code terminal
+        env = {k: v for k, v in os.environ.items() if k != "ELECTRON_RUN_AS_NODE"}
+    if argv is None:  # Windows folder: the shell opens it, and explorer is the fallback
+        shown = f"os.startfile({folder})"
+        try:
             os.startfile(folder)
-        else:
-            subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", folder], **quiet)
-    except OSError:
-        raise CruxError(f"Could not open it from here. Your code folder is {folder}", 400) from None
-    return {"ok": True}
+            ok, detail = True, ""
+        except OSError:
+            shown = f"explorer {folder}"
+            ok, detail = run_opener(["explorer", folder], folder_ok_codes=(0, 1))
+    else:
+        shown = argv if isinstance(argv, str) else " ".join(argv)
+        ok, detail = run_opener(argv, folder_ok_codes=(0, 1) if (argv[0] if isinstance(argv, list) else "").lower() in ("explorer.exe", "explorer") else (0,), env=env, creationflags=flags)
+    print(f"open {how}: system={system} command={shown} result={'ok' if ok else 'failed: ' + detail}", flush=True)
+    if not ok:
+        raise CruxError(f"{detail} Your code folder is {folder}", 500)
+    return {"ok": True, "system": system, "command": shown, "message": message}
 
 
 def api_courses():
@@ -104,7 +227,7 @@ def api_course(slug):
     state = progress.states(course, entry)
     return {"slug": slug, "title": course["title"], "summary": course["summary"], **course_meta(course),
             "enrolled": progress.is_enrolled(entry),
-            "solution_dir": entry.get("solution_dir"), "editor": bool(editor_path()),
+            "solution_dir": entry.get("solution_dir"), "editor": bool(vscode_path()),
             "future": course_future(course),
             "stages": [progress.stage_summary(s, state[s["id"]]) for s in course["stages"]]}
 
