@@ -1,0 +1,1 @@
+{"fails_stage": "features", "why": "Computes vol10 using the standard deviation of returns across the entire series (future leak)"}

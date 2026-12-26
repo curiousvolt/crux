@@ -1,0 +1,1 @@
+{"fails_stage": "labels", "why": "Exits at bar t+H-1 instead of bar t+H (treats horizon H as inclusive of the decision bar)"}

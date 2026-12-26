@@ -1,0 +1,1 @@
+{"fails_stage": "walk-forward", "why": "Ignores GAP by checking i + H <= s instead of i + H + GAP <= s"}

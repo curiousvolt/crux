@@ -1,4 +1,4 @@
-The seven stages build a clean data loader, performance metrics, an honest event loop, a mark-to-market portfolio ledger, trading costs, limit/stop order execution with a per-bar volume cap, and a full backtest cross-checked against `backtrader`. These next steps show what the current tests cannot check and where the backtester can grow next.
+The ten stages build a clean data loader, performance metrics, an honest event loop, a mark-to-market portfolio ledger, trading costs, limit/stop order execution with a per-bar volume cap, a full backtest cross-checked against `backtrader`, causal rolling features, next-open forward return labels, and purged gapped rolling walk-forward splits. These next steps show what the current tests cannot check and where the backtester can grow next.
 
 ## Margin, buying power, and short-borrow costs
 
@@ -12,9 +12,13 @@ OHLC bars hide the order of events inside a day: if a bar touches both a limit p
 
 Unadjusted historical bars break across stock splits and dividends: a 2-for-1 split looks like a 50 percent crash to `metrics` and triggers a fake drawdown. Add split-factor and dividend adjustment logic while keeping unadjusted prices for share-count accounting.
 
-## Strategy API and walk-forward testing
+## Strategy API, nested tuning, and combinatorial purging
 
-Build a strategy interface that receives only bars up to day `t` (enforced by slicing or a cursor object so code physically cannot peek at `t + 1`). Evaluate parameter choices on out-of-sample walk-forward windows to expose overfitting.
+Stages 8 to 10 produce causal features, realistic labels, and purged rolling walk-forward folds as standalone CLI outputs. Connect them to a live strategy interface that receives only bars up to day `t` (enforced by slicing or a cursor object so code physically cannot peek at `t + 1`), run hyperparameter tuning strictly inside each training fold, and add post-test embargoing for combinatorial purged cross-validation.
+
+## Point-in-time datasets and cross-asset alignment
+
+The truncation check in stage 8 catches look-ahead bugs inside a single clean price file, and stage 10 purges overlapping labels on a single bar index. The tests cannot catch restated corporate fundamentals (where a vendor overwrites an old earnings report after the fact), cross-asset alignment bugs across exchanges with different holidays and close times, or feature scaling leaked outside your `splits` loop. Load point-in-time vintages and assert fit-on-train-only preprocessing pipelines.
 
 ## Survivorship bias and real market feeds
 

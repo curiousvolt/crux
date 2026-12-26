@@ -19,6 +19,11 @@
       "title": "Execution and accounting",
       "from": 4,
       "hours": 5
+    },
+    {
+      "title": "Leak-free data",
+      "from": 8,
+      "hours": 4
     }
   ],
   "stages": [
@@ -300,6 +305,126 @@
       "hint": "Combine your stage 6 order book (without a volume cap) and your stage 5 commission and cash accounting.\n\nSort `BARS` by date ascending, group `ORDERS` by decision date preserving file line order, and start with `position = 0`, `cash = float(starting_cash)`, `comm_rate = float(commission_bps) / 10000.0`, and `active = []`.\n\nOn each bar `(date, open, high, low, close, volume)`:\n\n1. Walk through `active` in order and check `trigger_price(order, open, high, low)`.\n2. If it does not trigger, keep it in `next_active`.\n3. If it triggers, fill the full `qty = order[\"remaining\"]` at `fill_price`, compute `commission = qty * fill_price * comm_rate`, update `position` and `cash` (subtracting `commission` on **both** buys and sells), and record `(date, side, qty, fill_price, commission)`.\n4. Set `active = next_active`, then **after** processing the bar extend `active` with `orders_by_date.get(date, ())`.\n\nAfter the last bar, compute `final_equity = cash + position * last_close`. Keep full precision internally and print every price, commission, `final_cash`, and `final_equity` with `:.2f`.",
       "solution_files": [
         "backtest.py"
+      ]
+    },
+    {
+      "n": 8,
+      "id": "features",
+      "title": "Causal rolling features",
+      "summary": "Compute trailing 1-bar return, 5-bar momentum, 10-bar volatility, and SMA gap without peeking ahead.",
+      "lesson": "stages/08-features.md",
+      "test": "tests/s08.py",
+      "command": "python main.py features BARS",
+      "reading": [
+        {
+          "title": "Python docs: statistics.stdev",
+          "url": "https://docs.python.org/3/library/statistics.html#statistics.stdev",
+          "where": "Confirm that stdev computes the sample standard deviation (ddof=1, dividing by n - 1) rather than the population version pstdev."
+        },
+        {
+          "title": "Python docs: statistics.fmean",
+          "url": "https://docs.python.org/3/library/statistics.html#statistics.fmean",
+          "where": "Read the entry on fmean for computing the floating-point arithmetic mean of the 10 trailing closes cleanly."
+        },
+        {
+          "title": "Wikipedia: Moving average",
+          "url": "https://en.wikipedia.org/wiki/Moving_average",
+          "where": "Compare the Simple moving average section (using only the previous k points) with a central moving average (which reads future points and leaks in backtests)."
+        },
+        {
+          "title": "Wikipedia: Momentum (finance)",
+          "url": "https://en.wikipedia.org/wiki/Momentum_(finance)",
+          "where": "Skim the opening section on measuring past price performance over a trailing lookback window such as 5 bars."
+        },
+        {
+          "title": "Wikipedia: Volatility (finance)",
+          "url": "https://en.wikipedia.org/wiki/Volatility_(finance)",
+          "where": "Read the opening section on quantifying price dispersion from the standard deviation of historical returns."
+        }
+      ],
+      "hint": "Load `bars` sorted by date ascending and extract `closes = [b[4] for b in bars]`. Precompute 1-bar simple returns aligned with bar index `t`:\n\n```python\nreturns = [None] + [closes[i] / closes[i - 1] - 1.0 for i in range(1, len(closes))]\n```\n\nLoop `for t in range(10, len(bars)):` (if `len(bars) < 11`, this prints nothing):\n\n- `ret1 = returns[t]`\n- `mom5 = closes[t] / closes[t - 5] - 1.0`\n- `vol10 = statistics.stdev(returns[t - 9 : t + 1])` (10 values, `ddof=1`)\n- `sma10 = statistics.fmean(closes[t - 9 : t + 1])` (10 values)\n- `sma_gap = closes[t] / sma10 - 1.0`\n\nClamp values with `abs(x) < 1e-12` to `0.0` so you never print `-0.000000`, and format all four numbers with `:.6f`.",
+      "solution_files": [
+        "features.py"
+      ]
+    },
+    {
+      "n": 9,
+      "id": "labels",
+      "title": "Forward return labels",
+      "summary": "Build forward return and direction labels that enter at the next bar's open and exit at close t+H.",
+      "lesson": "stages/09-labels.md",
+      "test": "tests/s09.py",
+      "command": "python main.py labels BARS H",
+      "reading": [
+        {
+          "title": "Kwaant: Look-ahead bias in backtesting",
+          "url": "https://kwaant.com/learn/look-ahead-bias-backtesting",
+          "where": "Review 'Deciding on the close, filling at the open' so your labels match the exact fill timing from stage 3."
+        },
+        {
+          "title": "Wikipedia: Open-high-low-close chart",
+          "url": "https://en.wikipedia.org/wiki/Open-high-low-close_chart",
+          "where": "Verify the distinction between bar t's close (when the decision is made) and bar t+1's open (when the position is entered)."
+        },
+        {
+          "title": "Wikipedia: Rate of return",
+          "url": "https://en.wikipedia.org/wiki/Rate_of_return",
+          "where": "Check the simple holding-period return formula (exit / entry - 1) used for forward returns."
+        },
+        {
+          "title": "Wikipedia: Leakage (machine learning)",
+          "url": "https://en.wikipedia.org/wiki/Leakage_(machine_learning)",
+          "where": "Read how target definitions that incorporate unavailable prices (such as filling at c[t] after seeing c[t]) inflate backtest metrics."
+        },
+        {
+          "title": "Python docs: Format Specification Mini-Language",
+          "url": "https://docs.python.org/3/library/string.html#format-specification-mini-language",
+          "where": "Confirm :.6f fixed-point formatting for ret while printing up as integer 0 or 1."
+        }
+      ],
+      "hint": "Parse `horizon = int(args[1])` (requiring `horizon >= 1`) and load `bars` sorted by date ascending. Loop `for t in range(len(bars) - horizon):` (when `len(bars) <= horizon`, this prints nothing):\n\n```python\nentry_open = bars[t + 1][1]\nexit_bar = bars[t + horizon]\nret = exit_bar[4] / entry_open - 1.0\nup = 1 if ret > 0.0 else 0\n```\n\nPrint `bars[t][0]`, `exit_bar[0]`, `ret` formatted with `:.6f` (clamping `abs(ret) < 1e-12` to `0.0`), and `up`.",
+      "solution_files": [
+        "labels.py"
+      ]
+    },
+    {
+      "n": 10,
+      "id": "walk-forward",
+      "title": "Purged walk-forward splits",
+      "summary": "Generate rolling walk-forward folds that purge overlapping H-bar labels and leave a GAP buffer.",
+      "lesson": "stages/10-walk-forward.md",
+      "test": "tests/s10.py",
+      "command": "python main.py splits BARS H TRAIN TEST GAP",
+      "reading": [
+        {
+          "title": "Wikipedia: Walk forward optimization",
+          "url": "https://en.wikipedia.org/wiki/Walk_forward_optimization",
+          "where": "Read how sequential in-sample training windows and out-of-sample test windows roll forward in time."
+        },
+        {
+          "title": "Wikipedia: Cross-validation (statistics)",
+          "url": "https://en.wikipedia.org/wiki/Cross-validation_(statistics)",
+          "where": "Compare standard k-fold cross-validation with time-ordered validation to see why random shuffling leaks future bars."
+        },
+        {
+          "title": "scikit-learn docs: TimeSeriesSplit",
+          "url": "https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.TimeSeriesSplit.html",
+          "where": "Read the descriptions of max_train_size (rolling window cap), test_size, and gap (samples excluded between train and test)."
+        },
+        {
+          "title": "Wikipedia: Leakage (machine learning)",
+          "url": "https://en.wikipedia.org/wiki/Leakage_(machine_learning)",
+          "where": "Review temporal leakage and why training labels that finish after the test period begins must be purged."
+        },
+        {
+          "title": "Python docs: min",
+          "url": "https://docs.python.org/3/library/functions.html#min",
+          "where": "Use min(s + TEST, n - H) - 1 to clamp the last test fold to the final labelled sample index n - 1 - H."
+        }
+      ],
+      "hint": "Let `n = len(bars)` and `n_samples = n - horizon`. Loop `k = 0, 1, 2, ...` with `s = train_size + k * test_size` while `s <= n - 1 - horizon`:\n\n```python\ntest_end = min(s + test_size, n_samples) - 1\nmax_train = s - horizon - gap\nif max_train >= 0:\n    train_start = max(0, max_train - train_size + 1)\n    print(k, bars[train_start][0], bars[max_train][0], bars[s][0], bars[test_end][0])\nk += 1\n```\n\nNotice `k += 1` runs whether or not `max_train >= 0`, so skipped folds keep their fold number `k`. Always use bar indices, never calendar days.",
+      "solution_files": [
+        "splits.py"
       ]
     }
   ]

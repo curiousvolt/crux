@@ -1,0 +1,1 @@
+{"fails_stage": "features", "why": "Computes sma_gap using a centered 10-bar window that reads future closes (look-ahead leak)"}

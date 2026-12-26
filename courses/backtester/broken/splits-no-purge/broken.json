@@ -1,0 +1,1 @@
+{"fails_stage": "walk-forward", "why": "Checks i + GAP <= s instead of i + H + GAP <= s, allowing training labels that overlap the test window"}

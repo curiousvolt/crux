@@ -1,0 +1,1 @@
+{"fails_stage": "labels", "why": "Marks zero-return labels as up=1 (ret >= 0) instead of up=0 (ret > 0)"}
