@@ -1,22 +1,13 @@
 ---
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { marked } from "marked";
 import Base from "../layouts/Base.astro";
 import Share from "../components/Share.astro";
+import TocSpy from "../components/TocSpy.astro";
+import { withToc } from "../data/lessons";
 // GUIDE.md at the top of the repo is the one source; the app serves the same file.
 const md = readFileSync(resolve(process.cwd(), "../../../GUIDE.md"), "utf-8");
-const slug = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
-const toc: { id: string; text: string }[] = [];
-const renderer = new marked.Renderer();
-renderer.heading = function ({ tokens, depth }) {
-  const text = this.parser.parseInline(tokens);
-  const plain = text.replace(/<[^>]+>/g, "");
-  if (depth === 2) { toc.push({ id: slug(plain), text: plain }); return `<h2 id="${slug(plain)}">${text}</h2>`; }
-  return `<h${depth}>${text}</h${depth}>`;
-};
-const html = marked.parse(md, { renderer, async: false }) as string;
-const idOf = (t: string) => slug(t);
+const { html, toc } = withToc(md);
 ---
 <Base title="Guide" description="Install Python, get a course and run your first stage." type="article">
   <section class="wrap phead">
@@ -28,34 +19,10 @@ const idOf = (t: string) => slug(t);
     <div class="guide-cols">
       <nav class="guide-toc" aria-label="Guide sections">
         <span class="label">In this guide</span>
-        {toc.map((t) => <a href={`#${t.id}`} data-spy={t.id}>{t.text}</a>)}
+        {toc.map((t) => <a href={`#${t.id}`} data-spy={t.id} set:html={t.text} />)}
       </nav>
       <article class="prose" set:html={html} />
     </div>
   </section>
-  <script is:inline>
-    (function () {
-      var heads = [].slice.call(document.querySelectorAll(".prose h2[id]"));
-      var links = [].slice.call(document.querySelectorAll(".guide-toc a[data-spy]"));
-      if (!heads.length) return;
-      var current = null;
-      function mark(id) {
-        if (id === current) return; current = id;
-        links.forEach(function (a) { if (a.getAttribute("data-spy") === id) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current"); });
-      }
-      // The section being read: the last heading that has reached the top of the reading area.
-      // At the bottom of the page the last heading wins, so the final sections can be highlighted.
-      function update() {
-        var atEnd = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
-        if (atEnd) { mark(heads[heads.length - 1].id); return; }
-        var active = heads[0];
-        heads.forEach(function (h) { if (h.getBoundingClientRect().top <= 140) active = h; });
-        mark(active.id);
-      }
-      links.forEach(function (a) { a.addEventListener("click", function () { mark(a.getAttribute("data-spy")); }); });
-      window.addEventListener("scroll", update, { passive: true });
-      window.addEventListener("resize", update);
-      update();
-    })();
-  </script>
+  <TocSpy />
 </Base>

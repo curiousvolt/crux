@@ -147,6 +147,22 @@ const imageUrl = new URL(image ?? ogFor(courseSlug), SITE).href;
           span.className = "cell " + (span.textContent.trim().length < 40 ? "is-short" : "is-long");
         });
       });
+      // Code and tables that scroll sideways fade at the edge that has more, and can be scrolled from the keyboard.
+      (function () {
+        var boxes = [].slice.call(document.querySelectorAll(".code-sheet pre, .table-scroll, .prose :not(pre) > code"));
+        function edges(el) {
+          var more = el.scrollWidth - el.clientWidth, x = el.scrollLeft;
+          var on = more > 1 && getComputedStyle(el).overflowX === "auto";
+          el.classList.toggle("fade-left", on && x > 1);
+          el.classList.toggle("fade-right", on && x < more - 1);
+          if (on) el.tabIndex = 0; else el.removeAttribute("tabindex");
+        }
+        function all() { boxes.forEach(edges); }
+        boxes.forEach(function (el) { el.addEventListener("scroll", function () { edges(el); }, { passive: true }); });
+        window.addEventListener("resize", all);
+        if (document.fonts) document.fonts.ready.then(all);
+        all();
+      })();
       document.querySelectorAll("[data-copy]").forEach(function (b) {
         b.innerHTML = ICON; b.setAttribute("aria-label", "Copy command");
         b.addEventListener("click", function () { copyTo(b, b.getAttribute("data-copy")); });

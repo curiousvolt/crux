@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://crux.curiousvolt.com/sitemap.xml

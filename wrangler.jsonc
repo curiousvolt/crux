@@ -5,7 +5,9 @@
   "name": "crux",
   "compatibility_date": "2026-12-01",
   "assets": {
-    "directory": "./web/apps/site/dist"
+    "directory": "./web/apps/site/dist",
+    // Unknown URLs get dist/404.html with a real 404 status. Without this the reply is an empty page.
+    "not_found_handling": "404-page"
   },
   "routes": [{ "pattern": "crux.curiousvolt.com", "custom_domain": true }],
   "workers_dev": true

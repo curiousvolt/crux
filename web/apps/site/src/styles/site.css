@@ -157,7 +157,7 @@ html { scroll-padding-top: 112px; }
 .srow__state.is-done { background: var(--c-ink); border-color: var(--c-ink); }
 .srow__state.is-next { border-color: var(--c-you); box-shadow: inset 0 0 0 3px var(--c-you); }
 .srow__no { font: 400 16px/24px var(--font-mono); color: var(--c-dim); font-variant-numeric: tabular-nums; }
-.srow h4 { font: 600 17px/24px var(--font-sans); color: var(--c-ink); }
+.srow h3 { font: 600 17px/24px var(--font-sans); color: var(--c-ink); }
 .srow p { margin-top: 2px; font: 400 16px/24px var(--font-sans); color: var(--c-body); }
 .after { margin-top: 128px; }
 .after__text { font: 400 22px/34px var(--font-sans); color: var(--c-body); letter-spacing: -0.01em; max-width: 520px; }
@@ -431,7 +431,7 @@ body { font-size: 15px; line-height: 23px; }
 .facts dd { font-size: 15px; line-height: 22px; }
 .part-head { top: 100px; }
 .part-head h2 { font-size: 27px; line-height: 32px; }
-.srow h4 { font-size: 15px; line-height: 22px; }
+.srow h3 { font-size: 15px; line-height: 22px; }
 .srow p { font-size: 15px; line-height: 22px; }
 .after__text { font: 400 20px/31px var(--font-sans); }
 .croow { grid-template-columns: 108px minmax(0, 1fr) 108px 126px 108px 22px; gap: 28px; }
@@ -542,7 +542,7 @@ body { font-size: 14px; line-height: 22px; }
 .stage-pic { height: 320px; }
 .course-hero__pic { height: 420px; }
 .facts { margin-top: 32px; }
-.facts dd, .srow h4, .srow p, .refs b, .refs span, .stage-cmd__label, .note__byline { font-size: 13px; line-height: 20px; }
+.facts dd, .srow h3, .srow p, .refs b, .refs span, .stage-cmd__label, .note__byline { font-size: 13px; line-height: 20px; }
 .part-head { top: 76px; }
 .part-head h2 { font-size: 23px; line-height: 28px; }
 .after__text { font: 400 17px/27px var(--font-sans); }
@@ -557,19 +557,19 @@ body { font-size: 14px; line-height: 22px; }
 @media (min-width: 961px) {
   .stage-cols, .guide-cols { grid-template-columns: 160px minmax(0, 540px); gap: 72px; }
 }
-.prose { font: 400 14px/24px var(--font-sans); }
-.prose > p:first-of-type { font: 400 17px/27px var(--font-sans); }
-.prose p { margin-bottom: 18px; }
-.prose h2 { font: 600 23px/28px var(--font-display); letter-spacing: -0.014em; margin: 56px 0 12px; scroll-margin-top: 76px; }
-.prose h3 { font: 600 17px/23px var(--font-display); margin: 36px 0 8px; scroll-margin-top: 76px; }
-.prose h4 { font-size: 14px; line-height: 20px; }
-.prose li { font-size: 14px; line-height: 23px; }
+.prose { font: 400 16px/27px var(--font-sans); }
+.prose > p:first-of-type { font: 400 19px/30px var(--font-sans); }
+.prose p { margin-bottom: 20px; }
+.prose h2 { font: 600 24px/30px var(--font-display); letter-spacing: -0.014em; margin: 56px 0 12px; scroll-margin-top: 0; }
+.prose h3 { font: 600 19px/25px var(--font-display); margin: 36px 0 8px; scroll-margin-top: 0; }
+.prose h4 { font-size: 16px; line-height: 22px; }
+.prose li { font-size: 16px; line-height: 27px; }
 .prose .code-sheet { padding: 12px 16px; }
-.prose .code-sheet pre { font-size: 13px; line-height: 21px; margin-top: 24px; }
-.prose .table th, .prose .table td, .prose .table tbody td { font-size: 13px; line-height: 20px; }
-.prose .table td.num, .prose .table code { font-size: 12.5px; }
+.prose .code-sheet pre { font-size: 14px; line-height: 22px; }
+.prose .table th, .prose .table td, .prose .table tbody td { font-size: 14px; line-height: 21px; }
+.prose .table td.num, .prose .table code { font-size: 13px; }
 .note__quote, .log__ver { font: 600 23px/28px var(--font-display); }
-.log ul { font-size: 14px; line-height: 23px; }
+.log ul { font-size: 16px; line-height: 27px; }
 .footer__col a, .footer__brand p { font-size: 13px; line-height: 20px; }
 .footer__col h2 { font-size: 12.5px; line-height: 18px; }
 .callout__title { font-size: 14px; line-height: 20px; }
@@ -582,10 +582,11 @@ body { font-size: 14px; line-height: 22px; }
   .display-xl { font-size: 40px; line-height: 41px; }
   .display-lg { font-size: 34px; line-height: 36px; }
   .display-md { font-size: 27px; line-height: 31px; }
-  .read-lead, .prose > p:first-of-type, .after__text { font-size: 16px; line-height: 25px; }
-  .prose { font-size: 14px; line-height: 23px; }
-  .prose h2 { font-size: 20px; line-height: 25px; }
-  .prose .code-sheet pre { font-size: 12.5px; line-height: 20px; }
+  .read-lead, .after__text { font-size: 16px; line-height: 25px; }
+  .prose { font-size: 16px; line-height: 26px; }
+  .prose > p:first-of-type { font-size: 18px; line-height: 28px; }
+  .prose h2 { font-size: 22px; line-height: 27px; }
+  .prose .code-sheet pre { font-size: 13px; line-height: 21px; }
   .seg button { min-height: 36px; }
   .code-sheet__copy, .icon-btn { min-width: 36px; min-height: 36px; }
   .btn { min-height: 36px; }
@@ -596,11 +597,16 @@ body { font-size: 14px; line-height: 22px; }
   .sec { padding-top: 56px; }
 }
 
-/* ===== CODE COPY BUTTON: pinned top right in its own row above the code, so scrolled code never runs under it ===== */
-.prose .code-sheet { padding: 12px 16px 16px; }
-.prose .code-sheet .code-sheet__copy { position: absolute; top: 8px; right: 8px; width: 32px; height: 32px; margin: 0; background: var(--c-bg); color: var(--c-ink); box-shadow: inset 0 0 0 1px var(--c-line); z-index: 1; }
+/* ===== CODE COPY BUTTON: its own column at the top right, so scrolled code never runs under it ===== */
+.prose .code-sheet { display: flex; flex-direction: row-reverse; align-items: flex-start; gap: 12px; padding: 8px 8px 8px 16px; }
+.prose .code-sheet .code-sheet__copy { position: static; flex: none; width: 32px; height: 32px; margin: 0; background: var(--c-bg); color: var(--c-ink); box-shadow: inset 0 0 0 1px var(--c-line); }
 .prose .code-sheet .code-sheet__copy:hover { background: var(--c-line); }
-.prose .code-sheet pre { margin-top: 44px; }
+.prose .code-sheet pre { flex: 1; min-width: 0; margin: 0; padding: 5px 0; }
+
+/* ===== EDGE FADE: shows that a code block or table has more to the side (classes set in Base.astro) ===== */
+.fade-right { -webkit-mask-image: linear-gradient(to left, transparent, #000 40px); mask-image: linear-gradient(to left, transparent, #000 40px); }
+.fade-left { -webkit-mask-image: linear-gradient(to right, transparent, #000 40px); mask-image: linear-gradient(to right, transparent, #000 40px); }
+.fade-left.fade-right { -webkit-mask-image: linear-gradient(to right, transparent, #000 40px calc(100% - 40px), transparent); mask-image: linear-gradient(to right, transparent, #000 40px calc(100% - 40px), transparent); }
 
 /* ===== SHARE: button + small menu (copy link, X, LinkedIn, WhatsApp, email). Menu opens below, or above in the footer. ===== */
 .share { position: relative; display: inline-block; }
@@ -614,3 +620,22 @@ body { font-size: 14px; line-height: 22px; }
 .footer .share { margin-top: 16px; }
 .footer .share__btn { min-height: 30px; padding: 0 10px; background: transparent; color: var(--c-dim); }
 .footer .share--up .share__menu { left: 0; }
+
+/* ===== ALIGNMENT ===== */
+/* a scrolling inline-block has its baseline at its bottom edge, so lower it by the space under the letters */
+.prose :not(pre) > code, .prose li code { line-height: 1.5; vertical-align: calc(-1px - 0.41em); }
+.guide-cols > .prose > :first-child { margin-top: 0; }
+.stage-top .stage-strip { justify-content: flex-end; }
+.toc a.btn { color: var(--c-ink); }
+.field > span { display: flex; }
+.shelf.is-dragging { scroll-snap-type: none; cursor: grabbing; user-select: none; }
+.menu { overscroll-behavior: contain; }
+/* contents and footer links: 28px tall targets, same rhythm as before */
+.toc nav { display: flex; flex-direction: column; gap: 4px; }
+.guide-toc { gap: 4px; }
+.toc nav a, .guide-toc a { padding: 4px 0; }
+.footer__col a { padding: 4px 0; margin-bottom: 4px; }
+@media (max-width: 960px) { .stage-top .stage-strip { justify-content: flex-start; } }
+@media (max-width: 640px) { .course-hero .actions .share { margin-top: 12px; } }
+/* wide screens: a table that needs it may run a little past the text column, into the empty space beside it */
+@media (min-width: 961px) { .guide-cols > .prose > .table-scroll, .lesson-col > .prose > .table-scroll { width: max-content; min-width: 100%; max-width: 620px; } }
