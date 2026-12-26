@@ -3,8 +3,11 @@ import "@crux/design";
 import "../styles/site.css";
 import Nav from "../components/Nav.astro";
 import Footer from "../components/Footer.astro";
-const { title, description = "Build real systems stage by stage: gzip, a crash-proof database, a message bus, an LLM inference engine. Tested on your own computer against the real tools.", path = Astro.url.pathname } = Astro.props;
+import { SITE, ogFor } from "../data/site";
+const { title, description = "Build real systems stage by stage: gzip, a crash-proof database, a message bus, an LLM inference engine. Tested on your own computer against the real tools.", path = Astro.url.pathname, image, type = "website", canonical = true, courseSlug } = Astro.props;
 const full = title === "Crux" ? "Crux · Build the real thing" : `${title} · Crux`;
+const canonicalUrl = new URL(path === "/" ? "/" : path.replace(/\/$/, ""), SITE).href;
+const imageUrl = new URL(image ?? ogFor(courseSlug), SITE).href;
 ---
 <!doctype html>
 <html lang="en">
@@ -13,6 +16,21 @@ const full = title === "Crux" ? "Crux · Build the real thing" : `${title} · Cr
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{full}</title>
     <meta name="description" content={description} />
+    {canonical && <link rel="canonical" href={canonicalUrl} />}
+    <meta property="og:type" content={type} />
+    <meta property="og:site_name" content="Crux" />
+    <meta property="og:title" content={full} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonicalUrl} />
+    <meta property="og:image" content={imageUrl} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={full} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={full} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={imageUrl} />
+    <meta name="twitter:image:alt" content={full} />
     <meta name="theme-color" id="theme-color" content="#ffffff" />
     <link rel="icon" href="/favicon.ico?v=2" sizes="any" />
     <link rel="icon" href="/logo.svg?v=2" type="image/svg+xml" />

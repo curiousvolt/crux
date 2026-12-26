@@ -5,7 +5,7 @@ import { futureHtml } from "../../../data/lessons";
 export function getStaticPaths() { return courses.filter((c) => c.has_future).map((course) => ({ params: { slug: course.slug }, props: { course } })); }
 const { course } = Astro.props;
 ---
-<Base title={`After the last stage · ${course.title}`} description={`Ideas the tests do not check, and where else ${course.title} could run.`}>
+<Base title={`After the last stage · ${course.title}`} description={`Ideas the tests do not check, and where else ${course.title} could run.`} courseSlug={course.slug}>
   <section class="wrap phead">
     <p class="stage-top__meta"><a href="/courses">Courses</a> / <a href={`/courses/${course.slug}`}>{course.title}</a></p>
     <h1 class="display-lg" style="margin-top:24px">After the last stage</h1>

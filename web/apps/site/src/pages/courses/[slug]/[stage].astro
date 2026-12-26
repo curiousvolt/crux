@@ -2,6 +2,7 @@
 import Base from "../../../layouts/Base.astro";
 import { courses, installCommand } from "../../../data/catalog";
 import { lessonHtml, readingFor } from "../../../data/lessons";
+import Share from "../../../components/Share.astro";
 export function getStaticPaths() {
   return courses.flatMap((course) => course.stages.map((stage, i) => ({
     params: { slug: course.slug, stage: stage.id },
@@ -16,7 +17,7 @@ const ext = `<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-w
 const arrow = `<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10h11M11 5.5L15.5 10 11 14.5"/></svg>`;
 const total = course.stages_total;
 ---
-<Base title={`${stage.title} · ${course.title}`} description={stage.summary}>
+<Base title={`${stage.title} · ${course.title}`} description={stage.summary} courseSlug={course.slug} type="article">
   <section class="wrap">
     <div class="stage-top">
       <p class="stage-top__meta"><a href={`/courses/${course.slug}`}>{course.title}</a>, stage {stage.n} of {total}</p>
@@ -27,6 +28,7 @@ const total = course.stages_total;
       </div>
     </div>
     <h1 class="display-lg stage-title">{stage.title}</h1>
+    <div class="share-row"><Share path={`/courses/${course.slug}/${stage.id}`} title={`${stage.title} · ${course.title} · Crux`} text={stage.summary} /></div>
     <div class="stage-cols">
       <aside class="toc" aria-label="On this page">
         <span class="toc__label">On this page</span>

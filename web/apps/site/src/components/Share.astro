@@ -1,0 +1,78 @@
+---
+// Share button: navigator.share when the browser has it, else a small menu (copy link, X, LinkedIn, WhatsApp, email).
+// Plain links only, no third-party scripts. The click handler is installed once per page (see the script below).
+import { SITE } from "../data/site";
+const { path, title, text = "", up = false, class: cls = "" } = Astro.props;
+const url = new URL(path, SITE).href;
+const enc = encodeURIComponent;
+const links = [
+  { label: "X", href: `https://x.com/intent/post?text=${enc(text)}&url=${enc(url)}` },
+  { label: "LinkedIn", href: `https://www.linkedin.com/sharing/share-offsite/?url=${enc(url)}` },
+  { label: "WhatsApp", href: `https://wa.me/?text=${enc(`${text} ${url}`.trim())}` },
+  { label: "Email", href: `mailto:?subject=${enc(title)}&body=${enc(`${text}\n\n${url}`.trim())}` },
+];
+const id = `share-${path.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "") || "home"}`;
+---
+<div class:list={["share", up && "share--up", cls]} data-share data-url={url} data-title={title} data-text={text}>
+  <button type="button" class="btn btn-sm share__btn" aria-haspopup="true" aria-expanded="false" aria-controls={id}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" /></svg>
+    Share
+  </button>
+  <div class="share__menu" id={id} hidden>
+    <button type="button" data-share-copy>Copy link</button>
+    {links.map((l) => <a href={l.href} target="_blank" rel="noopener noreferrer">{l.label}</a>)}
+  </div>
+</div>
+<script is:inline>
+  (function () {
+    if (window.__cruxShare) return;
+    window.__cruxShare = true;
+    function close(w, focus) {
+      var m = w.querySelector(".share__menu"), b = w.querySelector(".share__btn");
+      m.hidden = true; b.setAttribute("aria-expanded", "false");
+      if (focus) b.focus();
+    }
+    function closeAll(except) {
+      document.querySelectorAll("[data-share]").forEach(function (w) { if (w !== except && !w.querySelector(".share__menu").hidden) close(w, false); });
+    }
+    document.addEventListener("click", function (e) {
+      var t = e.target;
+      var btn = t.closest && t.closest("[data-share] .share__btn");
+      if (btn) {
+        var w = btn.closest("[data-share]"), d = w.dataset;
+        if (navigator.share) { navigator.share({ title: d.title, text: d.text, url: d.url }).catch(function () {}); return; }
+        var menu = w.querySelector(".share__menu");
+        var opening = menu.hidden;
+        closeAll(w);
+        if (opening) {
+          menu.hidden = false; btn.setAttribute("aria-expanded", "true");
+          var first = menu.querySelector("button, a"); if (first) first.focus();
+        } else close(w, false);
+        return;
+      }
+      var copy = t.closest && t.closest("[data-share] [data-share-copy]");
+      if (copy) {
+        var url = copy.closest("[data-share]").dataset.url;
+        var done = function () {
+          copy.textContent = "Copied";
+          setTimeout(function () { copy.textContent = "Copy link"; }, 1500);
+        };
+        var fallback = function () {
+          var ta = document.createElement("textarea");
+          ta.value = url; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0";
+          document.body.appendChild(ta); ta.select();
+          try { if (document.execCommand("copy")) done(); } catch (err) {}
+          ta.remove();
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done, fallback);
+        else fallback();
+        return;
+      }
+      if (!(t.closest && t.closest("[data-share]"))) closeAll(null);
+    });
+    document.addEventListener("keydown", function (e) {
+      if (e.key !== "Escape") return;
+      document.querySelectorAll("[data-share]").forEach(function (w) { if (!w.querySelector(".share__menu").hidden) close(w, true); });
+    });
+  })();
+</script>
