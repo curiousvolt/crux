@@ -1,0 +1,1 @@
+{"fails_stage": "real-data", "why": "Selects the alpha with the highest holdout return instead of the highest development Sharpe ratio"}

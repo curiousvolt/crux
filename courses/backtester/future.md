@@ -1,4 +1,4 @@
-The ten stages build a clean data loader, performance metrics, an honest event loop, a mark-to-market portfolio ledger, trading costs, limit/stop order execution with a per-bar volume cap, a full backtest cross-checked against `backtrader`, causal rolling features, next-open forward return labels, and purged gapped rolling walk-forward splits. These next steps show what the current tests cannot check and where the backtester can grow next.
+The fifteen stages build a clean data loader, performance metrics, an honest event loop, a mark-to-market portfolio ledger, trading costs, limit/stop order execution with a per-bar volume cap, a full backtest cross-checked against `backtrader`, causal rolling features, next-open forward return labels, purged gapped rolling walk-forward splits, ridge regression cross-checked against `scikit-learn`, a non-linear decision tree with a 5-block signal gate, probability-to-weight position sizing with turnover costs, the Deflated Sharpe Ratio, and an end-to-end walk-forward pipeline tested on real BTCUSDT daily bars. These next steps show what the current tests cannot check and where the backtester can grow next.
 
 ## Margin, buying power, and short-borrow costs
 
@@ -23,3 +23,11 @@ The truncation check in stage 8 catches look-ahead bugs inside a single clean pr
 ## Survivorship bias and real market feeds
 
 Stage 7 cross-checks single-asset fills, commissions, and ending equity against `backtrader` on synthetic bars without a volume cap or margin rejection. The tests still cannot detect survivorship bias (testing only on stocks that still exist today), delistings, ticker symbol reuse, timezone bugs across international exchanges, or multi-asset portfolio synchronization. Load a real historical universe with delisted symbols and extend the cross-check to cover slippage, volume fillers, and margin rules.
+
+## Feature calibration, probabilities, and portfolio sizing
+
+Stages 11 to 14 test each modeling step in isolation on synthetic data: `ridge` on well-conditioned datasets, `predict` on IID non-linear band (`abs(f1) < 0.5`) and coin-flip labels, `size` on a single asset with linear probability scaling, and `dsr` assuming independent trials. Real financial returns are autocorrelated, non-stationary, and cross-sectionally correlated across assets. Extend the pipeline with probability calibration (Platt scaling or isotonic regression), volatility targeting and covariance-aware portfolio optimization, purging and embargoing inside the stage 12 signal gate for overlapping forward labels, and effective-trial clustering (such as clustering correlated backtests) before computing the Deflated Sharpe Ratio.
+
+## Live deployment, multi-asset holdouts, and execution realism
+
+Stage 15 connects the pieces into an honest single-asset run on daily BTCUSDT spot bars using unscaled features, a fixed 0/1 long-or-flat rule, flat basis-point costs, and a single frozen model on the holdout year. It does not simulate order-book depth, maker/taker fee tiers, funding rates, exchange outages, or partial fills across multiple correlated assets. Extend the pipeline with train-only feature standardization, periodic out-of-sample monitoring and drift checks, multi-asset risk budgeting, and real-time exchange fee schedules (while keeping holdout data strictly isolated from tuning and adhering to each market data provider's license terms).

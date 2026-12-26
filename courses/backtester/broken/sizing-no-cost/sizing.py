@@ -1,0 +1,78 @@
+"""Broken sizing: omits transaction cost from net return."""
+import math
+import sys
+
+from orders import load_full_bars
+
+
+def _clean_zero(value):
+    return 0.0 if abs(value) < 1e-12 else value
+
+
+def load_signals(path, valid_dates):
+    signals = {}
+    with open(path, "r", encoding="utf-8") as handle:
+        for raw_line in handle:
+            line = raw_line.strip()
+            if not line:
+                continue
+            parts = line.split()
+            if len(parts) != 2:
+                raise ValueError(f"invalid signal line: {line!r}")
+            date_s, p_s = parts
+            if date_s not in valid_dates:
+                raise ValueError(f"signal date not found in bars: {date_s}")
+            if date_s in signals:
+                raise ValueError(f"duplicate signal for date: {date_s}")
+            p = float(p_s)
+            if not math.isfinite(p) or p < 0.0 or p > 1.0:
+                raise ValueError(f"signal probability must be in [0, 1], got {p_s!r}")
+            signals[date_s] = p
+    return signals
+
+
+def compute_sizing(bars, signals, max_pos, cost_bps):
+    if not math.isfinite(max_pos) or max_pos <= 0.0:
+        raise ValueError("MAXPOS must be a finite number > 0")
+    if not math.isfinite(cost_bps) or cost_bps < 0.0:
+        raise ValueError("COST must be a finite number >= 0")
+
+    prev_weight = 0.0
+    equity = 1.0
+    total_turnover = 0.0
+    rows = []
+
+    for t in range(len(bars) - 2):
+        date_s = bars[t][0]
+        if date_s in signals:
+            scaled = max(-1.0, min(1.0, 2.0 * signals[date_s] - 1.0))
+            weight = scaled * max_pos
+        else:
+            weight = 0.0
+        turnover = abs(weight - prev_weight)
+        prev_weight = weight
+        fwd_ret = bars[t + 2][1] / bars[t + 1][1] - 1.0
+        # Bug: does not subtract transaction costs.
+        net = weight * fwd_ret
+        equity *= 1.0 + net
+        total_turnover += turnover
+        rows.append((date_s, weight, turnover, net))
+
+    return rows, equity - 1.0, total_turnover
+
+
+def run_size(args):
+    if len(args) != 4:
+        raise ValueError("usage: size BARS SIGNALS MAXPOS COST")
+    bars = load_full_bars(args[0])
+    valid_dates = {bar[0] for bar in bars}
+    signals = load_signals(args[1], valid_dates)
+    max_pos = float(args[2])
+    cost_bps = float(args[3])
+    rows, total_return, total_turnover = compute_sizing(bars, signals, max_pos, cost_bps)
+    for date_s, weight, turnover, net in rows:
+        sys.stdout.write(
+            f"{date_s} {_clean_zero(weight):.6f} {_clean_zero(turnover):.6f} {_clean_zero(net):.6f}\n"
+        )
+    sys.stdout.write(f"total_return {_clean_zero(total_return):.6f}\n")
+    sys.stdout.write(f"total_turnover {_clean_zero(total_turnover):.6f}\n")

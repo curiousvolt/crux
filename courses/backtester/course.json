@@ -7,7 +7,8 @@
   "summary": "Turn messy price bars into an honest event-driven backtester free of look-ahead bias.",
   "language": "Python",
   "checked_against": [
-    "backtrader"
+    "backtrader",
+    "scikit-learn"
   ],
   "parts": [
     {
@@ -24,6 +25,11 @@
       "title": "Leak-free data",
       "from": 8,
       "hours": 4
+    },
+    {
+      "title": "Machine learning",
+      "from": 11,
+      "hours": 6
     }
   ],
   "stages": [
@@ -425,6 +431,206 @@
       "hint": "Let `n = len(bars)` and `n_samples = n - horizon`. Loop `k = 0, 1, 2, ...` with `s = train_size + k * test_size` while `s <= n - 1 - horizon`:\n\n```python\ntest_end = min(s + test_size, n_samples) - 1\nmax_train = s - horizon - gap\nif max_train >= 0:\n    train_start = max(0, max_train - train_size + 1)\n    print(k, bars[train_start][0], bars[max_train][0], bars[s][0], bars[test_end][0])\nk += 1\n```\n\nNotice `k += 1` runs whether or not `max_train >= 0`, so skipped folds keep their fold number `k`. Always use bar indices, never calendar days.",
       "solution_files": [
         "splits.py"
+      ]
+    },
+    {
+      "n": 11,
+      "id": "linear-model",
+      "title": "Ridge regression baseline",
+      "summary": "Fit ridge regression with an unpenalised intercept and cross-check predictions against scikit-learn.",
+      "lesson": "stages/11-linear-model.md",
+      "test": "tests/s11.py",
+      "command": "python main.py ridge TRAIN TEST ALPHA",
+      "reading": [
+        {
+          "title": "scikit-learn docs: Ridge",
+          "url": "https://scikit-learn.org/stable/modules/generated/sklearn.linear_model.Ridge.html",
+          "where": "Read the objective function in the opening section and the parameters alpha, fit_intercept, and solver=\"cholesky\"."
+        },
+        {
+          "title": "Wikipedia: Ridge regression",
+          "url": "https://en.wikipedia.org/wiki/Ridge_regression",
+          "where": "Read the opening section on adding an L2 penalty to stabilise correlated linear regression weights."
+        },
+        {
+          "title": "Wikipedia: Ordinary least squares",
+          "url": "https://en.wikipedia.org/wiki/Ordinary_least_squares",
+          "where": "Review the normal equations X^T X b = X^T y that ridge reduces to when ALPHA is 0."
+        },
+        {
+          "title": "Wikipedia: Gaussian elimination",
+          "url": "https://en.wikipedia.org/wiki/Gaussian_elimination",
+          "where": "Check partial pivoting and back-substitution if you solve the k x k system with the standard library only."
+        },
+        {
+          "title": "Python docs: csv — CSV File Reading and Writing",
+          "url": "https://docs.python.org/3/library/csv.html#csv.reader",
+          "where": "Review reading numeric feature rows from TRAIN and TEST CSV files with newline=\"\"."
+        }
+      ],
+      "hint": "Center both `X` and `y` using the **training** means (`x_mean`, `y_mean`) so the intercept drops out cleanly and stays unpenalised:\n\n1. Form `A = Xc^T Xc` (`k x k`) and `rhs = Xc^T yc` (`k`-vector), where `Xc = X - x_mean` and `yc = y - y_mean`.\n2. Add `alpha` to the diagonal entries `A[i][i]` only.\n3. Solve `A b = rhs` (using Gaussian elimination with partial pivoting, NumPy, or scikit-learn).\n4. Recover `b0 = y_mean - sum(x_mean[j] * b[j] for j in range(k))`.\n5. For each row `x` in `TEST`, print `b0 + sum(b[j] * x[j] for j in range(k))` formatted with `:.6f` (clamping `abs(pred) < 1e-12` to `0.0`).",
+      "solution_files": [
+        "ridge.py"
+      ]
+    },
+    {
+      "n": 12,
+      "id": "tree-model",
+      "title": "Decision tree and signal gate",
+      "summary": "Build a non-linear classifier gated by 5-block contiguous out-of-block accuracy above 0.55.",
+      "lesson": "stages/12-tree-model.md",
+      "test": "tests/s12.py",
+      "command": "python main.py predict TRAIN TEST",
+      "reading": [
+        {
+          "title": "Wikipedia: Decision tree learning",
+          "url": "https://en.wikipedia.org/wiki/Decision_tree_learning",
+          "where": "Read how recursive axis-aligned splits capture non-linear regions that a linear model misses."
+        },
+        {
+          "title": "Wikipedia: Decision tree learning — Gini impurity",
+          "url": "https://en.wikipedia.org/wiki/Decision_tree_learning#Gini_impurity",
+          "where": "Review the Gini impurity formula and how to pick the split minimizing weighted child impurity."
+        },
+        {
+          "title": "scikit-learn docs: Decision Trees",
+          "url": "https://scikit-learn.org/stable/modules/tree.html",
+          "where": "Skim the Classification section for background on max_depth and min_samples_leaf regularization."
+        },
+        {
+          "title": "Wikipedia: Cross-validation (statistics)",
+          "url": "https://en.wikipedia.org/wiki/Cross-validation_(statistics)",
+          "where": "Compare evaluating accuracy on held-out blocks against in-sample accuracy."
+        },
+        {
+          "title": "Wikipedia: Overfitting",
+          "url": "https://en.wikipedia.org/wiki/Overfitting",
+          "where": "Read why deep trees memorize coin-flip noise in-sample while failing on held-out data."
+        }
+      ],
+      "hint": "Split `TRAIN` indices into 5 contiguous blocks in order (using `divmod(n, 5)` so every row appears in exactly one validation block). For each block, fit a decision tree on the other 4 blocks and count correct predictions on the held-out block. Print `signal yes` iff `correct / n > 0.55`, otherwise `signal no`.\n\nFor a fast pure-Python CART tree that handles `abs(f1) < 0.5` reliably without overfitting tails:\n\n- Use `max_depth = 8` and `min_samples_leaf = 15`.\n- At each node, sort `(xs[i][feat], ys[i])` once per feature and scan left to right, evaluating candidate midpoints only at spaced steps `step = max(min_leaf, n // 16)` when `v_cur != v_next`.\n- Minimize `(o_l * (n_l - o_l)) / n_l + (o_r * (n_r - o_r)) / n_r`.\n\nFinally, fit a fresh tree on **all** `TRAIN` rows and print `0` or `1` for each `TEST` row.",
+      "solution_files": [
+        "classify.py"
+      ]
+    },
+    {
+      "n": 13,
+      "id": "sizing",
+      "title": "Size positions and deduct costs",
+      "summary": "Convert probability signals to bounded weights, track turnover, deduct basis-point costs, and compound net returns.",
+      "lesson": "stages/13-sizing.md",
+      "test": "tests/s13.py",
+      "command": "python main.py size BARS SIGNALS MAXPOS COST",
+      "reading": [
+        {
+          "title": "Wikipedia: Basis point",
+          "url": "https://en.wikipedia.org/wiki/Basis_point",
+          "where": "Confirm that 1 basis point equals 1 / 10000 when converting COST to a fraction."
+        },
+        {
+          "title": "Wikipedia: Transaction cost",
+          "url": "https://en.wikipedia.org/wiki/Transaction_cost",
+          "where": "Review why trading costs scale with position changes (turnover) rather than held positions."
+        },
+        {
+          "title": "Wikipedia: Compound interest",
+          "url": "https://en.wikipedia.org/wiki/Compound_interest",
+          "where": "Review multiplying (1 + net) across periods and subtracting 1 instead of summing returns."
+        },
+        {
+          "title": "Wikipedia: Kelly criterion",
+          "url": "https://en.wikipedia.org/wiki/Kelly_criterion",
+          "where": "Background reading on mapping win probability p into signed position size bounded by a risk cap."
+        },
+        {
+          "title": "Python docs: csv.DictReader",
+          "url": "https://docs.python.org/3/library/csv.html#csv.DictReader",
+          "where": "Review loading date and open prices cleanly by header name."
+        }
+      ],
+      "hint": "Load `bars` sorted by date ascending and store `SIGNALS` in a dict mapping `date -> p`. Start with `prev_weight = 0.0`, `equity = 1.0`, `total_turnover = 0.0`, and `cost_rate = cost_bps / 10000.0`.\n\nLoop `for t in range(len(bars) - 2):`:\n\n- `weight = max(-1.0, min(1.0, 2.0 * p - 1.0)) * max_pos` if `date` is in `signals`, else `0.0`.\n- `turnover = abs(weight - prev_weight)` and set `prev_weight = weight`.\n- `fwd_ret = bars[t + 2][1] / bars[t + 1][1] - 1.0` (open to open).\n- `net = weight * fwd_ret - cost_rate * turnover`.\n- Update `equity *= 1.0 + net` and `total_turnover += turnover`.\n- Print `date`, `weight`, `turnover`, `net` with `:.6f` (clamping `abs(x) < 1e-12` to `0.0`).\n\nAfter the loop, print `total_return {equity - 1.0:.6f}` and `total_turnover {total_turnover:.6f}`.",
+      "solution_files": [
+        "sizing.py"
+      ]
+    },
+    {
+      "n": 14,
+      "id": "deflated-sharpe",
+      "title": "Deflated Sharpe ratio",
+      "summary": "Adjust the best trial's Sharpe ratio for multiple testing, skewness, and raw kurtosis.",
+      "lesson": "stages/14-deflated-sharpe.md",
+      "test": "tests/s14.py",
+      "command": "python main.py dsr RETURNS",
+      "reading": [
+        {
+          "title": "Wikipedia: Sharpe ratio",
+          "url": "https://en.wikipedia.org/wiki/Sharpe_ratio",
+          "where": "Review the period (non-annualised) Sharpe ratio definition mean / std."
+        },
+        {
+          "title": "Python docs: statistics.NormalDist",
+          "url": "https://docs.python.org/3/library/statistics.html#statistics.NormalDist",
+          "where": "Read the entries for inv_cdf (Z) and cdf (Phi) in the Python standard library."
+        },
+        {
+          "title": "Wikipedia: Normal distribution",
+          "url": "https://en.wikipedia.org/wiki/Normal_distribution",
+          "where": "Check the standard normal CDF and quantile function used to compute SR0 and DSR."
+        },
+        {
+          "title": "Wikipedia: Skewness",
+          "url": "https://en.wikipedia.org/wiki/Skewness",
+          "where": "Review the third standardized central moment m3 / m2^1.5 using population central moments."
+        },
+        {
+          "title": "Wikipedia: Kurtosis",
+          "url": "https://en.wikipedia.org/wiki/Kurtosis",
+          "where": "Distinguish raw kurtosis (m4 / m2^2, equal to 3 for a normal distribution) from excess kurtosis (minus 3)."
+        }
+      ],
+      "hint": "Use `norm = statistics.NormalDist()` and `EULER_GAMMA = 0.5772156649015329`.\n\n1. For each trial row of length `T`, compute non-annualised `SR = mean / std` with `ddof=1` (`var = sum((x - mean)**2) / (T - 1)`).\n2. Find `best_idx` using strict `>` so exact ties keep the first 0-based index.\n3. Compute sample variance `V` of all `N` Sharpe ratios with `ddof=1` (`sum((sr - sr_mean)**2) / (N - 1)`).\n4. Compute `SR0 = math.sqrt(V) * ((1 - g) * norm.inv_cdf(1 - 1 / N) + g * norm.inv_cdf(1 - 1 / (N * math.e)))`.\n5. For `trials[best_idx]`, compute population central moments `m2`, `m3`, `m4` (dividing by `T`, not `T - 1`), `skew = m3 / m2**1.5`, and raw `kurt = m4 / m2**2`.\n6. Compute `dsr = norm.cdf((best_sr - SR0) * math.sqrt(T - 1) / math.sqrt(1 - skew * best_sr + (kurt - 1) / 4 * best_sr**2))`.\n\nPrint `trials`, `best`, `sharpe`, `threshold`, and `dsr` (numbers with `:.6f`, clamping `-0.000000` to `0.000000`).",
+      "solution_files": [
+        "dsr.py"
+      ]
+    },
+    {
+      "n": 15,
+      "id": "real-data",
+      "title": "Run an honest end-to-end test",
+      "summary": "Combine causal features, purged walk-forward ridge selection, DSR, and a frozen holdout run on real BTCUSDT daily bars.",
+      "lesson": "stages/15-real-data.md",
+      "test": "tests/s15.py",
+      "command": "python main.py pipeline BARS HOLDOUT COST TRAIN TEST ALPHA ALPHA [ALPHA ...]",
+      "reading": [
+        {
+          "title": "Wikipedia: Training, validation, and test data sets",
+          "url": "https://en.wikipedia.org/wiki/Training,_validation,_and_test_data_sets",
+          "where": "Read the Validation Set and Test Set sections on why hyperparameter selection belongs on development data and the final test set must stay untouched until the end."
+        },
+        {
+          "title": "Wikipedia: Walk forward optimization",
+          "url": "https://en.wikipedia.org/wiki/Walk_forward_optimization",
+          "where": "Review rolling out-of-sample blocks used to choose ALPHA on the development window without peeking ahead."
+        },
+        {
+          "title": "Wikipedia: Leakage (machine learning)",
+          "url": "https://en.wikipedia.org/wiki/Leakage_(machine_learning)",
+          "where": "Review temporal leakage so every training label y(i) is fully known (i + 1 <= s) before predicting bar s."
+        },
+        {
+          "title": "GitHub: binance/binance-public-data",
+          "url": "https://github.com/binance/binance-public-data",
+          "where": "Read the repository overview and terms covering the public spot monthly kline archives at data.binance.vision."
+        },
+        {
+          "title": "Python docs: datetime.datetime.fromtimestamp",
+          "url": "https://docs.python.org/3/library/datetime.html#datetime.datetime.fromtimestamp",
+          "where": "Check passing tz=datetime.timezone.utc so millisecond UTC timestamps convert cleanly to YYYY-MM-DD dates regardless of local timezone."
+        }
+      ],
+      "hint": "Load `bars` sorted ascending with your stage 1/6 loader. Compute stage 8 features `feat_by_t` for `t >= 10` (unscaled) and stage 9 labels `label_by_t` with `H = 1` (`c[t+1] / o[t+1] - 1`).\n\nSplit decision indices strictly:\n\n- `dev_bars = [t for t in range(10, n - 2) if bars[t + 2][0] < holdout]`\n- `holdout_bars = [t for t in range(10, n - 2) if bars[t][0] >= holdout]`\n\nFor each `ALPHA` (keeping the original command-line string `raw_alpha` for printing):\n\n1. Walk forward over `dev_bars`: `block = dev_bars[TRAIN + k * TEST : TRAIN + (k + 1) * TEST]` while non-empty. With `s = block[0]`, take `train_idx = [i for i in dev_bars if i + 1 <= s][-TRAIN:]` (skip the block if empty). Fit stage 11 ridge on `train_idx` and predict `block`.\n2. Simulate binary weights `w = 1.0 if pred > 0 else 0.0` starting with `prev = 0.0` at the first predicted bar: `net = w * (o[t+2] / o[t+1] - 1) - (COST / 10000) * abs(w - prev)`.\n3. Compute period Sharpe `mean / std` (`ddof=1`, `0.0` if `std == 0`).\n\nPick `best_idx` using strict `>` (first on a tie) and call stage 14's `compute_dsr` on all alphas' development net series.\n\nFinally, train **one** ridge model with the chosen `ALPHA` on `[i for i in dev_bars if i + 1 <= holdout_bars[0]][-TRAIN:]`, predict all `holdout_bars`, and simulate with `prev = 0.0` and `COST`. Print `alpha`, `chosen`, `dsr`, `test_bars`, `test_return` (compounded), and `test_turnover` with 6 decimals (clamping `-0.000000` to `0.000000`).",
+      "solution_files": [
+        "pipeline.py"
       ]
     }
   ]

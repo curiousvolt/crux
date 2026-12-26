@@ -1,0 +1,1 @@
+{"fails_stage": "tree-model", "why": "Uses a linear model on raw features instead of a non-linear model, so it misses the symmetric abs(f1) < 0.5 band"}

@@ -1,0 +1,1 @@
+{"fails_stage": "tree-model", "why": "Evaluates the signal gate in-sample on all training rows instead of held-out blocks, so pure noise looks like signal"}

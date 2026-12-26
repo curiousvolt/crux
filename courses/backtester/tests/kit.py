@@ -21,7 +21,26 @@ VENDOR = {
     ),
 }
 BACKTRADER_WHEEL = "backtrader-1.9.78.123-py2.py3-none-any.whl"
+BINANCE_BASE_URL = "https://data.binance.vision/data/spot/monthly/klines/BTCUSDT/1d/"
+BINANCE_MANIFEST = Path(__file__).resolve().parent / "binance.sha256"
 _lock = threading.Lock()
+
+
+def load_binance_manifest():
+    """Return list of (filename, sha256) pairs from tests/binance.sha256."""
+    entries = []
+    with open(BINANCE_MANIFEST, "r", encoding="utf-8") as handle:
+        for raw_line in handle:
+            line = raw_line.strip()
+            if not line:
+                continue
+            sha, filename = line.split()
+            entries.append((filename, sha))
+    return entries
+
+
+for _name, _sha in load_binance_manifest():
+    VENDOR[_name] = (BINANCE_BASE_URL + _name, _sha)
 
 
 def vendor_dir():

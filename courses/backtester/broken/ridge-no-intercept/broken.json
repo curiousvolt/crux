@@ -1,0 +1,1 @@
+{"fails_stage": "linear-model", "why": "Omits the intercept term and forces predictions through the origin"}

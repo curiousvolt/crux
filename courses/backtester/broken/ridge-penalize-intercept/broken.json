@@ -1,0 +1,1 @@
+{"fails_stage": "linear-model", "why": "Includes the intercept column in the L2 penalty instead of leaving b0 unpenalised"}

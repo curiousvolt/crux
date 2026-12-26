@@ -1,0 +1,1 @@
+{"fails_stage": "sizing", "why": "Computes turnover but forgets to subtract COST/10000 * turnover from net return"}

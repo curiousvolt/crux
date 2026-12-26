@@ -1,0 +1,1 @@
+{"fails_stage": "sizing", "why": "Uses o[t+1]/o[t] - 1 (look-ahead bar) instead of o[t+2]/o[t+1] - 1 for the holding-period return"}

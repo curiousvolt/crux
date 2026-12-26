@@ -1,0 +1,1 @@
+{"fails_stage": "deflated-sharpe", "why": "Subtracts 3 to use excess kurtosis instead of raw kurtosis m4/m2^2 in the (kurt - 1)/4 term"}
