@@ -6,7 +6,9 @@ import Footer from "../components/Footer.astro";
 import { SITE, ogFor } from "../data/site";
 const { title, description = "Build real systems stage by stage: gzip, a crash-proof database, a message bus, an LLM inference engine. Tested on your own computer against the real tools.", path = Astro.url.pathname, image, type = "website", canonical = true, courseSlug } = Astro.props;
 const full = title === "Crux" ? "Crux · Build the real thing" : `${title} · Crux`;
-const canonicalUrl = new URL(path === "/" ? "/" : path.replace(/\/$/, ""), SITE).href;
+// pages are built as files, so the address Astro reports ends in .html; the public address does not
+const cleanPath = path.replace(/\.html$/, "").replace(/\/index$/, "").replace(/\/$/, "") || "/";
+const canonicalUrl = new URL(cleanPath, SITE).href;
 const imageUrl = new URL(image ?? ogFor(courseSlug), SITE).href;
 ---
 <!doctype html>
