@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { marked } from "marked";
 import Base from "../layouts/Base.astro";
+import Share from "../components/Share.astro";
 // GUIDE.md at the top of the repo is the one source; the app serves the same file.
 const md = readFileSync(resolve(process.cwd(), "../../../GUIDE.md"), "utf-8");
 const slug = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
@@ -17,10 +18,11 @@ renderer.heading = function ({ tokens, depth }) {
 const html = marked.parse(md, { renderer, async: false }) as string;
 const idOf = (t: string) => slug(t);
 ---
-<Base title="Guide" description="Install Python, get a course and run your first stage.">
+<Base title="Guide" description="Install Python, get a course and run your first stage." type="article">
   <section class="wrap phead">
     <h1 class="display-lg">From nothing to your<br />first failing test</h1>
     <p class="read-lead lead-body" style="margin-top:24px">Set up once, in about fifteen minutes. After that you need one command.</p>
+    <div class="share-row"><Share path="/guide" title="From nothing to your first failing test · Crux" text="Set up Crux once, in about fifteen minutes. After that you need one command." /></div>
   </section>
   <section class="wrap">
     <div class="guide-cols">

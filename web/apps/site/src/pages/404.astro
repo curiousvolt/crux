@@ -2,7 +2,7 @@
 import Base from "../layouts/Base.astro";
 import { textureSvg } from "@crux/design/texture.js";
 ---
-<Base title="Not found">
+<Base title="Not found" description="This page does not exist. Start from the courses or the guide." canonical={false}>
   <section class="wrap phead">
     <div class="nf-pic" set:html={textureSvg({ slug: "crash-db", width: 1312, height: 340, variant: "404" })} />
     <div class="nf-row">

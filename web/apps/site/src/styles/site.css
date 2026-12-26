@@ -349,7 +349,9 @@ html { scroll-padding-top: 112px; }
   .course-hero .read-lead { order: 2; margin-top: 16px !important; font-size: 18px; line-height: 28px; }
   .course-hero .actions { order: 3; margin-top: 32px; display: block; }
   .course-hero .actions .btn-primary { width: 100%; }
-  .course-hero .actions .btn:not(.btn-primary) { display: none; }
+  .course-hero .actions .btn:not(.btn-primary):not(.share__btn) { display: none; }
+  .course-hero .actions .share { display: block; }
+  .course-hero .actions .share__btn { width: 100%; justify-content: center; min-height: 40px; }
   .course-hero .facts { display: none; }
   .course-meta-phone { display: block; order: 4; margin-top: 16px; font: 400 14px/20px var(--font-sans); color: var(--c-dim); }
   .srow p { display: none; }
@@ -599,3 +601,16 @@ body { font-size: 14px; line-height: 22px; }
 .prose .code-sheet .code-sheet__copy { position: absolute; top: 8px; right: 8px; width: 32px; height: 32px; margin: 0; background: var(--c-bg); color: var(--c-ink); box-shadow: inset 0 0 0 1px var(--c-line); z-index: 1; }
 .prose .code-sheet .code-sheet__copy:hover { background: var(--c-line); }
 .prose .code-sheet pre { margin-top: 44px; }
+
+/* ===== SHARE: button + small menu (copy link, X, LinkedIn, WhatsApp, email). Menu opens below, or above in the footer. ===== */
+.share { position: relative; display: inline-block; }
+.share__btn svg { width: 14px; height: 14px; }
+.share__menu { position: absolute; top: calc(100% + 8px); left: 0; z-index: 40; min-width: 200px; display: flex; flex-direction: column; padding: 6px; background: var(--c-bg); border-radius: var(--r-md); box-shadow: 0 0 0 1px var(--c-line), 0 12px 32px rgba(20, 20, 22, 0.12); }
+.share--up .share__menu { top: auto; bottom: calc(100% + 8px); }
+.share__menu[hidden] { display: none; }
+.share__menu a, .share__menu button { display: flex; align-items: center; min-height: 36px; padding: 0 12px; border: 0; border-radius: var(--r-sm); background: none; color: var(--c-ink); font: 500 14px/20px var(--font-sans); text-align: left; text-decoration: none; cursor: pointer; }
+.share__menu a:hover, .share__menu button:hover { background: var(--c-sunken); color: var(--c-ink); }
+.share-row { margin-top: 16px; }
+.footer .share { margin-top: 16px; }
+.footer .share__btn { min-height: 30px; padding: 0 10px; background: transparent; color: var(--c-dim); }
+.footer .share--up .share__menu { left: 0; }

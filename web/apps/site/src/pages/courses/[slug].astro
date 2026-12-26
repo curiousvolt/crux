@@ -2,6 +2,7 @@
 import Base from "../../layouts/Base.astro";
 import { courses, installCommand } from "../../data/catalog";
 import { textureSvg } from "@crux/design/texture.js";
+import Share from "../../components/Share.astro";
 export function getStaticPaths() { return courses.map((course, i) => ({ params: { slug: course.slug }, props: { course, idx: i } })); }
 const { course } = Astro.props;
 const cmd = installCommand(course.slug);
@@ -19,7 +20,7 @@ const facts: [string, string][] = [
   ...(isLlm ? [["Model", "Qwen3-0.6B, 8-bit GGUF"] as [string, string]] : []),
 ];
 ---
-<Base title={course.title} description={course.summary}>
+<Base title={course.title} description={course.summary} courseSlug={course.slug}>
   <section class="wrap course-hero">
     <div>
       <h1 class="display-xl">{course.title.replace(/^Build /, "Build ")}</h1>
@@ -27,6 +28,7 @@ const facts: [string, string][] = [
       <div class="actions">
         <a class="btn btn-primary" href="#install">Start this course <span aria-hidden="true">→</span></a>
         {firstStage && <a class="btn" href={`/courses/${course.slug}/${firstStage.id}`}>Read stage 1</a>}
+        <Share path={`/courses/${course.slug}`} title={`${course.title} · Crux`} text={course.summary} />
       </div>
       <p class="course-meta-phone">About {totalHours} hours, {course.level.toLowerCase()}, {course.language}</p>
       <dl class="facts">
