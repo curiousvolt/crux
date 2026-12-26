@@ -15,4 +15,19 @@ export const lessonHtml = (slug: string, id: string) => {
   return lesson ? render(resolve(root, slug, lesson)) : null;
 };
 export const readingFor = (slug: string, id: string): { title: string; url: string; where: string }[] => stageOf(slug, id)?.reading ?? [];
-export const futureHtml = (slug: string) => render(resolve(root, slug, "future.md"));
+
+// Markdown to HTML with an id on every h2, plus the list of those headings for a contents menu.
+export function withToc(md: string): { html: string; toc: { id: string; text: string }[] } {
+  const toc: { id: string; text: string }[] = [];
+  const renderer = new marked.Renderer();
+  renderer.heading = function ({ tokens, depth }) {
+    const text = this.parser.parseInline(tokens);
+    if (depth !== 2) return `<h${depth}>${text}</h${depth}>`;
+    const plain = text.replace(/<[^>]+>/g, "");
+    const id = plain.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+    toc.push({ id, text: plain });
+    return `<h2 id="${id}">${text}</h2>`;
+  };
+  return { html: marked.parse(md, { renderer, async: false }) as string, toc };
+}
+export const futureOf = (slug: string) => withToc(readFileSync(resolve(root, slug, "future.md"), "utf8").replace(/^#\s.*\r?\n/, ""));

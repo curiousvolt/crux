@@ -1,16 +1,25 @@
 ---
 import Base from "../../../layouts/Base.astro";
 import { courses } from "../../../data/catalog";
-import { futureHtml } from "../../../data/lessons";
+import { futureOf } from "../../../data/lessons";
+import TocSpy from "../../../components/TocSpy.astro";
 export function getStaticPaths() { return courses.filter((c) => c.has_future).map((course) => ({ params: { slug: course.slug }, props: { course } })); }
 const { course } = Astro.props;
+const { html, toc } = futureOf(course.slug);
 ---
 <Base title={`After the last stage · ${course.title}`} description={`Ideas the tests do not check, and where else ${course.title} could run.`} courseSlug={course.slug}>
   <section class="wrap phead">
     <p class="stage-top__meta"><a href="/courses">Courses</a> / <a href={`/courses/${course.slug}`}>{course.title}</a></p>
     <h1 class="display-lg" style="margin-top:24px">After the last stage</h1>
   </section>
-  <section class="wrap sec">
-    <article class="prose" set:html={futureHtml(course.slug) ?? ""} />
+  <section class="wrap">
+    <div class="guide-cols">
+      <nav class="guide-toc" aria-label="On this page">
+        <span class="label">On this page</span>
+        {toc.map((t) => <a href={`#${t.id}`} data-spy={t.id} set:html={t.text} />)}
+      </nav>
+      <article class="prose" set:html={html} />
+    </div>
   </section>
+  <TocSpy />
 </Base>

@@ -25,7 +25,7 @@ const here = (p: string) => (clean === p || clean.startsWith(p + "/") ? "page" :
     </div>
   </div>
 </header>
-<div class="menu" id="site-menu" hidden role="dialog" aria-label="Menu">
+<div class="menu" id="site-menu" hidden role="dialog" aria-modal="true" aria-label="Menu">
   <div class="wrap">
     <div class="menu__top">
       <a class="brand" href="/" aria-label="Crux home"><Logo size={18} /></a>
@@ -48,9 +48,17 @@ const here = (p: string) => (clean === p || clean.startsWith(p + "/") ? "page" :
   (function () {
     var menu = document.getElementById("site-menu");
     var open = document.querySelector("[data-menu-open]");
-    function set(on) { menu.hidden = !on; open.setAttribute("aria-expanded", String(on)); if (on) menu.querySelector("[data-menu-close]").focus(); else open.focus(); }
+    // While the menu is open the page behind it neither scrolls nor takes focus.
+    function set(on) {
+      menu.hidden = !on; open.setAttribute("aria-expanded", String(on));
+      document.documentElement.style.overflow = on ? "hidden" : "";
+      document.querySelectorAll(".skip, .nav, main, .footer").forEach(function (el) { el.inert = on; });
+      if (on) menu.querySelector("[data-menu-close]").focus(); else open.focus();
+    }
     open.addEventListener("click", function () { set(true); });
     menu.querySelector("[data-menu-close]").addEventListener("click", function () { set(false); });
     document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !menu.hidden) set(false); });
+    // The menu button only exists on phones, so a wider window closes the menu.
+    window.matchMedia("(min-width: 641px)").addEventListener("change", function (e) { if (e.matches && !menu.hidden) set(false); });
   })();
 </script>

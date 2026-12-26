@@ -3,6 +3,7 @@ import Base from "../../../layouts/Base.astro";
 import { courses, installCommand } from "../../../data/catalog";
 import { lessonHtml, readingFor } from "../../../data/lessons";
 import Share from "../../../components/Share.astro";
+import TocSpy from "../../../components/TocSpy.astro";
 export function getStaticPaths() {
   return courses.flatMap((course) => course.stages.map((stage, i) => ({
     params: { slug: course.slug, stage: stage.id },
@@ -23,7 +24,7 @@ const total = course.stages_total;
       <p class="stage-top__meta"><a href={`/courses/${course.slug}`}>{course.title}</a>, stage {stage.n} of {total}</p>
       <div class="stage-strip" aria-label={`Stage ${stage.n} of ${total}`} role="img">
         {Array.from({ length: total }, (_, i) => (
-          <span class={`dot ${i < stage.n - 1 ? "is-done" : i === stage.n - 1 ? "is-you" : "is-locked"}`} />
+          <span class:list={["dot", i === stage.n - 1 && "is-you"]} data-stage={`${course.slug}/${course.stages[i].id}`} />
         ))}
       </div>
     </div>
@@ -32,7 +33,7 @@ const total = course.stages_total;
     <div class="stage-cols">
       <aside class="toc" aria-label="On this page">
         <span class="toc__label">On this page</span>
-        <nav id="toc-links" style="display:flex;flex-direction:column;gap:12px" />
+        <nav id="toc-links" />
         <a class="btn btn-sm" href={`/app/#/c/${course.slug}/s/${stage.id}`}>Open in the app</a>
       </aside>
       <div class="lesson-col">
@@ -84,25 +85,7 @@ const total = course.stages_total;
         if (!h.id) h.id = "part-" + (i + 1);
         var a = document.createElement("a"); a.href = "#" + h.id; a.textContent = h.textContent; a.setAttribute("data-spy", h.id); nav.appendChild(a);
       });
-      if (!heads.length) return;
-      var links = [].slice.call(nav.querySelectorAll("a"));
-      var current = null;
-      function mark(id) {
-        if (id === current) return; current = id;
-        links.forEach(function (a) { if (a.getAttribute("data-spy") === id) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current"); });
-      }
-      // Last heading that has reached the reading area; at the bottom of the page the last heading wins.
-      function update() {
-        var atEnd = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
-        if (atEnd) { mark(heads[heads.length - 1].id); return; }
-        var active = heads[0];
-        heads.forEach(function (h) { if (h.getBoundingClientRect().top <= 140) active = h; });
-        mark(active.id);
-      }
-      links.forEach(function (a) { a.addEventListener("click", function () { mark(a.getAttribute("data-spy")); }); });
-      window.addEventListener("scroll", update, { passive: true });
-      window.addEventListener("resize", update);
-      update();
     })();
   </script>
+  <TocSpy />
 </Base>

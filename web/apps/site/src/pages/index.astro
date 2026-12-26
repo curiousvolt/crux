@@ -153,4 +153,27 @@ const arrow = `<svg width="20" height="20" viewBox="0 0 20 20" fill="none" strok
       </div>
     </div>
   </section>
+  <script is:inline>
+    // Drag the course row with a mouse. Touch and trackpads already scroll it.
+    (function () {
+      var shelf = document.querySelector(".shelf"), startX = 0, from = 0, down = false, moved = false;
+      shelf.addEventListener("dragstart", function (e) { e.preventDefault(); });
+      shelf.addEventListener("pointerdown", function (e) {
+        moved = false;
+        if (e.pointerType !== "mouse" || e.button !== 0) return;
+        down = true; startX = e.clientX; from = shelf.scrollLeft;
+      });
+      window.addEventListener("pointermove", function (e) {
+        if (!down) return;
+        if (!moved && Math.abs(e.clientX - startX) < 5) return;
+        moved = true; shelf.classList.add("is-dragging"); shelf.scrollLeft = from - (e.clientX - startX);
+      });
+      function end() { down = false; shelf.classList.remove("is-dragging"); }
+      window.addEventListener("pointerup", end);
+      window.addEventListener("pointercancel", end);
+      window.addEventListener("blur", end);
+      // Letting go after a drag must not open the course under the pointer.
+      shelf.addEventListener("click", function (e) { if (moved) { e.preventDefault(); moved = false; } }, true);
+    })();
+  </script>
 </Base>

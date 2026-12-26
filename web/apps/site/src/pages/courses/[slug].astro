@@ -50,7 +50,7 @@ const facts: [string, string][] = [
             <a class="srow" href={`/courses/${course.slug}/${s.id}`}>
               <span class="srow__state" data-stage={`${course.slug}/${s.id}`} aria-hidden="true" />
               <span class="srow__no">{String(s.n).padStart(2, "0")}</span>
-              <span><h4>{s.title}</h4><p>{s.summary}</p></span>
+              <span><h3>{s.title}</h3><p>{s.summary}</p></span>
             </a>
           ))}
         </div>
