@@ -63,7 +63,7 @@ input[type="checkbox"] { accent-color: var(--c-ink); }
 
 /* ---- gates (runner not found, window too small) ---- */
 .gate { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 58px; align-items: center; min-height: 100vh; max-width: calc(var(--content-max) + 2 * var(--gutter)); margin-inline: auto; padding: 58px var(--gutter); }
-.gate.is-small { grid-template-columns: minmax(0, 1fr); }
+.gate.is-small { grid-template-columns: minmax(0, 1fr); padding-inline: 0; }
 .gate-text { display: flex; flex-direction: column; align-items: flex-start; gap: 22px; max-width: 486px; }
 .gate h1 { font: 600 58px/59px var(--font-display); letter-spacing: -0.03em; color: var(--c-ink); }
 .gate-text p { margin: 0; font: 400 20px/31px var(--font-sans); color: var(--c-body); }
@@ -382,10 +382,13 @@ button.badge { border: 0; font: 400 14px/18px var(--font-sans); }
 .md a { color: var(--c-ink); text-decoration: underline; text-decoration-color: var(--c-line-strong); text-underline-offset: 3px; }
 .md a:hover { text-decoration-color: var(--c-ink); }
 .md code { padding: 1px 5px; border-radius: 5px; background: var(--c-sunken); color: var(--c-ink); font: 400 .92em var(--font-mono); }
-.md pre { position: relative; margin: 0 0 22px; padding: 22px; border-radius: var(--r-lg); background: var(--c-sunken); overflow: auto; scrollbar-width: none; }
+.md pre { position: relative; margin: 0 0 22px; padding: 22px; border-radius: var(--r-lg); background: var(--c-sunken); overflow: auto; }
 .md pre code { padding: 0; border-radius: 0; background: none; font: 400 14px/23px var(--font-mono); color: var(--c-ink); }
-.md .copy-code { position: absolute; top: 13px; right: 14px; padding: 4px 7px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--c-dim); font: 400 14px/18px var(--font-sans); cursor: pointer; }
-.md .copy-code:hover { color: var(--c-ink); background: var(--c-line); }
+.md .code-wrap { position: relative; margin: 0 0 22px; }
+.md .code-wrap pre { margin: 0; padding-top: 52px; }
+.md .copy-code { position: absolute; top: 12px; right: 12px; z-index: 1; min-height: 28px; padding: 0 12px; border: 1px solid var(--c-line-strong); border-radius: var(--r-sm); background: var(--c-bg); color: var(--c-ink); font: 500 13px/26px var(--font-sans); cursor: pointer; }
+.md .copy-code:focus-visible { outline: 2px solid var(--c-ink); outline-offset: 2px; }
+.md .copy-code:hover { background: var(--c-sunken); }
 .md .scroll { overflow: auto; margin-bottom: 18px; }
 .md table { width: 100%; border-collapse: collapse; font: 400 14px/22px var(--font-sans); }
 .md th, .md td { padding: 11px 0; text-align: left; vertical-align: baseline; border-bottom: 1px solid var(--c-line); }
@@ -585,6 +588,8 @@ pre, .md pre, .code-sheet pre, .sheet-row pre { font: 400 13px/21px var(--font-m
 .cf-path .copy { flex: none; min-height: 28px; padding: 0 10px; border: 1px solid var(--c-line); border-radius: var(--r-sm); background: transparent; color: var(--c-dim); font: 500 13px/18px var(--font-sans); cursor: pointer; }
 .cf-path .copy:hover { color: var(--c-ink); border-color: var(--c-line-strong); }
 .cf-status { margin: 0; color: var(--c-dim); }
+.btn-outline:disabled { opacity: 0.55; }
+.cf-note { margin: 0; font: 400 13px/18px var(--font-sans); color: var(--c-dim); }
 .cf-status.bad { color: var(--c-bad); }
 .hero-folder { margin-top: 14px; }
 .nofolder { display: grid; gap: 12px; }
@@ -602,7 +607,7 @@ pre, .md pre, .code-sheet pre, .sheet-row pre { font: 400 13px/21px var(--font-m
 .note-area { display: block; width: 100%; min-height: 160px; padding: 14px 16px; border: 1px solid var(--c-line-strong); border-radius: var(--r-md); background: var(--c-bg); color: var(--c-ink); font: 400 15px/23px var(--font-sans); resize: vertical; }
 #notes.note-area { min-height: 240px; }
 .note-area::placeholder { color: var(--c-dim); opacity: 1; }
-.note-area:focus { outline: 2px solid var(--c-ink); outline-offset: 2px; }
+.note-area:focus { outline: none; border-color: var(--c-ink); }
 .saved-hint { margin: 0; }
 
 .lesson-aside, .guide-side, .cx-log { scrollbar-width: none; }
