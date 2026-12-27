@@ -46,6 +46,7 @@ opens.
 | [`msg-bus`](courses/msg-bus) | Lock-free queues measured in nanoseconds, then a TCP broker | C++ | 12 | rigtorp's SPSCQueue and MPMCQueue, nats-server |
 | [`llm-engine`](courses/llm-engine) | An inference engine for the real Qwen3-0.6B model: file format, tokenizer, AVX2 kernels, threads, the transformer, sampling and chat | C++ | 14 | llama.cpp (tokens, text, speed), an exact computation checked against HF Transformers |
 | [`agent-energy`](courses/agent-energy) | A calculator that predicts the energy of LLM agent designs and weighs it against quality | Python | 13 | Measured GPU runs |
+| [`backtester`](courses/backtester) | A backtester that doesn't lie: next-bar fills, trading costs, leak-free data and ML signals, ending on real Bitcoin prices | Python | 15 | backtrader, scikit-learn |
 
 Each lesson explains the idea, gives the task, says exactly how it is tested, lists common mistakes, and links 4 to
 5 exact pages to read. Hints open after 7 tries and the reference solution after 10.
@@ -65,6 +66,12 @@ python cli/crux.py start compression
 This creates your code folder (`solutions/compression`), starts the local site and opens the course in your
 browser. Next time, run only the last line. New to the terminal? **[GUIDE.md](GUIDE.md)** covers installing,
 how a stage works, the folder layout and what to do when something goes wrong.
+
+`backtester` needs one package from stage 11 on:
+
+```sh
+python -m pip install -r courses/backtester/requirements.txt
+```
 
 You can also test from the terminal:
 
@@ -91,13 +98,14 @@ code is organised. A stage that measures speed compares you with the real tool o
 so the bar is fair on slow and fast computers alike.
 
 Nothing is sent anywhere. The only network use is a one-time download of the tools some tests compare against
-(and the model for `llm-engine`), from pinned versions with checked SHA-256 hashes.
+(plus the model for `llm-engine` and the price data for `backtester`), from pinned versions with checked SHA-256
+hashes. Installing a course's packages with `pip` also uses the network.
 
 ## Platforms
 
 | | Windows | Linux |
 |---|:-:|:-:|
-| `compression`, `crash-db`, `agent-energy` | yes | yes |
+| `compression`, `crash-db`, `agent-energy`, `backtester` | yes | yes |
 | `msg-bus` | yes | not yet (Winsock and Windows thread pinning) |
 | `llm-engine` | yes | not yet (tests use the Windows build of llama.cpp) |
 
@@ -124,8 +132,8 @@ GUIDE.md        the learner's guide
 
 ## Build on Crux
 
-Crux has no dependencies beyond the Python standard library, so a new course is a folder of Markdown, JSON and
-test files. **[CONTRIBUTING.md](CONTRIBUTING.md)** walks through adding one, and `CONTRACT.md` is the full
+The `crux` command and local site use only the Python standard library, and a new course is a folder of Markdown,
+JSON and test files. A course that needs a package pins it in its own `requirements.txt`. **[CONTRIBUTING.md](CONTRIBUTING.md)** walks through adding one, and `CONTRACT.md` is the full
 specification. To check a course:
 
 ```sh
@@ -135,5 +143,6 @@ CRUX_SKIP_TIMING=1 CRUX_JOBS=2 python cli/crux.py validate llm-engine   # skip s
 
 ## License
 
-[MIT](LICENSE). Use it, change it and build your own courses on it. The tools and model the tests download
-(llama.cpp, nats-server, Qwen3 and others) keep their own licenses.
+[MIT](LICENSE). Use it, change it and build your own courses on it. What the tests download is not shipped with
+Crux and keeps its own licenses and terms (llama.cpp, nats-server, Qwen3, backtrader, which is GPL, Binance's
+market data and others).

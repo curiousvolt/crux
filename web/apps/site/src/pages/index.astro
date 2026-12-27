@@ -10,8 +10,9 @@ const blurb: Record<string, string> = {
   "msg-bus": "Write lock-free queues and measure them in nanoseconds, then a TCP broker that routes by topic and shrugs off slow clients.",
   "llm-engine": "Load a real language model from its file, turn text into tokens, run it and chat with it, then make it fast.",
   "agent-energy": "Start with one model call and finish with a tool that weighs the energy of agent designs against the quality of their work.",
+  backtester: "Start by loading price bars and finish with a model tested once on a year of real prices it never saw.",
 };
-const checked: Record<string, string> = { compression: "zlib · gzip", "crash-db": "SQLite · Porcupine", "msg-bus": "rigtorp · nats-server", "llm-engine": "llama.cpp", "agent-energy": "measured GPU runs" };
+const checked: Record<string, string> = { compression: "zlib · gzip", "crash-db": "SQLite · Porcupine", "msg-bus": "rigtorp · nats-server", "llm-engine": "llama.cpp", "agent-energy": "measured GPU runs", backtester: "backtrader · scikit-learn" };
 const rail = ["Read the model file", "Turn bytes into numbers", "Cut text into pieces", "Text to tokens", "The small pieces", "Use every core", "Eight-bit arithmetic", "Attention", "One layer at a time"];
 const hexRows = [
   ["00000000", "47 47 55 46 03 00 00 00 36 01 00 00 00 00 00 00", "|GGUF....6.......|", true],

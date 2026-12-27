@@ -15,6 +15,8 @@ Nothing runs on a server. Your code, your progress, your hints and your notes st
 
 You do not need a GPU for the energy course: it gives you real recorded readings.
 
+The backtester course needs one Python package from stage 11 on. From the `crux` folder, run `python -m pip install -r courses/backtester/requirements.txt`.
+
 To check, run `python --version` and `git --version` in a terminal. Python must say 3.14 or newer.
 
 ## Start one course
@@ -35,7 +37,7 @@ What each line does:
 3. Picks the course you want: `cli` is the crux command, `ui` is the local site, and `courses/compression` is the course.
 4. Makes your own code folder, `solutions/compression`, starts the local site and opens the course in your browser.
 
-The course names are `compression`, `crash-db`, `msg-bus`, `llm-engine` and `agent-energy`. Each course page on the website shows the four lines with its own name already filled in.
+The course names are `compression`, `crash-db`, `msg-bus`, `llm-engine`, `agent-energy` and `backtester`. Each course page on the website shows the four lines with its own name already filled in.
 
 To come back another day, open a terminal in the `crux` folder and run only the last line. It continues where you stopped.
 

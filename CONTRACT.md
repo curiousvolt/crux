@@ -1,7 +1,7 @@
 # Crux build contract
 
 Everyone builds against this file. If something here is wrong or unclear, report it; do not work around it silently.
-Learners and the Crux server need Python 3.14 and its standard library only: no packages, no Node. The website and app source in `web/` uses Astro, Svelte and TypeScript, and is built by contributors into plain files that are committed (`ui/` for the app), so `python cli/crux.py start` works without Node. Windows is the main platform.
+The `crux` command and server need Python 3.14 and its standard library only: no packages, no Node. A course should need no more than that unless the work calls for a package, which it then pins in `courses/<slug>/requirements.txt` and names in the lesson where it is first needed. The website and app source in `web/` uses Astro, Svelte and TypeScript, and is built by contributors into plain files that are committed (`ui/` for the app), so `python cli/crux.py start` works without Node. Windows is the main platform.
 
 ## 1. Folders and owners
 

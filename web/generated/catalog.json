@@ -2,7 +2,7 @@
  "schema": 1,
  "hint_after": 7,
  "solution_after": 10,
- "stages_total": 64,
+ "stages_total": 79,
  "courses": [
   {
    "slug": "agent-energy",
@@ -413,6 +413,425 @@
       "name": "task-reads-from-totals",
       "fails_stage": "task",
       "why": "Computes the context reads from the sums of P and C instead of call by call"
+     }
+    ]
+   }
+  },
+  {
+   "slug": "backtester",
+   "title": "Build a backtester that doesn't lie",
+   "summary": "Turn messy price bars into an honest event-driven backtester free of look-ahead bias.",
+   "language": "Python",
+   "added": "2026-12-25T12:40:59+05:30",
+   "track": "ML",
+   "level": "Intermediate",
+   "checked_against": [
+    "backtrader",
+    "scikit-learn"
+   ],
+   "parts": [
+    {
+     "title": "Core engine",
+     "from": 1,
+     "hours": 4
+    },
+    {
+     "title": "Execution and accounting",
+     "from": 4,
+     "hours": 5
+    },
+    {
+     "title": "Leak-free data",
+     "from": 8,
+     "hours": 4
+    },
+    {
+     "title": "Machine learning",
+     "from": 11,
+     "hours": 6
+    }
+   ],
+   "stages_total": 15,
+   "stages": [
+    {
+     "n": 1,
+     "id": "bars",
+     "title": "Clean price bars",
+     "summary": "Validate raw OHLCV CSV rows, keep the last valid bar per date, and print them sorted.",
+     "command": "python main.py bars IN",
+     "part": "Core engine",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 2,
+     "id": "metrics",
+     "title": "Measure returns and risk",
+     "summary": "Compute total return, annualized volatility, Sharpe ratio, and max drawdown from an equity curve.",
+     "command": "python main.py metrics IN",
+     "part": "Core engine",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 3,
+     "id": "event-loop",
+     "title": "Fill orders without peeking",
+     "summary": "Replay orders so each decision at a bar's close fills at the next bar's open.",
+     "command": "python main.py run BARS ORDERS",
+     "part": "Core engine",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 4,
+     "id": "portfolio",
+     "title": "Track cash and equity",
+     "summary": "Maintain share position, cash balance, and daily mark-to-market equity across all bars.",
+     "command": "python main.py portfolio BARS ORDERS CASH",
+     "part": "Execution and accounting",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 5,
+     "id": "costs",
+     "title": "Model trading costs",
+     "summary": "Apply half-spread, slippage, and percentage commissions to market fills and report final cash and equity.",
+     "command": "python main.py costs BARS ORDERS CASH COMMISSION SPREAD SLIPPAGE",
+     "part": "Execution and accounting",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 6,
+     "id": "orders",
+     "title": "Limit, stop, and partial fills",
+     "summary": "Simulate market, limit, and stop orders with gap pricing, order priority, and a shared per-bar volume cap.",
+     "command": "python main.py orders BARS ORDERS PERCENT",
+     "part": "Execution and accounting",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 7,
+     "id": "cross-check",
+     "title": "Cross-check against backtrader",
+     "summary": "Combine market, limit, and stop orders with commissions and cash/equity tracking, verified against backtrader.",
+     "command": "python main.py backtest BARS ORDERS CASH COMMISSION",
+     "part": "Execution and accounting",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 8,
+     "id": "features",
+     "title": "Causal rolling features",
+     "summary": "Compute trailing 1-bar return, 5-bar momentum, 10-bar volatility, and SMA gap without peeking ahead.",
+     "command": "python main.py features BARS",
+     "part": "Leak-free data",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 9,
+     "id": "labels",
+     "title": "Forward return labels",
+     "summary": "Build forward return and direction labels that enter at the next bar's open and exit at close t+H.",
+     "command": "python main.py labels BARS H",
+     "part": "Leak-free data",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 10,
+     "id": "walk-forward",
+     "title": "Purged walk-forward splits",
+     "summary": "Generate rolling walk-forward folds that purge overlapping H-bar labels and leave a GAP buffer.",
+     "command": "python main.py splits BARS H TRAIN TEST GAP",
+     "part": "Leak-free data",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 11,
+     "id": "linear-model",
+     "title": "Ridge regression baseline",
+     "summary": "Fit ridge regression with an unpenalised intercept and cross-check predictions against scikit-learn.",
+     "command": "python main.py ridge TRAIN TEST ALPHA",
+     "part": "Machine learning",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 12,
+     "id": "tree-model",
+     "title": "Decision tree and signal gate",
+     "summary": "Build a non-linear classifier gated by 5-block contiguous out-of-block accuracy above 0.55.",
+     "command": "python main.py predict TRAIN TEST",
+     "part": "Machine learning",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 13,
+     "id": "sizing",
+     "title": "Size positions and deduct costs",
+     "summary": "Convert probability signals to bounded weights, track turnover, deduct basis-point costs, and compound net returns.",
+     "command": "python main.py size BARS SIGNALS MAXPOS COST",
+     "part": "Machine learning",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 14,
+     "id": "deflated-sharpe",
+     "title": "Deflated Sharpe ratio",
+     "summary": "Adjust the best trial's Sharpe ratio for multiple testing, skewness, and raw kurtosis.",
+     "command": "python main.py dsr RETURNS",
+     "part": "Machine learning",
+     "has_lesson": true,
+     "reading": 5
+    },
+    {
+     "n": 15,
+     "id": "real-data",
+     "title": "Run an honest end-to-end test",
+     "summary": "Combine causal features, purged walk-forward ridge selection, DSR, and a frozen holdout run on real BTCUSDT daily bars.",
+     "command": "python main.py pipeline BARS HOLDOUT COST TRAIN TEST ALPHA ALPHA [ALPHA ...]",
+     "part": "Machine learning",
+     "has_lesson": true,
+     "reading": 5
+    }
+   ],
+   "has_future": true,
+   "trust": {
+    "reference_stages": 15,
+    "broken_versions": [
+     {
+      "name": "abs-short-equity",
+      "fails_stage": "portfolio",
+      "why": "Uses abs(position) * close in equity, valuing short positions as positive assets"
+     },
+     {
+      "name": "backtest-add-sell-commission",
+      "fails_stage": "cross-check",
+      "why": "Adds commission to cash on sell orders instead of subtracting it"
+     },
+     {
+      "name": "backtest-commission-on-limit",
+      "fails_stage": "cross-check",
+      "why": "Computes commission from the order's target limit/stop price instead of the actual fill price"
+     },
+     {
+      "name": "backtest-same-bar-fill",
+      "fails_stage": "cross-check",
+      "why": "Activates orders decided on date d before evaluating bar d, causing same-bar look-ahead fills"
+     },
+     {
+      "name": "bars-first-wins",
+      "fails_stage": "bars",
+      "why": "Keeps the first valid row for duplicate dates instead of the last valid row"
+     },
+     {
+      "name": "bars-no-ohlc",
+      "fails_stage": "bars",
+      "why": "Skips checking high >= max(open, close, low) and low <= min(open, close)"
+     },
+     {
+      "name": "bars-no-sort",
+      "fails_stage": "bars",
+      "why": "Prints valid bars in CSV input order instead of sorting by date"
+     },
+     {
+      "name": "commission-on-open",
+      "fails_stage": "costs",
+      "why": "Computes commission from the raw open price instead of the adjusted fill price"
+     },
+     {
+      "name": "dsr-excess-kurtosis",
+      "fails_stage": "deflated-sharpe",
+      "why": "Subtracts 3 to use excess kurtosis instead of raw kurtosis m4/m2^2 in the (kurt - 1)/4 term"
+     },
+     {
+      "name": "dsr-no-deflation",
+      "fails_stage": "deflated-sharpe",
+      "why": "Sets the hurdle SR0 to 0 instead of computing the expected maximum Sharpe across N trials"
+     },
+     {
+      "name": "dsr-pop-std",
+      "fails_stage": "deflated-sharpe",
+      "why": "Uses population variance (ddof=0) instead of sample variance (ddof=1) for per-trial Sharpe and V"
+     },
+     {
+      "name": "equity-before-fills",
+      "fails_stage": "portfolio",
+      "why": "Computes equity before applying the bar's fills instead of after"
+     },
+     {
+      "name": "features-centered-sma",
+      "fails_stage": "features",
+      "why": "Computes sma_gap using a centered 10-bar window that reads future closes (look-ahead leak)"
+     },
+     {
+      "name": "features-ddof0",
+      "fails_stage": "features",
+      "why": "Computes vol10 with population standard deviation (ddof=0) instead of sample standard deviation (ddof=1)"
+     },
+     {
+      "name": "features-full-std",
+      "fails_stage": "features",
+      "why": "Computes vol10 using the standard deviation of returns across the entire series (future leak)"
+     },
+     {
+      "name": "full-spread",
+      "fails_stage": "costs",
+      "why": "Applies the full bid-ask spread on each side instead of spread / 2"
+     },
+     {
+      "name": "labels-off-by-one-exit",
+      "fails_stage": "labels",
+      "why": "Exits at bar t+H-1 instead of bar t+H (treats horizon H as inclusive of the decision bar)"
+     },
+     {
+      "name": "labels-same-close-entry",
+      "fails_stage": "labels",
+      "why": "Enters at the decision bar's close c[t] instead of the next bar's open o[t+1] (impossible fill / look-ahead leak)"
+     },
+     {
+      "name": "labels-zero-as-up",
+      "fails_stage": "labels",
+      "why": "Marks zero-return labels as up=1 (ret >= 0) instead of up=0 (ret > 0)"
+     },
+     {
+      "name": "limit-always-at-limit",
+      "fails_stage": "orders",
+      "why": "Fills limit orders at the limit price even when the bar opens better"
+     },
+     {
+      "name": "loop-next-bar-close",
+      "fails_stage": "event-loop",
+      "why": "Fills orders at the next bar's close instead of the next bar's open"
+     },
+     {
+      "name": "loop-same-bar-close",
+      "fails_stage": "event-loop",
+      "why": "Look-ahead bias: fills orders at the same bar's close instead of the next bar's open"
+     },
+     {
+      "name": "loop-tie-sort",
+      "fails_stage": "event-loop",
+      "why": "Sorts fills by (fill_date, side, quantity, price) instead of preserving ORDERS file order on ties"
+     },
+     {
+      "name": "mark-at-open",
+      "fails_stage": "portfolio",
+      "why": "Marks equity to market at the bar's open instead of its close"
+     },
+     {
+      "name": "metrics-ddof0",
+      "fails_stage": "metrics",
+      "why": "Uses population standard deviation (ddof=0) instead of sample standard deviation (ddof=1)"
+     },
+     {
+      "name": "metrics-negative-dd",
+      "fails_stage": "metrics",
+      "why": "Reports max_drawdown as a negative fraction instead of a positive fraction"
+     },
+     {
+      "name": "metrics-no-annualize",
+      "fails_stage": "metrics",
+      "why": "Forgets to multiply volatility and Sharpe ratio by sqrt(252)"
+     },
+     {
+      "name": "partial-becomes-market",
+      "fails_stage": "orders",
+      "why": "Converts a partially filled limit or stop order into a market order for the remaining shares"
+     },
+     {
+      "name": "pipeline-holdout-no-cost",
+      "fails_stage": "real-data",
+      "why": "Simulates the holdout period with zero trading cost instead of deducting COST basis points"
+     },
+     {
+      "name": "pipeline-holdout-select",
+      "fails_stage": "real-data",
+      "why": "Selects the alpha with the highest holdout return instead of the highest development Sharpe ratio"
+     },
+     {
+      "name": "pipeline-label-leak",
+      "fails_stage": "real-data",
+      "why": "Includes training bar i == s in walk-forward folds (i <= s instead of i + 1 <= s), leaking an unknown label"
+     },
+     {
+      "name": "ridge-no-alpha",
+      "fails_stage": "linear-model",
+      "why": "Ignores ALPHA and fits unregularised ordinary least squares"
+     },
+     {
+      "name": "ridge-no-intercept",
+      "fails_stage": "linear-model",
+      "why": "Omits the intercept term and forces predictions through the origin"
+     },
+     {
+      "name": "ridge-penalize-intercept",
+      "fails_stage": "linear-model",
+      "why": "Includes the intercept column in the L2 penalty instead of leaving b0 unpenalised"
+     },
+     {
+      "name": "sizing-abs-turnover",
+      "fails_stage": "sizing",
+      "why": "Uses abs(weight) instead of abs(weight - previous_weight) for turnover"
+     },
+     {
+      "name": "sizing-no-cost",
+      "fails_stage": "sizing",
+      "why": "Computes turnover but forgets to subtract COST/10000 * turnover from net return"
+     },
+     {
+      "name": "sizing-wrong-bar",
+      "fails_stage": "sizing",
+      "why": "Uses o[t+1]/o[t] - 1 (look-ahead bar) instead of o[t+2]/o[t+1] - 1 for the holding-period return"
+     },
+     {
+      "name": "slippage-helps-sell",
+      "fails_stage": "costs",
+      "why": "Adds spread and slippage to sell fill prices instead of subtracting them"
+     },
+     {
+      "name": "splits-expanding",
+      "fails_stage": "walk-forward",
+      "why": "Uses an expanding training window from bar 0 instead of the rolling last TRAIN eligible samples"
+     },
+     {
+      "name": "splits-no-gap",
+      "fails_stage": "walk-forward",
+      "why": "Ignores GAP by checking i + H <= s instead of i + H + GAP <= s"
+     },
+     {
+      "name": "splits-no-purge",
+      "fails_stage": "walk-forward",
+      "why": "Checks i + GAP <= s instead of i + H + GAP <= s, allowing training labels that overlap the test window"
+     },
+     {
+      "name": "tree-depth-one",
+      "fails_stage": "tree-model",
+      "why": "Caps tree depth at 1 (a decision stump), so it can only isolate one side of abs(f1) < 0.5 and scores around 0.70"
+     },
+     {
+      "name": "tree-in-sample-cv",
+      "fails_stage": "tree-model",
+      "why": "Evaluates the signal gate in-sample on all training rows instead of held-out blocks, so pure noise looks like signal"
+     },
+     {
+      "name": "tree-linear-only",
+      "fails_stage": "tree-model",
+      "why": "Uses a linear model on raw features instead of a non-linear model, so it misses the symmetric abs(f1) < 0.5 band"
+     },
+     {
+      "name": "volume-cap-per-order",
+      "fails_stage": "orders",
+      "why": "Applies the volume cap separately to each order instead of sharing one cap per bar"
      }
     ]
    }

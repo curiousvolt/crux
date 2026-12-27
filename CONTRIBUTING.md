@@ -1,7 +1,8 @@
 # Adding a course to Crux
 
-A Crux course is a folder under `courses/`. It needs nothing beyond Python 3.14's standard library. This page
-walks through making one. [CONTRACT.md](CONTRACT.md) is the full specification; where the two differ, the contract
+A Crux course is a folder under `courses/`. It should need nothing beyond Python 3.14's standard library. If the
+work calls for a package, pin it in `courses/<slug>/requirements.txt` and name it in the lesson where it is first
+needed. This page walks through making one. [CONTRACT.md](CONTRACT.md) is the full specification; where the two differ, the contract
 wins.
 
 ## What makes a good course
