@@ -9,10 +9,12 @@ import contextlib
 import http.server
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 
@@ -599,6 +601,14 @@ class FakeProvider:
             def do_POST(self):
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 outer.requests.append({"path": self.path, "headers": dict(self.headers), "body": body})
+                if body.get("model") == "slow":
+                    time.sleep(2)
+                if body.get("model") == "missing":
+                    self.send_response(404); self.send_header("Content-Type", "application/json"); self.end_headers()
+                    self.wfile.write(b'{"error": {"message": "no such model"}}'); return
+                if self.headers.get("Authorization") == "Bearer leak-me-123":
+                    self.send_response(400); self.send_header("Content-Type", "application/json"); self.end_headers()
+                    self.wfile.write(b'{"error": {"message": "invalid token leak-me-123"}}'); return
                 if self.headers.get("Authorization") == "Bearer bad":
                     self.send_response(401); self.send_header("Content-Type", "application/json"); self.end_headers()
                     self.wfile.write(b'{"error": {"message": "bad key"}}'); return
@@ -760,6 +770,54 @@ class CruxieTests(Base):
         self.assertEqual(self.call("POST", "/api/v1/cruxie/goal", {"text": ""})[1], {"goal": None})
         self.assertEqual(self.call("POST", "/api/v1/cruxie/goal", {"text": "x" * 400})[0], 400)
 
+    def check(self, **body):
+        status, result = self.call("POST", "/api/v1/cruxie/test", body)
+        self.assertEqual(status, 200)
+        return result
+
+    def test_connection_success_uses_the_form_values_and_saves_nothing(self):
+        result = self.check(provider="compatible", model="m", base_url=self.fake.url + "/v1")
+        self.assertTrue(result["ok"], result)
+        self.assertRegex(result["message"], r"^Works: m answered in [0-9.]+ s\.$")
+        self.assertEqual(self.fake.requests[-1]["body"]["max_tokens"], 16)
+        self.assertFalse(cruxie.config_path().exists())
+
+    def test_connection_reports_wrong_key_unknown_model_and_unreachable(self):
+        bad_key = self.check(provider="compatible", model="m", base_url=self.fake.url + "/v1", api_key="bad")
+        self.assertEqual((bad_key["ok"], bad_key["kind"]), (False, "key"))
+        missing = self.check(provider="compatible", model="missing", base_url=self.fake.url + "/v1")
+        self.assertEqual((missing["ok"], missing["kind"]), (False, "model"))
+        unreachable = self.check(provider="compatible", model="m", base_url="http://127.0.0.1:1/v1")
+        self.assertEqual((unreachable["ok"], unreachable["kind"]), (False, "unreachable"))
+
+    def test_connection_times_out(self):
+        old = cruxie.TEST_TIMEOUT
+        cruxie.TEST_TIMEOUT = 0.5
+        try:
+            slow = self.check(provider="compatible", model="slow", base_url=self.fake.url + "/v1")
+        finally:
+            cruxie.TEST_TIMEOUT = old
+        self.assertEqual((slow["ok"], slow["kind"]), (False, "timeout"))
+
+    def test_connection_never_echoes_the_key(self):
+        leaked = self.check(provider="compatible", model="m", base_url=self.fake.url + "/v1", api_key="leak-me-123")
+        self.assertFalse(leaked["ok"])
+        self.assertNotIn("leak-me-123", json.dumps(leaked))
+        self.assertIn("[key]", leaked["message"])
+
+    def test_saved_key_only_goes_to_the_place_it_was_saved_for(self):
+        self.setup_model(key="sk-SAVED-42")
+        same = self.check(provider="compatible", model="m", base_url=self.fake.url + "/v1")
+        self.assertTrue(same["ok"], same)
+        self.assertEqual(self.fake.requests[-1]["headers"].get("Authorization"), "Bearer sk-SAVED-42")
+        before = len(self.fake.requests)
+        other_address = self.check(provider="compatible", model="m", base_url=self.fake.url + "/other/v1")
+        other_provider = self.check(provider="openai", model="m", base_url=self.fake.url + "/v1")
+        self.assertEqual(other_provider["kind"], "key")
+        self.assertIn("message", other_address)
+        sent = [r["headers"].get("Authorization") for r in self.fake.requests[before:]]
+        self.assertFalse(any(a and "sk-SAVED-42" in a for a in sent), sent)
+
     def test_provider_errors_become_readable_events(self):
         self.setup_model(key="bad")
         self.pass_alpha()
@@ -770,6 +828,191 @@ class CruxieTests(Base):
         self.call("POST", "/api/v1/cruxie/config", {"provider": "compatible", "base_url": "http://127.0.0.1:1/v1"})
         self.assertIn("Could not reach", self.chat()[1][-1]["message"])
 
+
+
+class OpenFolderTests(unittest.TestCase):
+    """Opening the code folder and VS Code, per system. Every launcher is mocked; the files are real temp files."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.folder = os.path.join(self.tmp, "my code")
+        os.makedirs(self.folder)
+        from unittest import mock
+        self.mock = mock
+        self.patches = [
+            mock.patch.object(server.progress, "load_progress", return_value={}),
+            mock.patch.object(server.progress, "course_entry", return_value={"solution_dir": self.folder}),
+            mock.patch.object(server.progress, "load_course", return_value={}),
+        ]
+        for patch in self.patches:
+            patch.start()
+
+    def tearDown(self):
+        for patch in self.patches:
+            patch.stop()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def proc(self, code=0, wait_error=None, stderr=b""):
+        """A fake Popen: exits with `code` (or times out), and writes `stderr` to the stderr file it is given."""
+        outer = self
+        def popen(argv, **kw):
+            outer.argv = argv
+            outer.kw = kw
+            if stderr:
+                kw["stderr"].write(stderr)
+            fake = self.mock.MagicMock()
+            if wait_error:
+                fake.wait.side_effect = wait_error
+            else:
+                fake.wait.return_value = code
+            return fake
+        return self.mock.patch.object(subprocess, "Popen", side_effect=popen)
+
+    def open(self, how, system, **extra):
+        with self.mock.patch.object(server, "platform_name", return_value=system):
+            return server.api_open("fake", {"with": how}), extra
+
+    def test_linux_folder_uses_xdg_open_and_reports_what_ran(self):
+        with self.proc(0):
+            result, _ = self.open("folder", "linux")
+        self.assertEqual(self.argv, ["xdg-open", self.folder])
+        self.assertEqual((result["ok"], result["system"]), (True, "linux"))
+        self.assertIn(self.folder, result["message"])
+
+    def test_missing_program_is_an_error_with_the_folder(self):
+        with self.proc(wait_error=None) as popen:
+            popen.side_effect = FileNotFoundError(2, "No such file or directory")
+            with self.assertRaises(progress.CruxError) as caught:
+                self.open("folder", "linux")
+        self.assertIn("Could not run xdg-open", str(caught.exception))
+        self.assertIn(self.folder, str(caught.exception))
+
+    def test_nonzero_exit_shows_the_first_line_of_stderr(self):
+        with self.proc(3, stderr=b"first problem\nsecond line\n"):
+            with self.assertRaises(progress.CruxError) as caught:
+                self.open("folder", "linux")
+        self.assertIn("first problem", str(caught.exception))
+        self.assertNotIn("second line", str(caught.exception))
+        self.assertIn(self.folder, str(caught.exception))
+
+    def test_still_running_after_the_wait_counts_as_opened(self):
+        with self.proc(wait_error=subprocess.TimeoutExpired("xdg-open", 4)):
+            result, _ = self.open("folder", "linux")
+        self.assertTrue(result["ok"])
+
+    def test_windows_folder_uses_startfile(self):
+        with self.mock.patch.object(server.os, "startfile", create=True) as startfile:
+            result, _ = self.open("folder", "windows")
+        startfile.assert_called_once_with(self.folder)
+        self.assertIn("Asked Windows to open", result["message"])
+        self.assertIn("taskbar", result["message"])
+
+    def test_windows_startfile_failure_falls_back_to_explorer_and_ignores_its_code_1(self):
+        with self.mock.patch.object(server.os, "startfile", create=True, side_effect=OSError("no")), self.proc(1):
+            result, _ = self.open("folder", "windows")
+        self.assertEqual(self.argv, ["explorer", self.folder])
+        self.assertTrue(result["ok"])
+
+    def test_windows_vscode_found_in_localappdata(self):
+        code = os.path.join(self.tmp, "Programs", "Microsoft VS Code", "bin")
+        os.makedirs(code)
+        Path(code, "code.cmd").write_text("@echo off\n")
+        with self.mock.patch.dict(os.environ, {"LOCALAPPDATA": self.tmp}), self.mock.patch.object(shutil, "which", return_value=None):
+            found = server.vscode_path("windows")
+            self.assertEqual(found, os.path.join(code, "code.cmd"))
+            with self.proc(0):
+                result, _ = self.open("code", "windows")
+        self.assertIn('cmd /s /c ""' + found + '" "' + self.folder + '""', self.argv)
+        self.assertIn("Asked VS Code to open", result["message"])
+
+    def make_vscode(self, exe=True, cmd=True):
+        """A fake VS Code install: bin\\code.cmd and, optionally, Code.exe in the install folder."""
+        base = os.path.join(self.tmp, "Programs", "Microsoft VS Code")
+        os.makedirs(os.path.join(base, "bin"))
+        if cmd:
+            Path(base, "bin", "code.cmd").write_text("@echo off\n")
+        if exe:
+            Path(base, "Code.exe").write_text("")
+        return base
+
+    def test_windows_folder_is_normalised_before_startfile(self):
+        with self.mock.patch.object(server.os, "startfile", create=True) as startfile:
+            self.open("folder", "windows")
+        startfile.assert_called_once_with(os.path.normpath(self.folder))
+
+    def test_windows_startfile_fallback_and_explorer_missing_is_an_error(self):
+        with self.mock.patch.object(server.os, "startfile", create=True, side_effect=OSError("no")), self.proc(wait_error=None) as popen:
+            popen.side_effect = FileNotFoundError(2, "missing")
+            with self.assertRaises(progress.CruxError) as caught:
+                self.open("folder", "windows")
+        self.assertIn("Could not run explorer", str(caught.exception))
+        self.assertIn(os.path.normpath(self.folder), str(caught.exception))
+
+    def test_windows_code_starts_code_exe_directly_without_electron_variable(self):
+        base = self.make_vscode(exe=True, cmd=True)
+        with self.mock.patch.dict(os.environ, {"LOCALAPPDATA": self.tmp, "ELECTRON_RUN_AS_NODE": "1"}), self.mock.patch.object(shutil, "which", return_value=None), self.proc(0):
+            result, _ = self.open("code", "windows")
+        self.assertEqual(self.argv, [os.path.join(base, "Code.exe"), os.path.normpath(self.folder)])
+        self.assertNotIn("ELECTRON_RUN_AS_NODE", self.kw["env"])
+        self.assertIn("Asked VS Code to open", result["message"])
+
+    def test_windows_code_falls_back_to_cmd_with_no_window(self):
+        base = self.make_vscode(exe=False, cmd=True)
+        with self.mock.patch.dict(os.environ, {"LOCALAPPDATA": self.tmp}), self.mock.patch.object(shutil, "which", return_value=None), self.proc(0):
+            self.open("code", "windows")
+        self.assertEqual(self.argv, f'cmd /s /c ""{os.path.join(base, "bin", "code.cmd")}" "{os.path.normpath(self.folder)}""')
+        self.assertEqual(self.kw["creationflags"], getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+    def test_windows_log_line_has_the_exact_command_and_the_error(self):
+        import contextlib
+        out = io.StringIO()
+        with self.mock.patch.object(server.os, "startfile", create=True, side_effect=OSError("no")), self.proc(2, stderr=b"explorer broke\n"), contextlib.redirect_stdout(out):
+            with self.assertRaises(progress.CruxError):
+                self.open("folder", "windows")
+        line = [l for l in out.getvalue().splitlines() if l.startswith("open folder")][0]
+        self.assertIn("system=windows", line)
+        self.assertIn("command=explorer " + os.path.normpath(self.folder), line)
+        self.assertIn("failed: explorer broke", line)
+
+    def test_vscode_on_path_wins_over_install_folders(self):
+        with self.mock.patch.object(shutil, "which", return_value="/usr/local/bin/code"):
+            self.assertEqual(server.vscode_path("linux"), "/usr/local/bin/code")
+
+    def test_vscode_missing_everywhere_is_a_clear_error(self):
+        with self.mock.patch.object(shutil, "which", return_value=None), self.mock.patch.object(server, "vscode_candidates", return_value=[]):
+            self.assertIsNone(server.vscode_path("linux"))
+            with self.assertRaises(progress.CruxError) as caught:
+                self.open("code", "linux")
+        self.assertIn("VS Code was not found", str(caught.exception))
+
+    def test_macos_without_code_uses_open_dash_a(self):
+        plan, message = server.open_plan("code", self.folder, "macos", None)
+        self.assertEqual(plan, ["open", "-a", "Visual Studio Code", self.folder])
+        plan, message = server.open_plan("folder", self.folder, "macos")
+        self.assertEqual(plan, ["open", self.folder])
+
+    def test_macos_app_bundle_code_is_used_when_present(self):
+        bundle = os.path.join(self.tmp, "code")
+        Path(bundle).write_text("#!/bin/sh\n")
+        with self.mock.patch.object(shutil, "which", return_value=None), self.mock.patch.object(server, "vscode_candidates", return_value=[Path(bundle)]):
+            self.assertEqual(server.vscode_path("macos"), bundle)
+
+    def test_wsl_folder_uses_explorer_with_a_windows_path(self):
+        with self.mock.patch.object(server, "win_path", return_value="C:\\Users\\me\\my code"), self.proc(1):
+            result, _ = self.open("folder", "wsl")
+        self.assertEqual(self.argv, ["explorer.exe", "C:\\Users\\me\\my code"])
+        self.assertEqual((result["ok"], result["system"]), (True, "wsl"))
+
+    def test_each_request_prints_one_line_with_system_command_and_result(self):
+        import contextlib
+        out = io.StringIO()
+        with self.proc(0), contextlib.redirect_stdout(out):
+            self.open("folder", "linux")
+        lines = [l for l in out.getvalue().splitlines() if l.startswith("open folder")]
+        self.assertEqual(len(lines), 1)
+        self.assertIn("system=linux", lines[0])
+        self.assertIn("command=xdg-open", lines[0])
+        self.assertIn("result=ok", lines[0])
 
 
 class BuildlogReviewTests(Base):

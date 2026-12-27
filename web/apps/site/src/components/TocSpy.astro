@@ -1,0 +1,30 @@
+---
+// Highlights the section being read in a contents list. Links carry data-spy="<heading id>".
+---
+<script is:inline>
+  (function () {
+    var links = [].slice.call(document.querySelectorAll("a[data-spy]"));
+    var heads = links.map(function (a) { return document.getElementById(a.getAttribute("data-spy")); }).filter(Boolean);
+    if (!heads.length) return;
+    var current = null, clicked = false;
+    function mark(id) {
+      if (id === current) return; current = id;
+      links.forEach(function (a) { if (a.getAttribute("data-spy") === id) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current"); });
+    }
+    // Last heading that has reached the reading area; at the bottom of the page the last heading wins.
+    // A clicked link stays marked until the reader scrolls, as a short last section cannot reach the top.
+    function update() {
+      if (clicked) return;
+      var atEnd = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
+      if (atEnd && window.scrollY > 0) { mark(heads[heads.length - 1].id); return; }
+      var active = heads[0];
+      heads.forEach(function (h) { if (h.getBoundingClientRect().top <= 140) active = h; });
+      mark(active.id);
+    }
+    ["wheel", "touchmove", "keydown", "pointerdown"].forEach(function (t) { window.addEventListener(t, function () { clicked = false; }, { passive: true }); });
+    links.forEach(function (a) { a.addEventListener("click", function () { clicked = true; mark(a.getAttribute("data-spy")); }); });
+    window.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    update();
+  })();
+</script>

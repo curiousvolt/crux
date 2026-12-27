@@ -15,16 +15,28 @@ MAX_TOKENS = 1024
 
 
 class LlmError(Exception):
-    """A problem with the model or the connection, with a message written for the learner."""
+    """A problem with the model or the connection, with a message written for the learner.
+
+    `kind` says what went wrong, for the Settings check: key, access, model, quota, unreachable, timeout or other.
+    """
+
+    def __init__(self, message, kind="other"):
+        super().__init__(message)
+        self.kind = kind
 
 
-def _open(url, headers, payload):
+def scrub(text, secret):
+    """Remove a secret from text that may be shown or stored."""
+    return text.replace(secret, "[key]") if secret else text
+
+
+def _open(url, headers, payload, timeout=TIMEOUT):
     if not url.lower().startswith(("http://", "https://")):
         raise LlmError("The base URL must start with http:// or https://.")
     req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), method="POST",
                                  headers={"Content-Type": "application/json", "User-Agent": "crux-cruxie", **headers})
     try:
-        return urllib.request.urlopen(req, timeout=TIMEOUT)
+        return urllib.request.urlopen(req, timeout=timeout)
     except urllib.error.HTTPError as error:
         detail = ""
         try:
@@ -33,17 +45,21 @@ def _open(url, headers, payload):
             detail = err.get("message", "") if isinstance(err, dict) else str(err)
         except Exception:
             pass
-        if error.code in (401, 403):
-            raise LlmError("The provider rejected the API key. Check it in Settings.") from None
+        if error.code == 401:
+            raise LlmError("The provider rejected the API key. Check it in Settings.", "key") from None
+        if error.code == 403:
+            raise LlmError("The provider refused this request (403). The key may not have access to this model.", "access") from None
         if error.code == 404:
-            raise LlmError(f"The provider does not know that model or address (404). {detail}".strip()) from None
+            raise LlmError(f"The provider does not know that model or address (404). {detail}".strip(), "model") from None
         if error.code == 429:
-            raise LlmError("The provider says you are over your rate or spending limit (429). " + detail) from None
+            raise LlmError("The provider says you are over your rate or spending limit (429). " + detail, "quota") from None
         raise LlmError(f"The provider answered with code {error.code}. {detail}".strip()) from None
     except urllib.error.URLError as error:
-        raise LlmError(f"Could not reach the provider: {error.reason}.") from None
+        if isinstance(error.reason, TimeoutError):
+            raise LlmError("The provider took too long to answer.", "timeout") from None
+        raise LlmError(f"Could not reach the provider: {error.reason}.", "unreachable") from None
     except TimeoutError:
-        raise LlmError("The provider took too long to answer.") from None
+        raise LlmError("The provider took too long to answer.", "timeout") from None
 
 
 def _sse(response):
@@ -72,9 +88,9 @@ def openai_stream(cfg, system, messages):
     """OpenAI, and anything that speaks its chat API: Ollama, LM Studio, vLLM, OpenRouter and more."""
     base = (cfg.get("base_url") or "https://api.openai.com/v1").rstrip("/")
     headers = {"Authorization": "Bearer " + cfg["api_key"]} if cfg.get("api_key") else {}
-    payload = {"model": _need(cfg, "model"), "stream": True, "max_tokens": MAX_TOKENS,
+    payload = {"model": _need(cfg, "model"), "stream": True, "max_tokens": cfg.get("max_tokens", MAX_TOKENS),
                "messages": [{"role": "system", "content": system}, *messages]}
-    for event in _sse(_open(base + "/chat/completions", headers, payload)):
+    for event in _sse(_open(base + "/chat/completions", headers, payload, timeout=cfg.get("timeout", TIMEOUT))):
         if "error" in event:
             raise LlmError(str(event["error"].get("message", "The provider reported an error.")))
         for choice in event.get("choices", []):
@@ -86,8 +102,8 @@ def openai_stream(cfg, system, messages):
 def anthropic_stream(cfg, system, messages):
     base = (cfg.get("base_url") or "https://api.anthropic.com").rstrip("/")
     headers = {"x-api-key": _need(cfg, "api_key"), "anthropic-version": "2023-06-01"}
-    payload = {"model": _need(cfg, "model"), "max_tokens": MAX_TOKENS, "stream": True, "system": system, "messages": messages}
-    for event in _sse(_open(base + "/v1/messages", headers, payload)):
+    payload = {"model": _need(cfg, "model"), "max_tokens": cfg.get("max_tokens", MAX_TOKENS), "stream": True, "system": system, "messages": messages}
+    for event in _sse(_open(base + "/v1/messages", headers, payload, timeout=cfg.get("timeout", TIMEOUT))):
         if event.get("type") == "error":
             raise LlmError(str((event.get("error") or {}).get("message", "The provider reported an error.")))
         if event.get("type") == "content_block_delta":
@@ -102,8 +118,8 @@ def gemini_stream(cfg, system, messages):
     headers = {"x-goog-api-key": _need(cfg, "api_key")}
     payload = {"systemInstruction": {"parts": [{"text": system}]},
                "contents": [{"role": "model" if m["role"] == "assistant" else "user", "parts": [{"text": m["content"]}]} for m in messages],
-               "generationConfig": {"maxOutputTokens": MAX_TOKENS}}
-    for event in _sse(_open(f"{base}/v1beta/models/{model}:streamGenerateContent?alt=sse", headers, payload)):
+               "generationConfig": {"maxOutputTokens": cfg.get("max_tokens", MAX_TOKENS)}}
+    for event in _sse(_open(f"{base}/v1beta/models/{model}:streamGenerateContent?alt=sse", headers, payload, timeout=cfg.get("timeout", TIMEOUT))):
         if "error" in event:
             raise LlmError(str(event["error"].get("message", "The provider reported an error.")))
         for cand in event.get("candidates", []):
@@ -126,7 +142,7 @@ def stream(cfg, system, messages):
     if not entry:
         raise LlmError("Cruxie is not set up: choose a provider in Settings.")
     if entry[2] and not cfg.get("api_key"):
-        raise LlmError("Cruxie is not set up: the API key is missing. Open Settings.")
+        raise LlmError("Cruxie is not set up: the API key is missing. Open Settings.", "key")
     if entry[3] and not cfg.get("base_url"):
         raise LlmError("Cruxie is not set up: the base URL is missing. Open Settings.")
     yield from entry[1](cfg, system, messages)

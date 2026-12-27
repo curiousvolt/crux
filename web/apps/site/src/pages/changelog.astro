@@ -5,8 +5,15 @@ const entries = [
 ];
 ---
 <Base title="Changelog" description="What changed in Crux.">
-  <section class="band phead"><div class="dots"></div><div class="col"><span class="tag">Changelog</span><h1 class="h-lg">What changed.</h1><p class="lead">Every release, newest first.</p></div><i class="plus l"></i><i class="plus r"></i></section>
-  <section class="band"><div class="col"><article class="article" style="max-width:760px">
-    <div class="prose">{entries.map((e) => (<section><h2>v{e.v} <small class="mono" style="font-size:.8rem;color:var(--c-dim);font-weight:400">{e.date}</small></h2><ul>{e.items.map((i) => <li>{i}</li>)}</ul></section>))}</div>
-  </article></div><i class="plus l"></i><i class="plus r"></i></section>
+  <section class="wrap phead">
+    <h1 class="display-lg">What changed</h1>
+  </section>
+  <section class="wrap">
+    {entries.map((e) => (
+      <div class="log">
+        <div><p class="log__ver">{e.v}</p><p class="log__date">{e.date}</p></div>
+        <ul>{e.items.map((i) => <li>{i}</li>)}</ul>
+      </div>
+    ))}
+  </section>
 </Base>

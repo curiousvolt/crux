@@ -15,7 +15,7 @@ import runner
 from progress import CruxError
 
 
-def init(slug, folder):
+def init(slug, folder, say=print):
     course = progress.load_course(slug)
     starter = course["_dir"] / "starter"
     folder = Path(folder).resolve()
@@ -28,8 +28,8 @@ def init(slug, folder):
         data = progress.load_progress()
         progress.course_entry(data, slug).update(solution_dir=str(folder), enrolled=True)
         progress.save_progress(data)
-    print(f"Created {folder}. Open it and start with stage 1: {course['stages'][0]['title']}.")
-    print(f"Check your work with: python {Path(__file__).resolve()} test")
+    say(f"Created {folder}. Open it and start with stage 1: {course['stages'][0]['title']}.")
+    say(f"Check your work with: python {Path(__file__).resolve()} test")
 
 
 def pick_course_and_folder(course_arg):
@@ -60,8 +60,17 @@ def show(result):
 def test(stage, course_arg):
     slug, folder = pick_course_and_folder(course_arg)
     outcome = progress.run_tests(slug, folder, stage)
-    for result in outcome["results"]:
-        show(result)
+    pretty = terminal()
+    if pretty:
+        course, state = course_state(slug)
+        for result in outcome["results"]:
+            show_stage(course, result)
+        print()
+        print("  " + dots_line(course, state))
+        print()
+    else:
+        for result in outcome["results"]:
+            show(result)
     last = outcome["results"][-1]
     if last.get("error"):
         print("The tester itself had a problem. That is not your fault and does not count as a try.")
@@ -70,15 +79,22 @@ def test(stage, course_arg):
         print(f"Stage {last['stage']} used to pass and now fails, so the next stage was not run.")
         return 1
     if last["passed"]:
-        print(f"Unlocked next stage: {outcome['unlocked']}" if outcome["unlocked"] else "Stage passed.")
+        if not pretty:
+            print(f"Unlocked next stage: {outcome['unlocked']}" if outcome["unlocked"] else "Stage passed.")
+        elif outcome["unlocked"]:
+            nxt = progress.find_stage(course, outcome["unlocked"])
+            print(f"  {paint('Next', DIM)}    {nxt['title']}")
+        else:
+            print(f"  {paint('Stage passed.', DIM)}")
     else:
         detail = outcome["stage"]
-        print(f"Tries so far: {detail['attempts']}. Hint after {detail['hint_after']}, "
+        prefix = "  " if pretty else ""
+        print(f"{prefix}Tries so far: {detail['attempts']}. Hint after {detail['hint_after']}, "
               f"solution after {detail['solution_after']}.")
     return 0 if last["passed"] else 1
 
 
-def ensure_folder(slug, folder=None):
+def ensure_folder(slug, folder=None, say=print):
     """Make sure the course has a solution folder, and return it. Reuses the recorded folder if it still exists;
     otherwise copies the starter into FOLDER, or into solutions/<course> here when no folder is given."""
     course = progress.load_course(slug)
@@ -86,7 +102,7 @@ def ensure_folder(slug, folder=None):
         known = progress.course_entry(progress.load_progress(), slug).get("solution_dir")
     if folder is None and known and Path(known).is_dir():
         progress.set_enrolled(slug, True)
-        print(f"Continuing {course['title']}. Your code is in {known}")
+        say(f"Continuing {course['title']}. Your code is in {known}")
         return Path(known)
     target = Path(folder) if folder else progress.ROOT / "solutions" / slug
     if folder is None and target.is_dir() and any(target.iterdir()):
@@ -94,9 +110,9 @@ def ensure_folder(slug, folder=None):
             data = progress.load_progress()
             progress.course_entry(data, slug).update(solution_dir=str(target.resolve()), enrolled=True)
             progress.save_progress(data)
-        print(f"Continuing {course['title']}. Your code is in {target.resolve()}")
+        say(f"Continuing {course['title']}. Your code is in {target.resolve()}")
     else:
-        init(slug, target)
+        init(slug, target, say)
     return target.resolve()
 
 
@@ -127,8 +143,20 @@ def start(slug, folder=None, port=8787, open_browser=True):
         if not fetch_course(slug):
             have = ", ".join(progress.list_slugs()) or "none"
             raise CruxError(f"There is no course called {slug!r} here. Courses here: {have}.") from None
-    ensure_folder(slug, folder)
+    pretty = terminal()
+    notes = []
+    folder = ensure_folder(slug, folder, notes.append if pretty else print)
     url = f"http://127.0.0.1:{port}/#/c/{slug}"
+    if pretty:
+        course, state = course_state(slug)
+        print(f"  {paint(course['title'], BOLD)}")
+        print("  " + dots_line(course, state))
+        print()
+        print(f"  {paint('Your code', DIM)}  {shown_path(folder)}")
+        print(f"  {paint('Lesson', DIM)}     {url}")
+        if any(note.startswith("Created") for note in notes):
+            print("  " + paint(f"Check your work: python {shown_path(Path(__file__).resolve())} test", DIM))
+        print()
     import server
     try:
         httpd = server.make_server(port)
@@ -138,7 +166,7 @@ def start(slug, folder=None, port=8787, open_browser=True):
             import webbrowser
             webbrowser.open(url)
         return
-    print(f"Crux is running at {url}  (Ctrl+C to stop)")
+    print(f"Crux is running at {url}  (Ctrl+C to stop)" if not pretty else "  Crux is running. Ctrl+C to stop.")
     if open_browser:
         import webbrowser
         threading.Timer(0.5, webbrowser.open, args=(url,)).start()
@@ -244,13 +272,98 @@ def validate(slug):
     return ok
 
 
-def banner():
-    """The Crux mark in the terminal: the corner and the dot, the dot in amber."""
-    colour = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
-    if colour and os.name == "nt":
+AMBER, GREEN, RED = "38;2;245;165;36", "38;2;76;214;154", "38;2;255;131;112"
+BOLD, DIM = "1", "2"
+_windows_switched = False
+
+
+def terminal():
+    """True when stdout is a terminal, which turns on the stage layout. Piped output keeps the plain lines."""
+    return sys.stdout.isatty()
+
+
+def colour():
+    """Colour and emphasis only on a terminal, and never when NO_COLOR is set."""
+    global _windows_switched
+    if not terminal() or "NO_COLOR" in os.environ:
+        return False
+    if os.name == "nt" and not _windows_switched:
         os.system("")  # switches on colour codes in the Windows console
-    dot = "\033[38;2;245;165;36m\u25cf\033[0m" if colour else "\u25cf"
-    print(f"\n  \u2588\u2580\u2580\u2580\u2580   crux\n  \u2588   {dot}   build the real thing\n")
+        _windows_switched = True
+    return True
+
+
+def paint(text, *codes):
+    """Wrap TEXT in the given SGR codes when colour is on; otherwise return it unchanged."""
+    if not codes or not colour():
+        return text
+    return "\033[" + ";".join(codes) + "m" + text + "\033[0m"
+
+
+def banner():
+    """The Crux mark: the corner, then the name and the tagline. The amber block is the only colour."""
+    print()
+    print("  \u2584\u2588\u2588\u2588\u2588\u2588")
+    print("  \u2588\u2588       " + paint("crux", BOLD))
+    print("  \u2588\u2588  " + paint("\u2588\u2588", AMBER) + "   " + paint("build the real thing", DIM))
+    print()
+
+
+def focus_stage(course, state):
+    """The stage you are on: the first one not passed, or the last one when the course is finished."""
+    current = [s for s in course["stages"] if state[s["id"]]["status"] == "current"]
+    return current[0] if current else course["stages"][-1]
+
+
+def dots_line(course, state):
+    """One dot per stage: passed stages filled, the stage you are on amber, the rest dim.
+    Past 30 stages the dots are packed together so the line does not wrap."""
+    stages = course["stages"]
+    focus = focus_stage(course, state)
+    marks = []
+    for stage in stages:
+        if stage["id"] == focus["id"]:
+            marks.append(paint("\u25cf", AMBER))
+        elif state[stage["id"]]["status"] == "passed":
+            marks.append("\u25cf")
+        else:
+            marks.append(paint("\u00b7", DIM))
+    joiner = "" if len(stages) > 30 else " "
+    return f"{joiner.join(marks)}   stage {focus['n']} of {len(stages)}"
+
+
+def course_state(slug):
+    course = progress.load_course(slug)
+    return course, progress.states(course, progress.course_entry(progress.load_progress(), slug))
+
+
+def indent(text, width=10):
+    """Indent a result detail under the stage title, including every line of a multi-line traceback."""
+    return " " * width + str(text).replace("\n", "\n" + " " * width)
+
+
+def shown_path(path):
+    """A path relative to the current folder when it is under it, else the absolute path."""
+    try:
+        return str(Path(path).relative_to(Path.cwd()))
+    except ValueError:
+        return str(path)
+
+
+def show_stage(course, result):
+    """Terminal version of one stage result: a coloured verdict, the stage title, then the details."""
+    try:
+        title = progress.find_stage(course, result["stage"])["title"]
+    except CruxError:
+        title = result["stage"]
+    if result["passed"]:
+        print(f"  {paint('Passed', GREEN)}  {paint(title, BOLD)}")
+        return
+    print(f"  {paint('Not yet', RED)} {paint(title, BOLD)}")
+    print(indent(result["message"]))
+    for label in ("expected", "actual"):
+        if result.get(label):
+            print(indent(f"{label}: {result[label]}"))
 
 
 def list_courses(query=None):

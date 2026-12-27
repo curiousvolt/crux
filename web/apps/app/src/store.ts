@@ -10,9 +10,18 @@ export const store = {
   clear() { try { Object.keys(this.all()).forEach((k) => localStorage.removeItem(k)); } catch { /* ignore */ } },
 };
 
+// Light is the default. "dark" is chosen by the reader; "system" follows the operating system.
 export type Theme = "system" | "dark" | "light";
-export function setTheme(t: Theme) {
-  store.set("theme", t === "system" ? "" : t);
-  if (t === "system") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
+const osDark = () => { try { return matchMedia("(prefers-color-scheme: dark)").matches; } catch { return false; } };
+export function applyTheme(t: Theme) {
+  const dark = t === "dark" || (t === "system" && osDark());
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
 }
-export const getTheme = (): Theme => (store.get("theme") as Theme) || "system";
+export function setTheme(t: Theme) {
+  store.set("theme", t);
+  applyTheme(t);
+}
+export const getTheme = (): Theme => { const t = store.get("theme"); return t === "dark" || t === "system" ? t : "light"; };
+try {
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (getTheme() === "system") applyTheme("system"); });
+} catch { /* no media queries: stay on the chosen theme */ }

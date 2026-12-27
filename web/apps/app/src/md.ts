@@ -13,10 +13,14 @@ function inline(text: string): string {
 }
 const tableCells = (line: string) => line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
 
+// "## Common mistakes" is drawn as one callout wrapping the list.
+const WARN = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.2 14.6 13.6H1.4z"/><path d="M8 6.6v3.2M8 11.6v.1"/></svg>';
+
 export function markdown(src: string): string {
   const lines = String(src).replace(/\r\n?/g, "\n").split("\n");
   const out: string[] = [];
   let i = 0;
+  let mistakes = false;
   const special = (l: string) => /^```/.test(l) || /^#{1,3}\s/.test(l) || /^\s*([-*]|\d+\.)\s+/.test(l) || /^\s*\|/.test(l);
   while (i < lines.length) {
     const line = lines[i];
@@ -28,7 +32,9 @@ export function markdown(src: string): string {
       i++;
       out.push("<pre><code>" + esc(buf.join("\n")) + "</code></pre>");
     } else if ((m = /^(#{1,3})\s+(.*)$/.exec(line))) {
-      out.push(m[1].length === 3 ? "<h3>" + inline(m[2]) + "</h3>" : "<h2>" + inline(m[2]) + "</h2>"); i++;
+      mistakes = m[1].length === 2 && /^common mistakes$/i.test(m[2].trim());
+      if (!mistakes) out.push(m[1].length === 3 ? "<h3>" + inline(m[2]) + "</h3>" : "<h2>" + inline(m[2]) + "</h2>");
+      i++;
     } else if (/^\s*\|/.test(line) && i + 1 < lines.length && /^\s*\|?\s*:?-{2,}/.test(lines[i + 1])) {
       const head = tableCells(line); i += 2;
       const rows: string[][] = [];
@@ -42,6 +48,7 @@ export function markdown(src: string): string {
         items.push(m[2]); i++;
         while (i < lines.length && lines[i].trim() && /^\s{2,}\S/.test(lines[i]) && !special(lines[i])) items[items.length - 1] += " " + lines[i++].trim();
       }
+      if (mistakes) { out.push(`<div class="callout callout--mistake"><div class="callout__label">${WARN}Common mistakes</div><ul>${items.map((t) => "<li>" + inline(t) + "</li>").join("")}</ul></div>`); continue; }
       const tag = ordered ? "ol" : "ul";
       out.push(`<${tag}>` + items.map((t) => "<li>" + inline(t) + "</li>").join("") + `</${tag}>`);
     } else {

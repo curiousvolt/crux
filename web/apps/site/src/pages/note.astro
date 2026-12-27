@@ -1,46 +1,23 @@
 ---
 import Base from "../layouts/Base.astro";
 import { REPO } from "../data/catalog";
-const notes = [["01", "I like building things by hand", true], ["02", "Why the standard library only", false], ["03", "How a stage gets graded", false], ["04", "What is still rough", false]] as const;
-const toc = [["i-like-building-things-by-hand", "I like building things by hand"], ["what-i-enjoy", "What I enjoy"], ["what-to-expect", "What to expect"], ["where-to-find-me", "Where to find me"]];
 ---
 <Base title="Developer note" description="A short note from the person who built Crux: why it is small, niche and built by hand.">
-  <section class="band phead"><div class="dots"></div><div class="col">
-    <span class="tag">Developer note</span>
-    <h1 class="h-lg">Notes from the workshop.</h1>
-    <p class="lead">Short, honest write-ups about why Crux is built the way it is. Written by the maker, for the people who build with it.</p>
-  </div><i class="plus l"></i><i class="plus r"></i></section>
-  <section class="band read note"><div class="col">
-    <nav class="nav-col" aria-label="All notes"><div class="stick"><span class="label">All notes</span>
-      <div class="nlist">{notes.map(([n, t, live]) => live ? <a href="/note" aria-current="page"><i>{n}</i>{t}</a> : <span class="soon"><i>{n}</i>{t}</span>)}</div>
-      <a class="btn btn-secondary" href={REPO} rel="noopener" style="justify-content:space-between;font:400 12px/1 var(--font-mono)">GitHub <span class="dim">↗</span></a>
-    </div></nav>
-    <article class="article flow">
-      <span class="label">Note 01 &nbsp;·&nbsp; 2 min read &nbsp;·&nbsp; Dec 2026</span>
-      <h2 id="i-like-building-things-by-hand" class="h-lg" style="font-size:44px;letter-spacing:-.03em;scroll-margin-top:88px">I like building things by hand</h2>
-      <div class="byline"><span class="av">A</span><b>Aman</b><span>·&nbsp; Curious Volt</span></div>
-      <p class="lead-sm" style="font-size:17px;line-height:1.65">I love building things. These days AI can do most of it for me, and that feels like a quiet loss, because the finished thing was never the point. I like the slow parts: reading the documentation, digging through how something is really built, and chasing a niche engineering problem until it finally clicks. Crux is where I keep doing that.</p>
-      <h3 id="what-i-enjoy" style="margin:12px 0 0;font:600 24px/1.2 var(--font-sans);letter-spacing:-.02em;color:var(--c-text);scroll-margin-top:88px">What I enjoy</h3>
-      <p style="margin:0;font:400 16px/1.7 var(--font-sans)">Reading the documentation. Looking through how something is actually built. Solving the niche engineering problems that never show up in tutorials. Learning for its own sake, and enjoying it, is the whole reason this exists.</p>
-      <blockquote class="quote">This won’t be some big major project. It will be niche, interesting, and pretty good engineering.</blockquote>
-      <h3 id="what-to-expect" style="margin:12px 0 0;font:600 24px/1.2 var(--font-sans);letter-spacing:-.02em;color:var(--c-text);scroll-margin-top:88px">What to expect</h3>
-      <ul class="dashes"><li>Niche on purpose: a gzip, a crash-proof database, an LLM engine.</li><li>Checked against the real tools, not mocks.</li><li>Rough in places. If you hit an edge, open an issue.</li></ul>
-      <h3 id="where-to-find-me" style="margin:12px 0 0;font:600 24px/1.2 var(--font-sans);letter-spacing:-.02em;color:var(--c-text);scroll-margin-top:88px">Where to find me</h3>
-      <p style="margin:0;font:400 16px/1.7 var(--font-sans)">The code, the issues and everything else live on <a href={REPO} rel="noopener" style="color:var(--c-accent-text)">GitHub</a>.</p>
-      <div class="nextcard"><div><span class="label">Next note</span><b>Why the standard library only</b><span class="faint mono" style="font-size:11px">coming soon</span></div><span class="a" aria-hidden="true">→</span></div>
+  <section class="note">
+    <h1 class="display-lg">I like building things by hand</h1>
+    <p class="note__byline">Aman, December 2026. Two minutes to read.</p>
+    <article class="prose" style="margin-top:72px">
+      <p>I love building things. These days AI can do most of it for me, and that feels like a quiet loss, because the finished thing was never the point.</p>
+      <p>I like the slow parts: reading the documentation, digging through how something is really built, and chasing a niche engineering problem until it finally clicks. Crux is where I keep doing that.</p>
+      <p class="note__quote">This won’t be some big major project. It will be niche, interesting, and pretty good engineering.</p>
+      <h2>What to expect</h2>
+      <ul>
+        <li>Niche on purpose: a gzip, a crash-proof database, an LLM engine.</li>
+        <li>Checked against the real tools, not mocks.</li>
+        <li>Rough in places. If you hit an edge, open an issue.</li>
+      </ul>
+      <p>The code, the issues and everything else live on <a href={REPO} rel="noopener">GitHub</a>.</p>
+      <a class="btn" href={`${REPO}/issues`} rel="noopener" style="margin-top:24px">Open an issue <span aria-hidden="true">→</span></a>
     </article>
-    <aside class="toc-col"><div class="stick"><span class="label">On this page</span>{toc.map(([id, t]) => <a href={`#${id}`} data-spy={id}>{t}</a>)}
-      <div class="rough"><b>Found a rough edge?</b><p>Open an issue on GitHub. Small reports help the most.</p><a class="btn btn-secondary" href={`${REPO}/issues`} rel="noopener">Open an issue</a></div>
-    </div></aside>
-  </div><i class="plus l"></i><i class="plus r"></i></section>
-  <script is:inline>
-    (function () {
-      var heads = Array.prototype.slice.call(document.querySelectorAll("[id].h-lg, h3[id]"));
-      var links = Array.prototype.slice.call(document.querySelectorAll(".toc-col a[data-spy]"));
-      if (!heads.length || !("IntersectionObserver" in window)) return;
-      function mark(id) { links.forEach(function (a) { if (a.getAttribute("data-spy") === id) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current"); }); }
-      mark(heads[0].id);
-      heads.forEach(function (h) { new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) mark(h.id); }); }, { rootMargin: "-90px 0px -70% 0px" }).observe(h); });
-    })();
-  </script>
+  </section>
 </Base>
