@@ -284,7 +284,7 @@ html { scroll-padding-top: 112px; }
 @media (max-width: 640px) {
   :root { --gutter: 20px; }
   .nav-in { height: 72px; }
-  .nav-links, .nav-end .gh, .nav-end .open-app { display: none; }
+  .nav-links, .nav-end .open-app { display: none; }
   .nav-end { margin-left: auto; }
   .nav-end .menu-btn { display: inline-flex; width: 40px; height: 40px; }
   .nav-end .menu-btn svg { width: 20px; height: 20px; }
@@ -665,3 +665,17 @@ body { font-size: 14px; line-height: 22px; }
 
 /* note: keep the pull quote clear of the text around it */
 .note .prose .note__quote { margin: 40px 0; }
+
+/* ===== DESKTOP HEADER: Courses and Guide centred (1fr auto 1fr); GitHub mark, theme icon and Open the app on the right ===== */
+.nav-in { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 24px; }
+.nav-in > .brand { justify-self: start; }
+.nav-links { margin-left: 0; justify-self: center; }
+.nav-end { margin-left: 0; justify-self: end; gap: 8px; }
+.nav-end .gh svg { width: 18px; height: 18px; }
+.nav-end .gh { color: var(--c-ink); }
+@media (max-width: 640px) {
+  .nav-links, .nav-end .open-app { display: none; }
+}
+
+/* ===== HOME PICTURE UNDER "One stage in": keep the whole picture in view (the svg was cropped on phones, hiding the coloured left edge) ===== */
+.stage-pic { height: auto; aspect-ratio: 640 / 420; }

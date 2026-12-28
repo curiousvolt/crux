@@ -141,7 +141,7 @@ const arrow = `<svg width="20" height="20" viewBox="0 0 20 20" fill="none" strok
         <p class="read-lead lead-body" style="margin-top:24px">The colour is what you have built. The rest wakes up as you pass each stage.</p>
         <div style="margin-top:40px"><a class="btn btn-primary" href={`/courses/${start?.slug ?? ""}`}>Start with {start?.title.replace(/^Build (a |an |your own )/, "")} <span aria-hidden="true">→</span></a></div>
       </div>
-      <div class="stage-pic" set:html={textureSvg({ slug: start?.slug ?? "", width: 640, height: 420, progress: startProgress })} />
+      <div class="stage-pic" data-anim={start?.slug} data-anim-mode="fill" set:html={textureSvg({ slug: start?.slug ?? "", width: 640, height: 420, progress: startProgress })} />
     </div>
   </section>
 
