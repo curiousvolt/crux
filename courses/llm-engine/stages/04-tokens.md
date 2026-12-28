@@ -7,7 +7,7 @@ llm.exe tokenize MODEL     text on stdin  ->  ids on one line, separated by spac
 llm.exe detokenize MODEL   ids on stdin   ->  the raw bytes of the text
 ```
 
-For `Hello, world!` the ids are `9707 11 1879 0`. For `<|im_start|>user\nHi<|im_end|>` they are `151644 872 198 13048 151645`: the chat markers become single tokens, the rest is ordinary text.
+Check your ids with the test on `Hello, world!` and on a chat marker such as `<|im_start|>`. Chat markers become single tokens; the rest is ordinary text.
 
 The test runs the real `llama-tokenize` program from llama.cpp on the same model file and requires exactly the same ids, on fixed texts and on random ones. All the knowledge you need is inside the GGUF file from stage 1: the token list, the merge list and the token types.
 
@@ -54,7 +54,7 @@ So the space, byte `0x20`, is the 33rd byte of the second group. It becomes char
 
 The table is used in both directions. When encoding, each byte of a piece becomes its character before any merge, because the merges and the vocabulary are written in characters. When decoding, each character of a token becomes its byte again.
 
-Token 1879, `Ġworld`, therefore means the bytes ` world`, with a space.
+A token that starts with `Ġ` therefore stands for the bytes of a space followed by the rest of the piece.
 
 ### Special tokens
 

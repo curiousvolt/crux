@@ -9,9 +9,9 @@ llm.exe chat MODEL N      (one user message per line on stdin)
 For each message line the program prints three lines:
 
 ```
-prefill 13
-9707 0 2585 646 358 7789 498 3351 30
-reply Hello! How can I assist you today?
+prefill <number of tokens>
+<the ids of the reply>
+reply <the reply text>
 ```
 
 `prefill P` says how many tokens were put through the model this turn. Then come the ids of the reply (at most `N`, without the stop token), and `reply TEXT`: the reply as text, with `\`, newline, carriage return and tab written as `\\`, `\n`, `\r` and `\t` (the same escaping as the `info` command in stage 1). The three lines for one message are printed before the next message is read (flush your output).
@@ -38,7 +38,7 @@ Qwen3 can write a long chain of thought in `<think> ... </think>` before it answ
 <|im_start|>user\nMSG<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n
 ```
 
-Here `\n` is a real newline. As ids, with `MSG = Hi`, that is `151644 872 198 13048 151645 198 151644 77091 198 151667 271 151668 271`: 13 tokens. Twelve of them are the fixed frame and one is the message. A longer message adds more.
+Here `\n` is a real newline. Count the ids of the frame yourself, with a one-token message: the test prints the number of tokens your `prefill` line reports, and it must match the template. A longer message adds more ids.
 
 ### Keep the conversation in the cache
 

@@ -27,23 +27,13 @@ This one product is large: 151 936 rows of 1024 weights is about 155 million wei
 
 The probability of token `i` is `softmax(logits)[i]`, and softmax only depends on **differences** between logits: adding the same number to all logits changes nothing. That is why the test compares gaps from the top token and never the raw values. A gap of `g` between two tokens means one is `e^g` times as likely as the other.
 
-Output recorded on the course laptop for the prompt `The capital of France is` (ids `785 6722 315 9625 374`), first two pairs of each line. Values can differ in the second decimal place on another machine:
-
-```
-1479 7.0472 15846 6.7654
-315 17.9979 3283 16.6245
-279 16.7406 6747 14.2612
-374 18.8535 11 16.3875
-12095 17.4512 279 14.2879
-```
-
-Reading it: after ` capital`, the best next token is 315 (` of`). After ` of`, 279 (` the`). After ` France`, 374 (` is`). After ` is`, 12095 (` Paris`) with logit 17.45; the next best, 279 (` the`), is 3.16 lower, so the model finds ` Paris` about `e^3.16 = 24` times as likely.
+Your output has one line per position: the best few token ids with their logits, highest first. Check your own result with the test: it compares your logits with the exact ones and your top token order with llama.cpp's on the same prompt. Look for the top token of each position in your output before you trust the rest.
 
 You need a **top-K**, not a full sort of 151 936 numbers for every position. `std::partial_sort` or a small heap does it. Sort by logit, highest first. For equal logits, smaller id first, so that your output is the same every run.
 
 ### Why the first position is different
 
-Look at the first line above. After the single token `The`, the best logit is only 7.05, while every other line has its best around 17 to 19. The first position behaves differently in every large language model.
+Look at your first line. Compare the best logit at the first position with the best logit at the later positions. The first position behaves differently in every large language model. Why?
 
 The model uses the first token as a place to park attention. Many positions have nothing useful to look at in some head, but softmax forces the weights to add up to 1, so the weight has to go somewhere. Models learn to send it to the first token. Researchers call this the **attention sink** (Xiao et al., 2023), and it comes with **massive activations** (Sun et al., 2024): a few numbers in the first token's hidden state are huge. You saw it in stage 9: for `The` as the first token, the hidden state after 14 layers has a number near 6500, while a normal token's largest number is around 30.
 
