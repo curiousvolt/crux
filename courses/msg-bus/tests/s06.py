@@ -67,6 +67,41 @@ static void fanout(const std::string& what, int subs, std::uint64_t msgs, bool o
     for (auto& t : threads) t.join();
 }
 
+// Writing this type into a slot is slow. A publisher that shows a message before the slot is written
+// then gets caught every time, not only when a thread happens to read inside a tiny window.
+struct SlowWrite {
+    std::uint64_t v = 0;
+    SlowWrite() = default;
+    explicit SlowWrite(std::uint64_t x) : v(x) {}
+    SlowWrite(const SlowWrite& o) : v(o.v) {}
+    SlowWrite& operator=(const SlowWrite& o) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(30));
+        v = o.v;
+        return *this;
+    }
+};
+
+static void slow_write() {
+    h::begin("a subscriber never sees a message before it is fully written (the type takes 30 ms to copy into a slot)", 20);
+    auto b = std::make_unique<bus::Broadcast<SlowWrite, 4>>();
+    auto cur = b->subscribe();
+    std::thread reader([&] {
+        for (std::uint64_t i = 1; i <= 6; ++i) {
+            std::optional<SlowWrite> got;
+            h::Backoff bo;
+            while (!(got = cur.try_next())) bo();
+            if (got->v != i)
+                h::fail("slow write: message number " + h::S(i) + " was read before try_publish had finished writing it", h::S(i), h::S(got->v));
+        }
+    });
+    for (std::uint64_t i = 1; i <= 6; ++i) {
+        const SlowWrite m{i};
+        h::Backoff bo;
+        while (!b->try_publish(m)) bo();
+    }
+    reader.join();
+}
+
 static void body(std::uint64_t seed) {
     using namespace bus;
     std::mt19937_64 rng(seed);
@@ -132,6 +167,7 @@ static void body(std::uint64_t seed) {
         h::expect_eq("subscriber 0: try_next() for the message published last", 99, cs[0]->try_next().value_or(-1));
     }
 
+    slow_write();
     fanout<1024>("1 publisher thread and 1 subscriber thread: 5 million messages through Broadcast<Item, 1024>", 1, 5000000, false, 15);
     fanout<1024>("1 publisher thread and 4 subscriber threads: 2 million messages through Broadcast<Item, 1024>", 4, 2000000, false, 15);
     fanout<256>("1 publisher thread and 16 subscriber threads (each subscribing on its own thread): 300 000 messages through Broadcast<Item, 256>", 16, 300000, false, 20);
