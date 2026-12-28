@@ -93,7 +93,7 @@ The test checks exact dates, exact `up` values (`0` or `1`), exact 6-decimal for
 
 ## How real systems do it
 
-Labels that use future prices are the targets a supervised model learns, so a training row's label window must not overlap the test period. Researchers choose between fixed-horizon returns, as in this stage, and event-based labels such as the triple-barrier method described by Marcos Lopez de Prado in Advances in Financial Machine Learning. Fixed horizons are simple to audit, but they treat a quiet day and a crash day the same way. The trade-off is simplicity against how closely the label matches what a trader would actually do.
+Labels that use future prices are the targets a supervised model learns, so a training row's label window must not overlap the test period. Researchers also use other label designs, such as ones that stop at a profit target, a loss limit or a time limit. Fixed horizons are simple to audit, but they treat a quiet day and a crash day the same way. The trade-off is simplicity against how closely the label matches what a trader would actually do.
 
 ## Explain it back
 

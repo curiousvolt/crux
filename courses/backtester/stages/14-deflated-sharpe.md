@@ -122,7 +122,7 @@ The test compares all 5 lines against an independent standard-library calculatio
 
 ## How real systems do it
 
-Bailey and Lopez de Prado's 2014 paper The Deflated Sharpe Ratio adjusts a Sharpe ratio for the number of trials, the spread of the trial Sharpe ratios, the sample length, and the skewness and kurtosis of the returns. Teams that test many variants must record every trial, because the trial count N drives the threshold, and the paper also explains how to estimate N when trials are correlated. The expected maximum uses the Euler-Mascheroni constant, which this stage's formula includes. Leaving out the penalty makes the best of many variants look like one careful test. The trade-off is that the correction is only as good as the trial count you recorded.
+Bailey and Lopez de Prado's 2014 paper The Deflated Sharpe Ratio adjusts a Sharpe ratio for the number of trials, the spread of the trial Sharpe ratios, the sample length, and the skewness and kurtosis of the returns. The formula takes N, the number of independent trials, as an input, so the count of variants you actually ran is what it needs; the paper also explains how to estimate N when trials are correlated. The expected maximum uses the Euler-Mascheroni constant, which this stage's formula includes. Leaving out the penalty makes the best of many variants look like a single careful test. The trade-off is that the correction is only as good as the trial count you recorded.
 
 ## Explain it back
 

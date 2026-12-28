@@ -98,7 +98,7 @@ The test runs your program on a header-only CSV, an all-invalid CSV, a valid lea
 
 ## How real systems do it
 
-Real data pipelines keep the raw vendor file untouched and write a cleaned copy next to it, so every result can be traced back to its input. They also count or log the rows they drop, because a sudden jump in dropped rows usually means the feed changed format. Vendors revise bars after the fact, so serious research systems store which version of a bar was known on each day. This stage only handles the simple case of one file with the latest values.
+Good data pipelines keep the raw vendor file untouched and write a cleaned copy next to it, so every result can be traced back to its input. They also count the rows they drop, because a sudden jump in dropped rows is worth investigating. This stage handles one file with the latest values only.
 
 ## Explain it back
 

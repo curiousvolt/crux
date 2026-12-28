@@ -131,7 +131,7 @@ The test runs your program on the worked example, an empty `ORDERS` file, a sing
 
 ## How real systems do it
 
-Exchanges match orders in a limit order book using price and then time priority, and a daily bar hides that queue completely. Backtesters approximate fills from the bar's open, high, low and close, and a volume cap that is a percent of the bar's volume is a simple guard against filling more than the market could have traded. A stop order becomes a market order once it triggers, which is why a gap through the stop fills at the open and not at the stop price. The trade-off is that bar-level fills are cheap to simulate but cannot show whether a limit was reached before or after other trades that day.
+An order book is the list of buy and sell orders at a venue, and the matching engine uses that list to decide what executes (Wikipedia, Order book). A daily bar hides the order in which trades happened inside the day. Backtesters approximate fills from the bar's open, high, low and close, and a volume cap that is a percent of the bar's volume is a simple guard against filling more than the market could have traded. When a stop price is reached the stop order becomes a market order, so in a fast market it may not fill near the stop price (Wikipedia, Stop-loss order). That is why a gap through the stop fills at the open here. The trade-off is that bar-level fills are cheap to simulate but cannot show the sequence of trades within the day.
 
 ## Explain it back
 

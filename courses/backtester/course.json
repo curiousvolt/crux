@@ -593,7 +593,7 @@
           "where": "Distinguish raw kurtosis (m4 / m2^2, equal to 3 for a normal distribution) from excess kurtosis (minus 3)."
         }
       ],
-      "hint": "What do the Sharpe ratios of the trials look like, and how is one Sharpe ratio measured? Which trial is the best, and how do ties get broken? Why does the spread of the trial Sharpe ratios matter for the threshold? Which constant from the Euler-Mascheroni family appears in the expected maximum, and what does it multiply? For the best trial, which higher moments of its returns enter the formula, and should kurtosis be the raw value or the excess value? How does the sample length enter the z score?",
+      "hint": "What do the Sharpe ratios of the trials look like, and how is one Sharpe ratio measured? Which trial is the best, and how do ties get broken? Why does the spread of the trial Sharpe ratios matter for the threshold? Which constant, the Euler-Mascheroni constant, enters the expected maximum, and how does it combine with the two inverse normal terms? For the best trial, which higher moments of its returns enter the formula, and should kurtosis be the raw value or the excess value? How does the sample length enter the z score?",
       "solution_files": [
         "dsr.py"
       ]

@@ -118,7 +118,7 @@ The test compares your output against `sklearn.linear_model.Ridge(alpha=ALPHA, s
 
 ## How real systems do it
 
-scikit-learn's Ridge model minimises the squared error plus alpha times the squared size of the weights, and its fit_intercept option leaves the intercept unpenalised, the same choice this stage makes through centering. Solvers differ in speed and precision on large or badly scaled data, so production code rarely writes the normal equations by hand. The strength alpha is chosen on time-ordered validation data, never on a random split. The trade-off is stability and bias against the flexibility of an unpenalised fit.
+scikit-learn's Ridge model minimises the squared error plus alpha times the squared size of the weights, as its docs state. Its fit_intercept option fits an intercept separately, and its docs say that X and y must be centred when that option is off. This stage writes the normal equations by hand for learning; libraries do that work for you. The strength alpha is chosen on time-ordered validation data, never on a random split. The trade-off is stability and bias against the flexibility of a fit with no shrinkage.
 
 ## Explain it back
 

@@ -139,7 +139,7 @@ The test compares every line against an independent standard-library implementat
 
 ## How real systems do it
 
-The 2015 paper The Probability of Backtest Overfitting, by Bailey, Borwein, Lopez de Prado and Zhu, argues that a single hold-out is clearly inadequate for small samples, and it proposes swapping in-sample and out-of-sample data many times instead. Real research teams usually combine a time-ordered holdout that is opened only once, walk-forward validation and a deflated Sharpe correction. The single holdout here is one final check, so it cannot show how much the result depends on the choice of alpha. The trade-off is that a holdout is cheap and easy to explain but covers only one stretch of market history.
+The 2015 paper The Probability of Backtest Overfitting, by Bailey, Borwein, Lopez de Prado and Zhu, argues that a single hold-out is clearly inadequate for small samples, and it proposes swapping in-sample and out-of-sample data many times instead. This stage's single holdout is therefore one final check, not proof that the strategy works. The trade-off is that a holdout is cheap and easy to explain but covers only one stretch of market history.
 
 ## Explain it back
 

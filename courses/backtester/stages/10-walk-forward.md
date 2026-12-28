@@ -108,7 +108,7 @@ The test checks exact fold numbers and exact dates for every line. Scenarios inc
 
 ## How real systems do it
 
-scikit-learn's TimeSeriesSplit has a gap parameter that excludes samples between the end of the training set and the test set, which is the same idea as GAP here. Its training set grows with each fold by default, which is an expanding window, and max_train_size can cap it to a rolling window. The purging and embargo rules in Lopez de Prado's book go further, removing training samples whose labels overlap the test period, which a plain gap does not do when labels look several bars ahead. The trade-off is data volume against how quickly the model adapts when the market changes.
+scikit-learn's TimeSeriesSplit has a gap parameter that excludes samples between the end of the training set and the test set, which is the same idea as GAP here. Its training set grows with each fold by default, which is an expanding window, and max_train_size can cap it to a rolling window. Some researchers go further and purge training samples whose labels overlap the test period, which a plain gap does not do when labels look several bars ahead. The trade-off is data volume against how quickly the model adapts when the market changes.
 
 ## Explain it back
 

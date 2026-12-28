@@ -28,7 +28,7 @@ Equivalently, `e[-1] / e[0] - 1`. Notice it is a fraction, not multiplied by 100
 
 Let `mean` be the average of the period returns and `std` be the **sample standard deviation** (`ddof = 1`, dividing by `len(returns) - 1`, which is what Python's `statistics.stdev` computes).
 
-To compare daily strategies on an annual scale, finance assumes 252 trading days per year. Because variance adds across independent days, standard deviation scales by `sqrt(252)`:
+To compare daily strategies on an annual scale, this stage uses 252 trading days per year, a convention for daily data. Because variance adds across independent days, standard deviation scales by `sqrt(252)`:
 
 - `volatility = std * sqrt(252)`
 - `sharpe = (mean / std) * sqrt(252)` (with risk-free rate `0`)
