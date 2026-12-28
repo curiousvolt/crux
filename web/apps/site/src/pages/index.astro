@@ -3,7 +3,9 @@ import Base from "../layouts/Base.astro";
 import { courses, installCommand } from "../data/catalog";
 import { textureSvg } from "@crux/design/texture.js";
 const cmd = installCommand("compression");
-const shelf = [...courses].sort((a, b) => a.added.localeCompare(b.added));
+// How many courses the home shelf shows; the rest are on the courses page.
+const SHELF_COUNT = 5;
+const shelf = [...courses].sort((a, b) => a.added.localeCompare(b.added)).slice(0, SHELF_COUNT);
 const start = shelf[0];
 const startProgress = start ? 1 / start.stages_total : 0;
 const sample = courses.slice(0, 3);
@@ -37,7 +39,7 @@ const arrow = `<svg width="20" height="20" viewBox="0 0 20 20" fill="none" strok
         </div>
       </div>
       <div class="shelf__foot">
-        <span class="shelf__hint">Drag or scroll for more</span>
+        <span class="shelf__hint">{courses.length > SHELF_COUNT ? `First ${SHELF_COUNT} of ${courses.length}. Drag or scroll.` : "Drag or scroll for more."}</span>
         <a class="shelf-link" href="/courses">See every course</a>
       </div>
     </div>
