@@ -7,7 +7,7 @@ from pathlib import Path
 from machine import Machine
 from wal import Log
 
-HEARTBEAT = 3  # ticks
+HEARTBEAT = 7  # ticks: the longest period that keeps every follower from a 12-tick silence (see the lesson)
 
 
 class Member:
@@ -28,6 +28,7 @@ class Member:
         self.machine = Machine()
         self.votes = set()
         self.next = {}   # leader: the next entry to send to each member
+        self.step = {}   # leader: how far to step back on the next refusal (doubles on each refusal)
         self.match = {}  # leader: the last entry each member is known to have
         self.waiting = {}  # leader: entry number -> id of the request to answer
         self.output = []
@@ -68,7 +69,7 @@ class Member:
         self.output.append({"type": "reply", "id": id, "ok": ok, **fields})
 
     def reset_timer(self):
-        self.timer = random.randint(10, 20)
+        self.timer = random.randint(12, 20)
 
     def handle(self, event):
         """Deal with one input line and return what to print."""
@@ -148,6 +149,7 @@ class Member:
         if len(self.votes) >= self.majority:
             self.role, self.leader = "leader", self.me
             self.next = {other: len(self.entries) + 1 for other in self.others}
+            self.step = {other: 1 for other in self.others}
             self.match = {other: 0 for other in self.others}
             self.send_entries_to_all()
 
@@ -182,8 +184,11 @@ class Member:
         if self.role != "leader" or body["term"] != self.term:
             return
         if not body["ok"]:
-            self.next[sender] = max(self.match[sender] + 1, self.next[sender] - 1)
+            step = self.step[sender]
+            self.step[sender] = 2 * step
+            self.next[sender] = max(self.match[sender] + 1, self.next[sender] - step)
             return self.send_entries(sender)
+        self.step[sender] = 1
         self.match[sender] = max(self.match[sender], body["match"])
         self.next[sender] = max(self.next[sender], self.match[sender] + 1)
         on_majority = sorted([len(self.entries), *self.match.values()], reverse=True)[self.majority - 1]

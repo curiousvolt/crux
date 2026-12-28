@@ -29,7 +29,7 @@ Each of its lengths is stored in 3 bits, so it cannot be above **7**. Use your s
 
 ### The limit of 15, and why to use stage 8
 
-Literal/length and distance code lengths are at most 15. The test cannot force a code longer than 15 bits, so a plain Huffman from stage 2 may pass here. Use stage 8 anyway. A file whose counts grow like 1, 1, 2, 3, 5, 8 and so on can give codes longer than 15 bits, and your program would write a broken stream for it. So call your stage 8 code with MAX 15 for both alphabets, and MAX 7 for the code length code. If you skip this, the stage may pass and your gzip in stage 11 will still fail on some real files.
+Literal/length and distance code lengths are at most 15. The tests in this course do not force a code longer than 15 bits, so a plain Huffman from stage 2 can pass them. Use stage 8 anyway: plain Huffman gives codes longer than 15 bits when the counts grow like 1, 1, 2, 3, 5, 8 and so on, and DEFLATE cannot store those. So call your stage 8 code with MAX 15 for both alphabets, and MAX 7 for the code length code.
 
 ### Counting and the traps
 
@@ -75,6 +75,10 @@ The test runs your command on 18 inputs and lets zlib decode each result: it mus
 - Starting with repeat code 16, which has no previous length to repeat.
 - Writing a code length with 3 bits when the value is above 7.
 
+## How real tools do it
+
+Real encoders pick the cheapest of the stored, fixed and dynamic layouts for each block. The dynamic header is itself compressed: the code lengths are coded with a small Huffman code over 19 symbols, using the repeat symbols 16, 17 and 18. zlib does this in its scan_tree and send_tree functions in trees.c. The trade-off is extra work at the start of each block against fewer bits for the data, which pays off only for blocks that are big enough.
+
 ## Explain it back
 
-Why must the end of block symbol be counted when you pick the codes? What would a decoder do with a literal/length code that is incomplete?
+Why must the end of block symbol be counted when you pick the codes? What would a decoder do with a literal/length code that is incomplete? How does zlib decide that a dynamic block is worth its header?

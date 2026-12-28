@@ -56,7 +56,7 @@ Notice three things. A value may contain spaces, so `SET motto stay calm` stores
 
 Write `serve` in `main.py`. The starter already has a `serve` that raises an error, and a `main` that calls it.
 
-1. Create DIR if it does not exist (`Path(DIR).mkdir(parents=True, exist_ok=True)`). It may stay empty.
+1. Create DIR if it does not exist. It may stay empty.
 2. Print `READY`.
 3. For each input line, remove the line ending (`\r\n` or `\n`) and nothing else. Answer as in this table.
 4. When the input ends, exit with code 0.
@@ -81,7 +81,7 @@ Keep your code in a few small functions: one to read a line into a command, one 
 
 ## How it is tested
 
-The test starts your program, sends it lines and compares each answer. It sends valid commands, keys and values at the exact length limits, values with inner spaces, and many kinds of bad lines. After a bad line it checks that the program still answers. It also closes the input and checks the exit code is 0.
+The test starts your program, sends it lines and compares each answer. It sends valid commands, keys and values at the exact length limits, values with inner spaces, and many kinds of bad lines. Among the bad lines are an empty line, a value with a leading space (`SET a  b`), a value with a trailing space, and a value of 1001 characters. After a bad line it checks that the program still answers. It also closes the input and checks the exit code is 0.
 
 It does not use the folder yet. Nothing from this stage survives a restart, and that is expected.
 
@@ -91,8 +91,12 @@ It does not use the folder yet. Nothing from this stage survives a restart, and 
 - Forgetting to flush. The program seems to hang, because the answer is still in Python's buffer.
 - Stripping all whitespace from the line. A value may not start or end with a space, but a line `SET a  b` (two spaces) has the value ` b` with a leading space, which is invalid, so it must answer `ERR`.
 - Answering `NONE` for DEL of a missing key. It is `OK`.
-- Letting an exception end the program on a bad line. Every bad line must get `ERR`.
+- Letting an exception end the program on a bad line, including an empty line. Every bad line must get `ERR`.
+
+## How real systems do it
+
+Redis and Memcached keep their data in memory, which is why they answer so fast. A cache can afford to lose everything on a crash, but a database cannot, so the next stages add a disk log. The trade-off is speed against durability: memory is fast and forgets everything when the power goes, and disk is slow and remembers. Real servers also check every request before they act on it, the way this stage checks the key and value rules.
 
 ## Explain it back
 
-Why must the program flush after every answer? What would a person using the database see if it did not? And why is an in-memory dictionary not yet a database you can trust?
+Why must the program flush after every answer? What would a person using the database see if it did not? And why is an in-memory dictionary not yet a database you can trust? Why do real caches such as Redis accept losing data on a crash, while a database must not?

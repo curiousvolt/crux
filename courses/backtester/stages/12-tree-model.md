@@ -106,7 +106,7 @@ Now run the 5-block gate, fitting the exact greedy Gini tree on the other 8 rows
 - Block 3 (rows 6, 7 held out; train has `3` left zeros, `4` middle ones, `1` right zero): root picks `f1 <= -0.45` (`S = 0.800`), and the right child splits at `f1 <= 0.45` (midpoint of `0.1` and `0.8`). Row 6 (`0.7 > 0.45`) -> `0` (correct). Row 7 (`-0.45 < 0.3 <= 0.45`) -> `1` (correct).
 - Block 4 (rows 8, 9 held out; train has `2` left zeros, `4` middle ones, `2` right zeros): root picks `f1 <= -0.45` (`S = 4/3`, tying `0.50`), and the right child splits at `f1 <= 0.50`. Row 8 (`-0.8 <= -0.45`) -> `0` (correct). Row 9 (`-0.45 < -0.1 <= 0.50`) -> `1` (correct).
 
-All 10 held-out predictions are right (`10 / 10 = 1.00 > 0.55`), so the first line is `signal yes`.
+This hand trace is an idealised tree with no minimum leaf size. If you run the shipped program (minimum 15 rows per leaf) on this 10-row table, it cannot split 8 training rows at all. It prints `signal no` and predicts `0` for every test row. The real tests use 2000 training rows, where the minimum leaf size does not stop the tree from finding the `abs(f1) < 0.5` band. The hand trace shows the idea: the splits that find the band are the ones that score best.
 
 ## How it is tested
 
@@ -125,6 +125,10 @@ Each run must finish well inside the timeout (15 seconds per call).
 - Evaluating splits where `v_cur == v_next`, which creates impossible partitions and corrupts impurity counts.
 - Returning predictions from only one CV block's model instead of fitting a fresh model on all `TRAIN` rows for `TEST`.
 - Testing every threshold with `min_samples_leaf = 1` on a noisy root, peeling off tiny tail slivers until `max_depth` runs out.
+
+## How real systems do it
+
+Production teams usually fit ensembles such as random forests or gradient boosting, which combine many trees, instead of one tree. scikit-learn's DecisionTreeClassifier uses Gini impurity by default, the same measure this stage uses. Depth and minimum leaf size are the main controls against overfitting, and they should be tuned on validation blocks rather than on the test data. A single tree is easy to read but unstable, because a small change in the data can change the root split. The trade-off is interpretability against accuracy and stability.
 
 ## Explain it back
 

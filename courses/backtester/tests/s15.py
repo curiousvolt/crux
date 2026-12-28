@@ -354,7 +354,7 @@ def check(ctx, index, label, bars_csv_rows, bars_float, holdout, cost_bps, train
         hint = ""
         best_hold_idx = max(range(len(alphas)), key=lambda i: want["holdout_returns"][i])
         if got_chosen == alpha_strs[best_hold_idx] and best_hold_idx != want["best_idx"]:
-            hint = " Pick chosen strictly by highest development Sharpe, never by holdout result."
+            hint = " The chosen setting does not match the highest development Sharpe."
         raise Fail(
             f"`{ran}` printed chosen {got_chosen} for {label}, expected {want_chosen}.{hint}",
             want_lines[n_alphas],
@@ -386,7 +386,7 @@ def check(ctx, index, label, bars_csv_rows, bars_float, holdout, cost_bps, train
                     bars_float, holdout, cost_bps, train_size, test_size, alphas, holdout_cost_bps=0.0
                 )
                 if abs(got_tr - nocost["test_return"]) <= TOL:
-                    hint = " Holdout must deduct trading costs (COST / 10000 * abs(w - previous))."
+                    hint = " Holdout returns equal the gross returns, with no cost deducted."
             except ValueError:
                 pass
         raise Fail(

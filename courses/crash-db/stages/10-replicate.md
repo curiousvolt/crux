@@ -1,10 +1,8 @@
-## What you are building
+## 1 The situation
 
-You have a leader. Now it has work to do: take a client's change, put it in a **log** of its own, and make every follower's log the same as the leader's. This is the heart of Raft. A log is a list of entries, in order. If all members hold the same log, they can all build the same database from it. This stage is only about copying the log. Deciding when a change is safe, and answering the client, comes in stage 11.
+Three members hold one log. The leader (member 1) takes writes. Member 2 was offline for a while and missed the last stretch: it has 100 of the 120 entries the leader has. Member 3 is up to date. Every message from the leader costs a network round trip, and every entry it sends costs bytes on a link that other traffic also uses. A cluster with a slow link to a far-behind member pays for every extra message and every repeated entry. The requirement comes from that link: the leader must not flood it while it catches a member up.
 
-Stages 7 to 9 stay as they are, with one change: `last_index` and `last_term` in your `vote_request` now describe your real log. The log lives in memory in this stage; stage 12 puts it on disk.
-
-## The idea
+## 2 The idea
 
 An **entry** is one client request plus the term in which the leader received it:
 
@@ -34,7 +32,7 @@ How does the leader know what to send to each follower? It keeps two numbers for
 
 Every `append_request` carries the entries from `next` to the end of the leader's log, with `prev_index = next - 1` and `prev_term` the term of that entry (0 if it is 0). If a follower answers `ok` false for a message of the leader's term, the guess was too optimistic. The leader lowers `next` for that follower by one and sends again **at once**. It repeats until the follower accepts. This is how a leader finds the point where a follower's log and its own part ways. When a follower answers `ok` true, the leader sets `match` to the reported value (never lower than before) and `next` to `match + 1`.
 
-Now the follower side, with its second rule. A follower's log may contain entries from an old leader that never reached a majority. The new leader's log wins. The follower must remove its entries only where they **conflict**: where an entry at some index has a different term from the entry the leader sends for that index. It removes that entry and everything after it, then adds the leader's entries. If an entry at that index already has the same term, it is the same entry, and the follower keeps it and everything after it. This matters because messages can be late or repeated. A late copy of an old, shorter message must never remove entries that match.
+Now the follower side. A follower's log may contain entries from an old leader that never reached a majority. The new leader's log wins. The follower must remove its entries only where they **conflict**: where an entry at some index has a different term from the entry the leader sends for that index. It removes that entry and everything after it, then adds the leader's entries. If an entry at that index already has the same term, it is the same entry, and the follower keeps it and everything after it. This matters because messages can be late or repeated. A late copy of an old, shorter message must never remove entries that match.
 
 A real case. A follower holds entries 1 and 2, both from term 1. A refusal first, for a message that starts after entry 5, which the follower does not have:
 
@@ -49,27 +47,71 @@ IN  {"type": "message", "from": 2, "body": {"kind": "append_request", "term": 2,
 OUT {"type": "send", "to": 2, "body": {"kind": "append_reply", "term": 2, "ok": true, "match": 2}}
 ```
 
-## Your task
+Leader side, in short: a client line adds an entry to the leader's log, and the leader sends append_requests to the other members. A member that is not the leader replies `ok` false, with `"leader"` set to the known leader id or `null`. When a leader is elected, every other member starts with `next` equal to the leader's `last_index + 1` and `match` equal to 0. Heartbeats (the leader's regular append_requests, see stage 9) carry the entries from `next` too, not only empty lists. A successful `append_reply` of the leader's term updates `match` and `next` as described above.
 
-Leader side:
+The part that is yours to decide is what happens after a refusal, and it is in section 3.
 
-1. On `client` while leader: add `{"term": YOURTERM, "command": {client, seq, op, key, value}}` to the end of your log. Then send an `append_request` to every other member at once, built as above. Do not reply to the client yet. When not the leader, reply `ok` false with `"leader"` set to the known leader id or `null`.
-2. On election, set `next` to `last_index + 1` and `match` to 0 for every other member.
-3. Heartbeats (at least every 3 ticks) now carry the entries from `next` too, not only empty lists.
-4. On `append_reply` with `ok` false and your own term: lower `next` for that member by one (never below 1) and send again at once. On `ok` true: update `match` and `next` as above. Ignore replies of other terms apart from the higher-term rule of stage 8.
+### The material and the floor
 
-Follower side, on `append_request` of a valid term (stage 9 rules still apply):
+Two things are counted in this stage: **messages** (one append_request, one round trip) and **entries** (each entry carried in a message). Entries have a size too, but the test counts them, not bytes.
 
-1. If your log has no entry at `prev_index`, or its term differs from `prev_term`, answer `ok` false, `match` 0.
-2. Otherwise go through the entries one by one, at index `prev_index + 1`, `+ 2` and so on. If your log has an entry at that index with a different term, remove it and everything after it. Then add every entry you do not have. Do not touch matching entries or anything after them.
-3. Answer `ok` true with `match` equal to `prev_index + len(entries)`.
-4. `status` shows `last_index` as the number of entries in your log, for every role.
+The floor is the least the job could possibly cost, from these two counts. Work it out before you write any code, from the case in section 1: how many entries are missing, and how many messages could carry them in the best case. Write the arithmetic in the `## Floor` part of your decision record. The lesson does not give you the answer; the test prints the floor it uses, and you can check your arithmetic against it when the INFO line appears in section 5.
 
-The log is never shrunk in this course, except for removing conflicting entries. (Real Raft cuts old entries with snapshots. Here, we do not.) The members of a cluster cannot change either.
+Follower side, for an `append_request` of a valid term (the stage 9 rules still apply):
 
-## How it is tested
+1. If the log has no entry at `prev_index`, or its term there differs from `prev_term`, the answer is `ok` false, `match` 0.
+2. Otherwise the entries are checked one by one, starting at index `prev_index + 1`. An entry that conflicts is removed together with everything after it. Entries that are missing are added. Matching entries, and anything after them, are not touched.
+3. The answer is `ok` true with `match` equal to `prev_index + len(entries)`.
+4. `status` shows `last_index` as the number of entries in the log, for every role.
 
-The test makes a leader take requests and checks the `append_request` lines you send: `prev_index`, `prev_term` and `entries`. It feeds followers with old, extra and conflicting entries, and with late, repeated and out-of-order messages, and checks `ok`, `match` and `last_index`. It checks that followers with old or extra entries end up equal to the leader once the leader's entries reach them.
+The log is never shrunk in this course, except for removing conflicting entries. The members of a cluster cannot change either.
+
+
+
+## 3 The decision
+
+A refusal means: "I do not have the entry before the one you sent." The leader must send again at once, to that member only, with an earlier `prev_index`, and the entries from `prev_index + 1` to its last index. How far back it goes each time is your choice. These designs really work, and each has its own cost:
+
+- **One step at a time.** Each refusal lowers `next` by one. The simplest design. Its cost is the number of round trips when the member is far behind.
+- **A fixed step.** Each refusal lowers `next` by a set number. Fewer round trips than one step, and it may resend entries the member already has.
+- **Doubling.** The step grows after each refusal. Few round trips for a member that is far behind, and the resent entries stay bounded.
+- **Restart from entry 1.** One refusal, then send the whole log. Very few round trips, but every entry is sent again, including those the member already has.
+
+Every design above keeps the data right, because the follower's rules decide what it keeps. A wrong step can only waste messages and entries. So the decision is about cost. Choose the design you can defend for a real cluster, and give the reason in your record.
+
+Questions to settle for yourself before you measure: which cost matters more on this link, round trips or repeated entries? Which of the four designs gives the best balance of the two? Could a design send fewer messages without sending any extra entries? What would you delete from a refused message first?
+
+## 4 The limits
+
+The test is in `tests/s10.py`, function `catch_up_limits`. Member 2 is played by the test, and it answers each append_request as the contract says. The test counts every append_request the leader sends to member 2 until member 2 has all 120 entries, and it adds up the entries those messages carry. Two limits, both counted:
+
+- **At most 12 append_requests** to member 2 in total.
+- **At most 80 entries** carried in those messages in total. That is 4 times the 20 entries member 2 was missing.
+
+Question the requirement: who needs each limit, and what breaks without it? A limit on messages protects the round trips on a slow link. A limit on entries protects the link from repeated traffic. Which one would you drop first, and why? Write that answer in your record under "When I would change my mind".
+
+The rest of stage 10 is unchanged: the follower rules, the leader's `next` and `match`, and the sending rules. Those checks accept any step size, as long as it lowers `next`.
+
+## 5 Measure it
+
+Run your design and read the two INFO lines. Each one shows the measured value, the limit, the floor, and the multiple of the floor:
+
+```
+python3 cli/runner.py --course crash-db --stage replicate --solution DIR
+```
+
+`DIR` is your solution folder. Compute the multiple of the floor for both numbers, write it in your record, and compare it with the limit. Then change one thing in your design and run again. Try this before and after each change: the multiple tells you where the cost goes.
+
+Break it: take your design to the edge. Where would it fail if the member were further behind? You cannot change the test, so work the numbers on paper: with your step rule, how many messages and entries does a member 500 entries behind cost? Write the answer in your record. It is a question, not a test.
+
+## 6 How real systems decide
+
+Real implementations do not all step back the same way:
+
+- HashiCorp's Raft library, `replication.go`: after a rejected append it sets `nextIndex` to the smaller of `nextIndex - 1` and the follower's reported last log index plus 1, never below 1. It also waits longer after repeated failures. Source: https://github.com/hashicorp/raft/blob/main/replication.go
+- etcd's Raft library, `tracker/progress.go`: when a follower is being probed, `MaybeDecrTo` lowers `Next` using a hint from the follower (`matchHint`), not a fixed step. A TODO in the same file asks why the hint is not used in the replicate state. Source: https://github.com/etcd-io/raft/blob/main/tracker/progress.go
+
+Both real libraries use a hint from the follower about where its log ends, which lets the leader jump straight there. This course's `append_reply` has no such field: it carries only `term`, `ok` and `match`. So in this course the speed must come from the step rule alone, and you accept the costs in section 3. Delete before optimising: the real systems first remove the hint's cost (it is one field in a reply the follower sends anyway), and only then tune the step.
 
 ## Common mistakes
 
@@ -80,6 +122,11 @@ The test makes a leader take requests and checks the `append_request` lines you 
 - Letting `next` fall to 0 or below.
 - Taking `prev_term` from the wrong index. It is the term of entry `prev_index` (0 for entry 0).
 
-## Explain it back
+## 7 Explain it back
 
-Why must a follower check `prev_index` and `prev_term` before it stores anything? Why is it safe to remove a follower's entries on a conflict, but not safe on a late message that matches?
+Answer in your own words, with numbers from your runs:
+
+1. Work out the floor for the case in section 1. What is the one number you could not reach with any design in this course, and why?
+2. Which of the two limits (messages or entries) would you tighten first on a link that is cheap in round trips but expensive in bytes? Which design changes?
+3. If a reply carried the follower's last index, which cost in section 3 would go down, and which would stay the same?
+4. Name a real traffic pattern (a long outage, a new member, a slow link) that would make you change the limits of 12 messages and 80 entries, and say in which direction.

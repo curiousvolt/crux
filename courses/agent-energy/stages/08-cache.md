@@ -98,6 +98,10 @@ The test checks `cache` on several shapes, including `steps` equal to 0, line by
 - Using `eP` from stage 3 instead of the two new rates.
 - Forgetting that `new + hit` is the prompt, and mixing it with C.
 
+## How real systems do it
+
+Real prompt caches charge for writing as well as for reading. Anthropic's pricing page charges 1.25 times the base input price for a 5-minute cache write, and 0.025 to 0.1 times the base input price for a cache read, depending on the model, and the default lifetime of an entry is 5 minutes. Each use of the entry refreshes that lifetime at no extra cost. The rule in this stage ignores both the write cost and the lifetime, so its saving is a best case: a prefix that is written and never read again costs more with the cache than without it. The paper's engine, SGLang, reuses any prompt prefix it has already computed, which is closer to this best case.
+
 ## Explain it back
 
-The cache saved 69 percent of prefill but only 10 percent of the total here. What would have to change about the agent for the cache to save a much larger share of the total?
+The cache saved 69 percent of prefill but only 10 percent of the total here. What would have to change about the agent for the cache to save a much larger share of the total? Real caches also expire. How would a 5-minute lifetime change the saving for an agent that pauses for ten minutes between steps?

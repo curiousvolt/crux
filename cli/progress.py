@@ -287,6 +287,66 @@ def solution_for(slug, folder):
 
 # ---------- testing and recording ----------
 
+DECISION_HEADINGS = ["Floor", "Chosen", "Rejected", "Why", "When I would change my mind"]
+DECISION_TEMPLATE = """# Decision: {title}
+
+Fill in every section. The check only confirms that each section has text, and that "Why" and "Floor" have a number.
+It does not check that your choice is the right one.
+
+## Floor
+
+<!-- The least this job could cost, computed from the material costs in the lesson. Show the arithmetic. -->
+
+## Chosen
+
+<!-- Which design did you pick? One or two sentences. -->
+
+## Rejected
+
+<!-- Name at least one other design you thought about, and why you did not pick it. -->
+
+## Why
+
+<!-- Give the numbers you measured for your design and for the rejected one. Write the numbers, not just "faster". -->
+
+## When I would change my mind
+
+<!-- Name a case in which you would pick the other design instead. -->
+"""
+
+
+def decision_problem(stage, solution_dir):
+    """Return None when decisions/<stage>.md has every section filled in, else a message saying what is missing.
+    A missing record is created from the template. This only checks that the text is there, never that the
+    choice is right."""
+    rel = Path("decisions") / f"{stage['id']}.md"
+    path = Path(solution_dir) / rel
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(DECISION_TEMPLATE.format(title=stage["title"]), encoding="utf-8")
+        return (f"This stage needs a decision record. I made the template at {rel}. Fill in its five sections "
+                "and test again. (The check only confirms the sections are filled in. It does not judge your choice.)")
+    sections, current = {}, None
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        if line.startswith("## "):
+            current = line[3:].strip()
+            sections[current] = []
+        elif current is not None:
+            sections[current].append(line)
+    missing = []
+    for heading in DECISION_HEADINGS:
+        # "## Why" and "## Why, with a number I measured" are the same section: the key word before any comma counts
+        lines = [b for name, body_lines in sections.items() if name.split(",")[0].strip() == heading for b in body_lines]
+        body = re.sub(r"<!--.*?-->", "", "\n".join(lines), flags=re.S).strip()
+        if len(body) < 20 or (heading in ("Why", "Floor") and not re.search(r"\d", body)):
+            missing.append(heading)
+    if missing:
+        return (f"Your decision record {rel} is not filled in yet: {', '.join('## ' + h for h in missing)}. "
+                "Each section needs text. ## Floor and ## Why need numbers: the floor you computed, and the numbers you measured. (This check only confirms the "
+                "sections are filled in. It does not judge your choice.)")
+    return None
+
+
 def run_tests(slug, solution_dir, stage_id=None):
     """Run every earlier stage, then the target stage, and record the outcome.
 
@@ -321,6 +381,11 @@ def run_tests(slug, solution_dir, stage_id=None):
             if not result["passed"]:
                 regression = earlier is not stage or before[stage["id"]]["status"] == "passed"
                 break
+
+        if reached_target and results[-1]["passed"] and stage.get("decision"):
+            problem = decision_problem(stage, solution)
+            if problem:
+                results[-1] = dict(results[-1], passed=False, message=problem)
 
         unlocked = None
         if reached_target:

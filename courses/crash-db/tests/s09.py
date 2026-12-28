@@ -8,8 +8,15 @@ import kit  # noqa: E402
 from crux_test import Fail  # noqa: E402
 
 
+HB_SILENCE = 12  # decision: a follower that hears nothing for this many ticks starts an election
+HB_LIMIT_FACTOR = 2  # decision: heartbeats sent may be at most this many times the floor
+HB_TICKS = 100
+HB_DELAY = 4  # the network delays every other message by this many ticks (0 for the others)
+
+
 def heartbeats(p, term, outs, others, ticks, ids_with_gap=3, prev=0, prev_term=0):
-    """Tick `ticks` times; every other member must get an append_request at least every 3 ticks."""
+    """Tick `ticks` times. Each append_request must be a valid heartbeat (its period is the learner's choice,
+    see decision_heartbeats)."""
     last = {o: 0 for o in others}
     for o in others:
         kit.head_check(p, outs, o, term, p.nid, prev, prev_term, [], commit=0, what="first append_request after the election")
@@ -20,9 +27,44 @@ def heartbeats(p, term, outs, others, ticks, ids_with_gap=3, prev=0, prev_term=0
             if found:
                 last[o] = t
                 kit.head_check(p, outs, o, term, p.nid, prev, prev_term, [], what="heartbeat")
-            elif t - last[o] >= 3:
-                p.bad(f"The leader sent no append_request to member {o} for 3 ticks. A leader must send at least one "
-                      "every 3 ticks (an empty one is the heartbeat).", "an append_request within 3 ticks", "nothing")
+
+
+def decision_heartbeats(ctx):
+    """Decision: how often the leader sends heartbeats. The leader (member 1) is idle for 100 ticks. Each message
+    arrives after a delay of 0 or 4 ticks, alternately. A follower must never hear nothing for 12 ticks, counting
+    from the election and to the end of the run. Two counted limits per follower: the silence (in ticks) must stay
+    below 12, and the messages sent in the 100 ticks must be at most twice the floor, which the learner computes
+    from the longest period the silence rule allows."""
+    p = kit.Probe(ctx, 1, [1, 2, 3])
+    term, outs = p.elect([2])
+    arrivals = {2: [0], 3: [0]}
+    sent = {2: 0, 3: 0}
+    seen = {2: 0, 3: 0}
+    for t in range(1, HB_TICKS + 1):
+        outs = p.tick()
+        for f in (2, 3):
+            for _ in kit.sends(outs, "append_request", f):
+                delay = 0 if seen[f] % 2 == 0 else HB_DELAY
+                arrivals[f].append(t + delay)
+                seen[f] += 1
+                sent[f] += 1
+    worst = 0
+    for f in (2, 3):
+        a = sorted(arrivals[f])
+        gaps = [y - x for x, y in zip(a, a[1:])] + [HB_TICKS - a[-1]]
+        worst = max(worst, max(gaps))
+    longest_period = HB_SILENCE - 1 - HB_DELAY
+    floor = HB_TICKS // longest_period
+    most = max(sent.values())
+    kit.report("heartbeats sent to one follower in 100 ticks", most, "messages", HB_LIMIT_FACTOR * floor, floor)
+    if worst >= HB_SILENCE:
+        p.bad(f"A follower heard nothing for {worst} ticks. A follower starts an election after {HB_SILENCE} ticks "
+              "without hearing from its leader, so the leader must send more often.",
+              f"a silence below {HB_SILENCE} ticks", f"{worst} ticks")
+    if most > HB_LIMIT_FACTOR * floor:
+        p.bad(f"The leader sent {most} messages to one follower in 100 ticks. The limit is {HB_LIMIT_FACTOR * floor}, "
+              f"twice the floor. A heartbeat every few ticks is more than the silence rule needs.",
+              f"at most {HB_LIMIT_FACTOR * floor} messages", f"{most} messages")
 
 
 def directed(ctx):
@@ -151,6 +193,7 @@ def sim_run(ctx, ids, label, kills, lossy):
 
 
 def run(ctx):
+    decision_heartbeats(ctx)
     directed(ctx)
     sim_run(ctx, [1, 2, 3], "3 members", ["leader"], False)
     sim_run(ctx, [1, 2, 3, 4, 5], "5 members", ["leader", "other", "other"], False)

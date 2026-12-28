@@ -91,12 +91,12 @@ def check(ctx, ridge_cls, index, label, train_xs, train_ys, test_xs, alpha):
                 ols = ridge_cls(alpha=0.0, solver="cholesky").fit(rx_train, ry_train)
                 ols_val = float(ols.predict([rx_test[line_no - 1]])[0])
                 if abs(got_val - ols_val) <= TOL:
-                    hint = " Did you ignore ALPHA (fit plain OLS instead of ridge)?"
+                    hint = " The coefficients do not shrink the way ridge with this ALPHA does."
                 else:
                     no_int = ridge_cls(alpha=alpha, fit_intercept=False, solver="cholesky").fit(rx_train, ry_train)
                     no_int_val = float(no_int.predict([rx_test[line_no - 1]])[0])
                     if abs(got_val - no_int_val) <= TOL:
-                        hint = " Did you omit the intercept term?"
+                        hint = " The predictions are not shifted by the intercept."
             raise Fail(
                 f"`{ran}` printed {got_val:.6f} on line {line_no} for {label}, "
                 f"expected {want_val:.6f} (tolerance {TOL}).{hint}",

@@ -23,8 +23,39 @@ def check_size(db, folder, model, when):
                    f"at most {limit} bytes", f"{size} bytes")
 
 
+
+
+def auto_compact(ctx):
+    """Decision: when to compact on its own. 300 SETs on 40 keys, and no COMPACT command at all. The limit is on
+    disk: the files in DIR must stay within 4 times the live data plus 4096 bytes. A design that never compacts
+    fails it, and a design that compacts a small log fails the stage 3 check that a log only grows."""
+    rng = ctx.rng
+    folder = ctx.tmp / "auto"
+    keys = [f"key{i:02d}" for i in range(40)]
+    script, model, written = [], {}, 0
+    for _ in range(300):
+        key = rng.choice(keys)
+        value = kit.rand_value(rng, 20, 60)
+        script.append(f"SET {key} {value}")
+        model[key] = value
+        written += len(key) + len(value)
+    answers, died = kit.run_script(ctx, folder, script)
+    if died or answers != ["OK"] * len(script):
+        raise Fail("Your program did not answer OK to every SET in a plain run.", "OK for every SET",
+                   " / ".join(sorted(set(answers))) or "no answer")
+    live = sum(len(k) + len(v) for k, v in model.items())
+    limit_size = 4 * live + 4096
+    size = kit.folder_bytes(folder)
+    kit.report("bytes in DIR at the end", size, "bytes", limit_size, live)
+    if size > limit_size:
+        raise Fail(f"After 300 SETs and no COMPACT command, the files in DIR were {size} bytes. The live keys and values "
+                   f"are {live} bytes. Without a COMPACT command the program must compact on its own, before the files "
+                   f"pass {limit_size} bytes.", f"at most {limit_size} bytes", f"{size} bytes")
+
+
 def run(ctx):
     rng = ctx.rng
+    auto_compact(ctx)
     folder = ctx.tmp / "big"
     keys = [f"key{i:02d}" for i in range(40)]
     model = {}
@@ -43,8 +74,6 @@ def run(ctx):
         before = kit.folder_bytes(folder)
         db.expect("COMPACT", "OK")
         after = kit.folder_bytes(folder)
-        if before <= 4 * live_bytes(model) + 4096:
-            raise Fail("Test problem: nothing to compact.")
         check_size(db, folder, model, f"I wrote many versions of {len(keys)} keys ({before} bytes in DIR) and sent COMPACT; "
                                       f"afterwards")
         diff = kit.state_diff(db.state(keys), model)

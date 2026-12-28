@@ -18,7 +18,7 @@ Take two designs. Design A **beats** design B when all of these hold:
 
 If A beats B there is no reason to choose B: A is as cheap and as good, and better in at least one way. A design that nothing beats is worth keeping in the discussion. Two designs with exactly the same joules and rate do not beat each other, so both stay.
 
-In the sample data the manager costs more than three parallel agents and succeeds less often, so the three agents beat the manager. The manager drops out. The three that remain are solo (cheap, rate 0.5), three-parallel (rate 0.8) and the debate (dearest, rate 0.9). None beats another, because each gains in rate what it loses in energy. This is the real choice.
+In the sample data, look at the manager and the three parallel agents. Which one costs more, and which one succeeds more often? Use your beating function on each pair. After that, do the designs that remain each give up something to gain something? If so, that trade-off is the real choice.
 
 ### A target, not a blend
 
@@ -44,18 +44,7 @@ python main.py choose TARGET RESULTS
 2. A line `pick name`: among all designs whose rate is at least TARGET, the one with the lowest joules. On equal joules take the higher rate. If still equal, either is accepted. Consider all designs here, not only the kept ones. If none reach the target, print `pick none`.
 3. A line `sure yes` if the picked design's `low` is at least TARGET, otherwise `sure no`. For `pick none`, print `sure no`.
 
-With the sample file:
-
-```
-python main.py choose 0.8 results.txt
-keep solo
-keep three-parallel
-keep debate-of-three
-pick three-parallel
-sure no
-```
-
-The three parallel agents reach 0.8 at the least energy, but their `low` is 0.584, so we are not sure. With target 0.25 the output is `pick solo` and `sure yes`, because solo's `low` is 0.299. With target 0.95 it is `pick none` and `sure no`.
+Run the command on the sample file with a few targets. For the pick and the sure line, ask: which designs reach the target? Among them, which has the least energy? Then compare that design's `low` with the target. What does a `sure no` tell you about the evidence?
 
 Reuse the stage 12 reader and the range function. Write the beating test as a small function of two designs.
 
@@ -83,6 +72,10 @@ It tells you which designs are worth considering at a given target, on the assum
 - Comparing the target to `high` instead of `low`.
 - Sorting `keep` lines by rate instead of by joules.
 
+## How real systems do it
+
+Many teams do the same thing: they set a quality floor first and then take the cheapest option above it. The trade-off is that someone must choose the target in advance, and a target picked after seeing the results is easy to bend. The sure check is there because the rates come from a small test set. What would you do to check the winner on tasks it has not seen?
+
 ## Explain it back
 
-Why is "the cheapest design that reaches a stated target" a more honest choice than ranking by one blended score? What do you give up by choosing a target?
+Why is "the cheapest design that reaches a stated target" a more honest choice than ranking by one blended score? What do you give up by choosing a target? Why does picking the best of many designs on one small test set flatter the winner?

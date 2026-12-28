@@ -23,6 +23,51 @@ def check_requests(p, outs, term, others):
                       f"{field} = {value}", f"{field} = {b.get(field)} (message: {kit.fmt_body(b)})")
 
 
+FAILOVER_MAX = 20  # decision limit: ticks from the last heartbeat to the first election (see the lesson)
+HB_EVERY = 3       # the leader's heartbeats in the scenario below are sent every 3 ticks
+HB_HELD = {10, 11, 12}  # the 10th, 11th and 12th heartbeats are held back by the network ...
+HB_HOLD = 8             # ... by this many ticks, so nothing arrives for a while, and then three arrive together
+
+
+def heartbeat_scenario(ctx):
+    """Decision: the election timeout. A leader sends a heartbeat every 3 ticks for 40 heartbeats. Three of them are
+    held back by the network (see HB_HELD). The member must not start an election while heartbeats arrive, and it
+    must start one within 20 ticks after the last heartbeat. The floor is the longest silence between two arrivals,
+    plus one tick; the test computes it from the arrivals and prints it."""
+    p = kit.Probe(ctx, 1, [1, 2, 3])
+    beats = []
+    for k in range(1, 41):
+        late = HB_HOLD if k in HB_HELD else 0
+        body = {"kind": "append_request", "term": 1, "leader": 2, "prev_index": 0, "prev_term": 0, "entries": [],
+                "commit": 0}
+        beats.append((HB_EVERY * k + late, body))
+    arrivals = sorted(at for at, _ in beats)
+    floor = max(b - a for a, b in zip(arrivals, arrivals[1:])) + 1
+    by_tick = {}
+    for at, body in beats:
+        by_tick.setdefault(at, []).append(body)
+    last = arrivals[-1]
+    for t in range(1, last + 1):
+        for body in by_tick.get(t, []):
+            p.msg(2, body)
+        if kit.sends(p.tick(), "vote_request"):
+            p.bad(f"The member started an election at tick {t}, while the leader's heartbeats were still arriving. "
+                  "A member that keeps hearing from a leader must not start an election.",
+                  "no vote_request while heartbeats arrive", f"vote_request at tick {t}")
+    used = None
+    for n in range(1, 41):
+        if kit.sends(p.tick(), "vote_request"):
+            used = n
+            break
+    if used is None:
+        p.bad("The member did not start an election within 40 ticks after the last heartbeat.",
+              f"vote_request by tick {FAILOVER_MAX} after the last heartbeat", "no vote_request")
+    kit.report("ticks from the last heartbeat to an election", used, "ticks", FAILOVER_MAX, floor)
+    if used > FAILOVER_MAX:
+        p.bad(f"The member started an election {used} ticks after the last heartbeat. It must start within "
+              f"{FAILOVER_MAX} ticks.", f"at most {FAILOVER_MAX} ticks", f"{used} ticks")
+
+
 def one_cluster(ctx, nid, ids, elections):
     p = kit.Probe(ctx, nid, ids)
     others = [i for i in ids if i != nid]
@@ -35,9 +80,9 @@ def one_cluster(ctx, nid, ids, elections):
     seen = []
     for n in range(1, elections + 1):
         used, outs = p.to_candidate(limit=21)
-        if used < 10:
-            p.bad(f"The member started an election after only {used} ticks. It must wait at least 10 ticks without "
-                  "hearing a leader.", "no vote_request before tick 10", f"vote_request after {used} ticks")
+        if used > FAILOVER_MAX:
+            p.bad(f"The member started an election only after {used} ticks without hearing a leader. The election must "
+                  f"start within {FAILOVER_MAX} ticks.", f"vote_request by tick {FAILOVER_MAX}", f"vote_request at tick {used}")
         seen.append(used)
         if kit.sends(outs) and any(o["type"] == "send" and o["body"].get("kind") != "vote_request" for o in outs):
             p.bad("Only vote_requests are sent when an election starts.")
@@ -52,6 +97,7 @@ def one_cluster(ctx, nid, ids, elections):
 
 
 def run(ctx):
+    heartbeat_scenario(ctx)
     seen = one_cluster(ctx, 1, [1, 2, 3], 12)
     seen += one_cluster(ctx, 4, [1, 2, 3, 4, 5], 8)
     if len(set(seen)) < 2:

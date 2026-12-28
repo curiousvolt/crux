@@ -117,7 +117,7 @@ def check(ctx, index, label, trials):
         t_len = len(rounded[0])
         pop_sr = want_sr * math.sqrt(t_len / (t_len - 1))
         if abs(got_sr - pop_sr) <= TOL:
-            hint = " Did you use ddof=0 instead of ddof=1 for the trial standard deviation?"
+            hint = " The trial standard deviation does not match the sample version."
         raise Fail(
             f"`{ran}` printed sharpe {got_sr:.6f} for {label}, expected {want_sr:.6f}.{hint}",
             want_lines[2],
@@ -126,7 +126,7 @@ def check(ctx, index, label, trials):
     if abs(got_sr0 - want_sr0) > TOL:
         hint = ""
         if want_sr0 > 0.0 and abs(got_sr0) <= TOL:
-            hint = " threshold must include the multiple-testing penalty SR0, not 0."
+            hint = " The threshold is 0 where a penalty for many trials is expected."
         raise Fail(
             f"`{ran}` printed threshold {got_sr0:.6f} for {label}, expected {want_sr0:.6f}.{hint}",
             want_lines[3],
@@ -146,7 +146,7 @@ def check(ctx, index, label, trials):
         if bad_denom > 0.0:
             bad_dsr = NORM.cdf((want_sr - want_sr0) * math.sqrt(t_len - 1) / math.sqrt(bad_denom))
             if abs(got_dsr - bad_dsr) <= TOL:
-                hint = " Use raw kurtosis m4/m2^2, not excess kurtosis (m4/m2^2 - 3)."
+                hint = " The denominator uses a kurtosis that is 3 lower than the raw value."
         raise Fail(
             f"`{ran}` printed dsr {got_dsr:.6f} for {label}, expected {want_dsr:.6f}.{hint}",
             want_lines[4],
@@ -171,8 +171,8 @@ def run(ctx):
     rng = ctx.rng
 
     worked_trials = [
-        [0.0, 0.0, 0.0, 4.0],
-        [-2.0, 0.0, 0.0, 2.0],
+        [0.0, 0.0, 1.0, 4.0],
+        [-2.0, 0.0, 0.0, 3.0],
     ]
 
     tie_trials = [
@@ -200,7 +200,7 @@ def run(ctx):
     ]
 
     cases = [
-        ("the worked example (N=2, T=4)", worked_trials),
+        ("a small example (N=2, T=4)", worked_trials),
         ("tie on highest SR (3 trials, indices 0 and 2 tied -> best must be 0)", tie_trials),
         ("identical SR across all trials (V=0, threshold=0)", all_equal_sr),
         ("fat-tailed skewed returns (N=3, T=15)", fat_tail_trials),
@@ -212,3 +212,39 @@ def run(ctx):
     ]
     for index, (label, trials) in enumerate(cases):
         check(ctx, index, label, trials)
+        check_invariants(ctx, index, label, trials)
+
+
+def printed_dsr(ctx, index, label, trials, tag):
+    rounded = [[float(f"{x:.6f}") for x in row] for row in trials]
+    path = ctx.write(f"inv_{tag}_{index}.txt", format_returns(rounded).encode("utf-8"))
+    lines = ctx.run("dsr", path, about=f"{label} ({tag})").lines()
+    if len(lines) != 5 or not lines[4].startswith("dsr "):
+        return None  # the format check in check() reports this with a clearer message
+    return float(lines[4].split()[1])
+
+
+def check_invariants(ctx, index, label, trials):
+    # The DSR is a probability, so it must lie in [0, 1].
+    value = printed_dsr(ctx, index, label, trials, "base")
+    if value is None:
+        return
+    if not (-1e-6 <= value <= 1.0 + 1e-6):
+        raise Fail(
+            f"`dsr` printed a dsr of {value:.6f} for {label}, which is outside the range 0 to 1 "
+            f"of a probability.",
+            "dsr between 0.000000 and 1.000000",
+            f"dsr {value:.6f}",
+        )
+    # Repeating the same trials adds more trials to the search without changing their spread or the
+    # best Sharpe ratio, so the expected maximum rises and the DSR must not rise.
+    doubled = printed_dsr(ctx, index, label, trials + trials, "doubled")
+    if doubled is None:
+        return
+    if doubled > value + 1e-6:
+        raise Fail(
+            f"`dsr` gave a higher dsr ({doubled:.6f}) for {label} after every trial was listed twice "
+            f"than before ({value:.6f}). More trials must never make the best strategy look more significant.",
+            f"dsr <= {value:.6f} when the same trials are repeated",
+            f"dsr {doubled:.6f}",
+        )

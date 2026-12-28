@@ -52,10 +52,7 @@ Worked examples:
 
 The first row of the Q8_0 weights of the real model has the scale bytes `9f 13`, which is `0x139F` (little-endian). Here e=4 and f=927, so the value is `2^(4-15) * (1 + 927/1024) = 0.00093031`.
 
-**Subnormals** are the case people forget. When `e` is 0 the leading `1 +` disappears, and the exponent stays fixed at `-14` instead of `-15`. There is no hidden leading one. Without this rule, tiny values would be wrong, and `0x03FF` and `0x0400` would not be neighbours. A neat way to write both normal and subnormal values:
-
-- subnormal (`e == 0`): `f * 2^-24`, as `std::ldexp((float)f, -24)`.
-- normal: `(1024 + f) * 2^(e - 25)`, as `std::ldexp((float)(1024 + f), e - 25)`.
+**Subnormals** are the case people forget. When `e` is 0 the leading `1 +` disappears, and the exponent stays fixed at `-14` instead of `-15`. There is no hidden leading one. Without this rule, tiny values would be wrong, and `0x03FF` and `0x0400` would not be neighbours. Write the conversion yourself, and check it against the table above. Subnormal values and normal values must both come out right.
 
 Both are exact in float32, because every half value fits. Infinity and NaN are `e == 31`. You may instead build the float32 bit pattern by shifting bits; either way is fine. Later (stage 7) a processor instruction does the whole conversion. For now, write it by hand: it is short, and it is the best way to understand the format.
 
@@ -84,12 +81,7 @@ weights: -0.0093031, 0.033491, -0.074425, ...
 
 and indeed `llm.exe row MODEL token_embd.weight 0` starts with `-0.00930309296` and `0.0334911346`.
 
-In C++ the block is a plain struct. Name it exactly like this, also because the stage 5 test uses it:
-
-```cpp
-struct BlockQ8_0 { std::uint16_t d; std::int8_t qs[32]; };
-static_assert(sizeof(BlockQ8_0) == 34);
-```
+In C++, make a struct named `BlockQ8_0` with a `std::uint16_t` field `d` and an array of 32 `std::int8_t` values `qs`. Its size must be 34 bytes, so add a `static_assert` that checks it.
 
 A row of `n` weights has `n / 32` blocks, so it takes `n / 32 * 34` bytes. The row length is always a multiple of 32.
 
@@ -138,6 +130,12 @@ A wrong value shows the expected and your text. Too few or too many lines are fa
 - Printing with `%f` or with default `cout` precision instead of `%.9g`.
 - Reading `dims` the wrong way round: the first dimension is the row length.
 
+## How real engines do it
+
+The Q8_0 format in this model file uses the 34-byte block you read: a half-float scale followed by 32 signed bytes. Real code reads the scale with the same half-float rules you just wrote. Smaller formats, such as 4-bit blocks, roughly halve the memory read again, but each weight is rounded more coarsely. That trade-off between memory traffic and accuracy is what the later stages measure.
+
 ## Explain it back
 
 Why does a half float need a special rule when the exponent field is zero, and what does that rule do to `0x03FF`? How many bytes is a block of Q8_0, and how many does a row of 3072 weights take? What is the value of weight 5 of a block with scale `0x139F` and `qs[5] = -16`? Why can you multiply `d * qs[i]` in float32 without any rounding error?
+
+If a format stores 4 bits per weight instead of 8, what would you expect to happen to the memory read per token, and to the rounding error of each weight?

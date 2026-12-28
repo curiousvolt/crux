@@ -1,0 +1,4 @@
+{
+  "fails_stage": "codes",
+  "why": "Forgets to shift when the length grows, so one code can be the start of another (not prefix-free)"
+}

@@ -1,0 +1,4 @@
+{
+  "fails_stage": "timeout",
+  "why": "Always waits 21 ticks, so after the leader stops it starts an election later than the 20 ticks allowed."
+}

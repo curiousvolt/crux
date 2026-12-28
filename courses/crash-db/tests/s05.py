@@ -128,8 +128,34 @@ def random_run(ctx):
     db.kill()
 
 
+TXN_MAX_SYNCS = 3   # decision limit: disk syncs one COMMIT may cost (see the lesson)
+TXN_FLOOR_SYNCS = 1  # the least: one sync makes the whole transaction durable
+
+
+def commit_syncs(ctx):
+    """Count the disk syncs that one COMMIT of three SETs costs. The same script without the transaction is run
+    first, and the difference is the cost of the transaction (startup syncs cancel out)."""
+    def run_and_count(name, script):
+        log = ctx.tmp / f"syncs-{name}.txt"
+        answers, died = kit.run_script(ctx, ctx.tmp / f"txn-{name}", script, sync_log=log)
+        if died or answers != ["OK"] * len(script):
+            wrong = next((c for c, a in zip(script, answers) if a != "OK"), script[len(answers)] if len(answers) < len(script) else None)
+            raise Fail(f"Your program did not answer OK to `{wrong}` in a plain run of commands, so the sync count "
+                       "cannot be measured.", "OK for every command", " / ".join(answers) or "no answer")
+        return sum(1 for line in log.read_text().splitlines() if line.startswith("sync ")) if log.exists() else 0
+    plain = run_and_count("plain", ["SET a 1"])
+    txn = run_and_count("txn", ["SET a 1", "BEGIN", "SET b 2", "SET c 3", "SET d 4", "COMMIT"])
+    used = txn - plain
+    kit.report("disk syncs for one COMMIT of three SETs", used, "syncs", TXN_MAX_SYNCS, TXN_FLOOR_SYNCS)
+    if used > TXN_MAX_SYNCS:
+        raise Fail(f"One COMMIT of three SETs made {used} disk syncs. The limit is {TXN_MAX_SYNCS}. Each sync waits for "
+                   "the disk. Count the syncs your design makes for one COMMIT.",
+                   f"at most {TXN_MAX_SYNCS} syncs", f"{used} syncs")
+
+
 def run(ctx):
     directed(ctx)
+    commit_syncs(ctx)
     random_run(ctx)
     rng = ctx.rng
 

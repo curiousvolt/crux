@@ -52,7 +52,7 @@ The file `unicode_class.hpp` is given. `unicode_class(cp)` returns `kLetter`, `k
 
 **1. Contractions: `(?i:'s|'t|'re|'ve|'m|'ll|'d)`.** An apostrophe followed by `s`, `t`, `m`, `d`, `re`, `ve` or `ll`, in any case. `I'm` is `I` and `'m`. `DON'T` is `DON` and `'T`. The match does not look at what follows: `'sx` starts with the piece `'s`. An apostrophe that matches none of these falls through to the other alternatives.
 
-**2. Letters: `[^\r\n\p{L}\p{N}]?\p{L}+`.** One optional character that is not a newline, letter or number (so a space, a comma, a bracket, a tab), then one or more letters. The optional character is how a word takes its leading space: ` world` is one piece. It is also how punctuation sticks to a word: `Hello,world` gives `Hello` and `,world`, and `(foo` is one piece. If the character before the letters is a letter, a number or a newline, it cannot be the prefix, so the letters start at the current position.
+**2. Letters: `[^\r\n\p{L}\p{N}]?\p{L}+`.** One optional character that is not a newline, letter or number (so a space, a comma, a bracket, a tab), then one or more letters. The optional character is how a word takes its leading space: ` world` is one piece. It is also how punctuation sticks to a word: `Hello,world` gives `Hello` and `,world`, and `(foo` is one piece when no space comes before the `(`. After a space, the space and the `(` form one piece under alternative 4, and `foo` is its own piece. If the character before the letters is a letter, a number or a newline, it cannot be the prefix, so the letters start at the current position.
 
 **3. One digit: `\p{N}`.** Numbers are cut one digit at a time. `12345` is five pieces. A space before a number stays a piece of its own (see alternative 7).
 
@@ -70,7 +70,7 @@ These are real outputs of the reference solution. Each piece is shown in bracket
 
 | Text | Pieces |
 |---|---|
-| `Hello,world (foo` | `[Hello] [,world] [ (foo]` |
+| `Hello,world (foo` | `[Hello] [,world] [ (] [foo]` |
 | `DON'T you'll` | `[DON] ['T] [ you] ['ll]` |
 | `x = 12345` | `[x] [ =] [ ] [1] [2] [3] [4] [5]` |
 | `a   b` | `[a] [  ] [ b]` |
@@ -80,13 +80,11 @@ These are real outputs of the reference solution. Each piece is shown in bracket
 
 In the third row, ` =` is alternative 4 (a space and a symbol). The space before `1` is alternative 7 because a digit is not a symbol. In the fourth, three spaces and `b`: alternative 6 takes two, then alternative 2 takes ` b`.
 
-### Turning it into code
+### Working with code points
 
-For each position `i`, in a loop, compute `end`, the index after the piece, by trying the seven alternatives in order. Write small helpers: `cls(k)` (class of code point `k`, or "none" past the end), `is_newline(k)`. Work on a `std::vector` of code points, each with the byte offset where it starts, so that you can cut the original bytes at the end: `text.substr(byte_start, byte_len)`.
+Work on code points, not bytes. Decode the UTF-8 bytes into code points, keep the byte position where each one starts, and cut the original bytes at the end. A byte below `0x80` is one character. A lead byte starting with `110`, `1110` or `11110` starts a longer character, and the bytes after it start with `10`.
 
-To decode UTF-8: a byte below `0x80` is one character; `110xxxxx` starts a two-byte one, `1110xxxx` a three-byte one, `11110xxx` a four-byte one, and the following bytes are `10xxxxxx`. Collect the payload bits.
-
-Print each piece as two lowercase hex digits per byte, a newline after each piece.
+Print each piece as two lowercase hex digits per byte, with a newline after each piece.
 
 ## Your task
 
@@ -109,6 +107,12 @@ The test compiles your `main.cpp` and runs `llm.exe split` on 19 fixed texts, su
 - Forgetting that the contraction match is case-insensitive.
 - Working on bytes instead of code points. `é` is two bytes but one letter, and a bad cut gives different pieces.
 
+## How real engines do it
+
+Real pre-tokenizers are written as regular expressions, because the rule is short to state and easy to change. GPT-style splitters differ in small ways: GPT-4 groups digits in threes, while Qwen cuts single digits, and the same text then gets different tokens. A different splitter gives different tokens for the same text, and the model was trained on one specific splitter, so the choice comes from the model, not from the engine.
+
 ## Explain it back
 
 Why does the regex have seven alternatives in a fixed order, instead of one rule? For `a   b` with three spaces, which alternative makes each piece, and why does the last space go with `b`? Why does `Hello,world` give `,world` as a piece? What happens to white space at the very end of the text, and what does `(?!\S)` have to do with it?
+
+Why does a model need the same pre-tokenizer it was trained with? What would change in the tokens if a splitter cut digits in threes?

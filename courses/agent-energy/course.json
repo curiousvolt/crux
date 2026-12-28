@@ -44,7 +44,7 @@
           "where": "Read 4.8 for how to define a function that takes values and returns a result."
         }
       ],
-      "hint": "The meter counts millijoules, so divide `after - before` by 1000 to get joules. The idle part is `idle_watts * seconds`. Subtract it, then keep the larger of that result and 0.\n\nHand check: `1000000 1250000 10 24`. The meter rose by 250 J. Idle explains 24 * 10 = 240 J. The answer is 10.0. For `5000 5800 2 24` the meter rose 0.8 J, idle is 48 J, so the answer is 0.",
+      "hint": "Start with the units. What unit is the counter in, and what unit should the answer be in? How many joules does the idle power use during the call? Subtract that from the energy the meter shows. Which number must the answer never go below?\n\nHand check: try `1000000 1250000 10 24` and `5000 5800 2 24`. Work out each answer by hand first: how much of the rise is idle energy? Then compare with your program.",
       "solution_files": [
         "measure.py"
       ]
@@ -84,7 +84,7 @@
           "where": "Read 4.2 for looping over a range of numbers or lines to build a sum."
         }
       ],
-      "hint": "For `exact`, loop j from 1 to C and add `P + j - 1` each time. For `formula`, compute `P*C + C*C/2` with no loop. Keep the formula in its own function, since later stages call it.\n\nHand check: P = 3, C = 2. The loop adds 3 and 4, giving 7. The formula gives 3*2 + 2*2/2 = 8.",
+      "hint": "For `exact`, think about which tokens token j looks back at, and how you would add those counts up one token at a time. For `formula`, the expression is in the lesson. What kind of division could lose the half in C*C/2? Put the formula in its own function, since later stages call it.\n\nHand check: try P = 3, C = 2. Count the looks by hand, one token at a time, and compare with the formula. Which step of your loop gives the smaller number?",
       "solution_files": [
         "energy.py"
       ]
@@ -101,7 +101,7 @@
         {
           "title": "Wu et al., Prefill, Decode, and Context: A Measured Energy Law for Agentic LLM Serving (NeurIPS 2026 workshop listing)",
           "url": "https://neurips.cc/virtual/2026/170701",
-          "where": "Read the abstract: a per-call energy model with a prefill term, a decode term and a KV-cache context term, and the remark that a decode token costs hundreds of times a prefill token at batch size 1."
+          "where": "Read the abstract: a per-call energy model with a prefill term, a decode term and a KV-cache context term, and the remark that a decode token costs about 335 times a prefill token on its prefix-cached grid (about 115 to 120 times at uncached batch size 1)."
         },
         {
           "title": "Hugging Face Transformers, KV cache (Cache strategies)",
@@ -124,7 +124,7 @@
           "where": "See json.load, which reads a JSON file into a dictionary."
         }
       ],
-      "hint": "Read the three rates from the JSON. Prefill is `eP*P`. Decode is `eC*C`. Context is `eKV*K`, where K is the stage 2 formula `P*C + C*C/2`, not the exact sum. Total is the three added. Print the four lines in the stated order.\n\nHand check with the sample rates, P = 10, C = 4: K = 10*4 + 8 = 48. Prefill 0.16, decode 21.5, context 48 * 1.7e-5 = 0.000816, total 21.660816.",
+      "hint": "Which key in the JSON holds each rate, and with which capital letters? Which of the three parts needs the stage 2 function, and should it use the exact count or the formula? What do you add up to get the total? Print the four lines in the stated order.\n\nHand check with the sample rates: try P = 10, C = 4. Work out K, then the context line and the total by hand, and compare with your program.",
       "solution_files": [
         "energy.py"
       ]
@@ -164,7 +164,7 @@
           "where": "Look up sum(), max() with its key argument, sorted() and abs(), which cover most of the arithmetic in these stages."
         }
       ],
-      "hint": "Go through the lines one at a time. For each call add 1 to the call count, add P to the prompt total, add C to the completion total, and add that call's own `P*C + C*C/2` to reads. Only after the loop work out `total = eP*prompt + eC*completion + eKV*reads`.\n\nHand check: calls `100 10` and `10 100`. Reads are 1050 + 6000 = 7050. Working from the totals (110 and 110) would give 18150, which is wrong.",
+      "hint": "Go through the lines one at a time. Which totals can you add up straight from the lines, and which quantity must be worked out for each call? Where in your loop should the stage 2 function be called? Only after the loop, how do the three rates combine the four quantities into the total?\n\nHand check: try the calls `100 10` and `10 100`. Add up the reads call by call, then from the totals. Why does the second method give a different answer?",
       "solution_files": [
         "energy.py"
       ]
@@ -204,7 +204,7 @@
           "where": "Read why 0.1 cannot be stored exactly in binary, which explains digits such as 14.959999999999999 in printed results."
         }
       ],
-      "hint": "Least squares leads to three equations, one per rate. Make a table with 3 rows and 4 columns. Entry at row i, column j (columns 1 to 3) is the sum over all records of column i times column j, where the columns are P, C and K. The fourth entry of row i is the sum over records of column i times E. Solve that table by elimination, swapping in the largest pivot, then back-substitute.\n\nTo bring columns to a similar size, divide each column of P, C, K by its largest value before building the table. After solving, divide each answer by the largest value of its own column to get the real rate.\n\nHand check, unscaled, for the four sample records `1000 100 105000 555.285`, `2000 200 420000 1114.14`, `500 400 280000 2162.76`, `4000 50 201250 336.17125`: row 1 of the table is 21250000, 900000, 1890000000 and 5209630. The final rates are 0.016, 5.375 and 1.7e-5.",
+      "hint": "Think about the three unknowns and what the least-squares condition says about each one. How many equations do you need, and what goes in each entry of the table? Some columns are much larger than others. What happens to a tiny number in a subtraction with a huge one? If you scale a column, how do you undo the scaling on the answer? Solve by elimination with the largest pivot, then back-substitute.\n\nHand check with the four sample records: after you fit, put the three rates back into one record and see whether the prediction is close to E.",
       "solution_files": [
         "fit.py"
       ]
@@ -244,7 +244,7 @@
           "where": "Look up sum(), max() with its key argument, sorted() and abs(), which cover most of the arithmetic in these stages."
         }
       ],
-      "hint": "For each record the prediction is `eP*P + eC*C + eKV*K`. The error in percent is `abs(prediction - E) / E * 100`. Sort the errors and take the middle one; for an even count take the mean of the two middle ones. For r2, add up `(E - prediction)^2` over the records, add up `(E - meanE)^2`, divide the first by the second and subtract from 1.\n\nHand check with the sample rates and records `1000 100 105000 600`, `2000 200 420000 1100`, `500 400 280000 2200`, `4000 50 201250 330`: sorted errors are 1.2855, 1.6927, 1.8701, 7.4525, so the median is about 1.7814. The two sums are about 3624.27 and 2045675, so r2 is about 0.99823.",
+      "hint": "For one record, what is the prediction from the rates and the record's columns? Relative to what is the error in percent, and should it keep its sign? How do you find the median of an even count of errors? For r2, which two sums do you need, and what does each one measure?\n\nHand check with the sample rates and records: work out the error of each record by hand, sort them, and find the median. Then compare with your program.",
       "solution_files": [
         "fit.py"
       ]
@@ -275,7 +275,7 @@
         },
         {
           "title": "Anthropic, How we built our multi-agent research system",
-          "url": "https://www.anthropic.com/engineering/multi-agent-research-system",
+          "url": "https://www.anthropic.com/research/multi-agent-research-system",
           "where": "Read 'Benefits of a multi-agent system': agents use about 4 times the tokens of chat and multi-agent systems about 15 times, which is why call lists matter."
         },
         {
@@ -284,7 +284,7 @@
           "where": "Read 4.8 for how to define a function that takes values and returns a result."
         }
       ],
-      "hint": "Start with `prompt`. Repeat `steps` times: record the pair `(current prompt, step_tokens)`, then add `step_tokens + tool_tokens` to the current prompt. After the loop record one last pair `(current prompt, answer_tokens)`. With `steps` equal to 0 the loop does nothing and you print only the last pair.\n\nHand check: prompt 100, 2 steps, 10 step tokens, 20 tool tokens, 5 answer tokens gives `100 10`, `130 10`, `160 5`.",
+      "hint": "What does the history look like before the first call, and what does it gain after each step? Which tokens does the model write, and which come back from the tool? Does the answer call write the same number of tokens as a step? What should your code print when `steps` is 0?\n\nHand check: prompt 100, 2 steps, 10 step tokens, 20 tool tokens, 5 answer tokens. Write the call list on paper, one line per call, and compare with your program.",
       "solution_files": [
         "agent.py"
       ]
@@ -324,7 +324,7 @@
           "where": "Read the section 'Iterative generation' for how a chat keeps a cache so it does not reprocess the whole history each turn."
         }
       ],
-      "hint": "Keep the previous call's prompt, starting at 0. For each call, `hit` is the previous prompt, `new` is this prompt minus the previous prompt, and then this prompt becomes the previous one. The first call therefore has hit 0.\n\nFor energy: prefill is `eP_new*new + eP_hit*hit`, decode is `eC*C`, and context is `eKV*K` with K from `P = new + hit`. Sum each over the calls.\n\nHand check: prompt 100, 2 steps, 10, 20, 5 gives `100 0 10`, `30 100 10`, `30 130 5`. Energy with the sample rates: prefill 7.41, decode 134.375, context 0.0546125, total 141.8396125.",
+      "hint": "For each call, which part of its prompt was already read by the call before it? How would you keep track of the previous prompt from one call to the next, and what should it be for the first call? For energy, which rate goes with the new tokens and which with the hit tokens? Which prompt length does K use: new tokens only, or new plus hit?\n\nHand check: prompt 100, 2 steps, 10, 20, 5. Write the split calls by hand, using the hit as the previous prompt. Compare with your program.",
       "solution_files": [
         "agent.py"
       ]
@@ -345,7 +345,7 @@
         },
         {
           "title": "Anthropic, How we built our multi-agent research system",
-          "url": "https://www.anthropic.com/engineering/multi-agent-research-system",
+          "url": "https://www.anthropic.com/research/multi-agent-research-system",
           "where": "Read 'Benefits of a multi-agent system' for the quoted token use of agents and multi-agent systems compared with chat."
         },
         {
@@ -364,7 +364,7 @@
           "where": "Read 4.8 for how to define a function that takes values and returns a result."
         }
       ],
-      "hint": "First write one helper that gives the calls of a single growing conversation for a start prompt and a final completion size (stage 7 then stage 8). Every design is built from it.\n\n- parallel: the helper N times, then one all-new call `(prompt + N*answer, 0, answer)`.\n- debate: for each agent, the helper with final size M, then R extra calls that each write M and read the previous prompt plus N*M; then one all-new call `(prompt + N*M, 0, answer)`.\n- manager: keep a manager prompt. Each round add a manager call writing N*M, then N copies of the helper with start `prompt + M`, then grow the manager prompt by `N*M + N*answer`. After the last round add one call writing `answer`.\n\nHand check (prompt 100, 1 step, 10, 20, 5; N = 2, R = 1, M = 4), manager: `100 0 8`, `18 100 5`, and the worker lines `104 0 10`, `30 104 5` twice. Debate gives 7 calls with token sum 885.",
+      "hint": "Start with one helper: given a start prompt and the size of the last answer, return the calls of one growing conversation, using your stage 7 and 8 code. Then, for each topology, ask how many conversations it has (one per agent, one shared manager conversation, or none), and which prompt and completion each call gets. Build one topology, test it against the small example, then add the next.\n\nHand check (prompt 100, 1 step, 10, 20, 5; N = 2, R = 1, M = 4): write the manager's first call by hand, and count the calls and tokens for the debate design. Compare with your program.",
       "solution_files": [
         "designs.py"
       ]
@@ -391,7 +391,7 @@
         {
           "title": "Wu et al., Prefill, Decode, and Context: A Measured Energy Law for Agentic LLM Serving (NeurIPS 2026 workshop listing)",
           "url": "https://neurips.cc/virtual/2026/170701",
-          "where": "Read the abstract: at batch size 1 a decode token costs about 335 times a prefill token, that falls to about 3.3 under batching, and the KV-context term does not shrink with batch size."
+          "where": "Read the abstract: a decode token costs about 335 times a prefill token on the prefix-cached grid and about 115 to 120 times at uncached batch size 1. Under batching (batch sizes 64 to 128) the ratio falls to about 3.3, and the KV-context term does not shrink with batch size."
         },
         {
           "title": "Hugging Face Transformers, KV cache (Cache strategies)",
@@ -404,7 +404,7 @@
           "where": "Read why 0.1 cannot be stored exactly in binary, which explains digits such as 14.959999999999999 in printed results."
         }
       ],
-      "hint": "Work out the stage 8 prefill, decode and context for the calls. Look up `eC(B)` and `eC(1)` in the table (the second column, keyed by the first). Multiply only decode by `eC(B) / eC(1)`. Total is the three added. Shares are `part / total * 100`, or 0 for all if the total is 0. If B is not a key in the table, exit with a nonzero code.\n\nHand check with the sample table, B = 8: the factor is 0.68 / 5.03. On the sample agent decode drops from 6181.25 to about 835.64, and the total becomes about 1275.58.",
+      "hint": "Which of the three parts should change when the batch grows, and which should stay the same? Find eC(1) and eC(B) in the table. Should the decode part go up or down when B grows? What do the shares divide by, and what should they be when the total is 0? What should the program do when B is not a key in the table?\n\nHand check with the sample table and B = 8: work out the new decode part by hand from the two table rows, then compare the total with your program.",
       "solution_files": [
         "compare.py"
       ]
@@ -425,7 +425,7 @@
         },
         {
           "title": "Anthropic, How we built our multi-agent research system",
-          "url": "https://www.anthropic.com/engineering/multi-agent-research-system",
+          "url": "https://www.anthropic.com/research/multi-agent-research-system",
           "where": "Read 'Benefits of a multi-agent system': multi-agent systems use about 15 times the tokens of chat, so only high-value tasks justify them."
         },
         {
@@ -444,7 +444,7 @@
           "where": "Read the kilowatthour entry: one kilowatt kept up for one hour, which is the same idea as the watt-hour column in this course."
         }
       ],
-      "hint": "For each design in the plan: get its calls with the stage 9 function and the plan's shape, get the energy with the stage 10 function and the plan's batch, count the calls, and sum `new + hit + C` for the tokens. Divide joules by 3600 for wh. Sort by joules, and set `times = joules / cheapest joules`.\n\nHand check with the sample files and batch 1: solo has 6 calls, 27400 tokens and 6621.19125 joules, so wh is about 1.8392 and times is 1.0. three-parallel has 19 calls and about 3.35 times.",
+      "hint": "For each design, which functions from the earlier stages do you need, and in what order? What exactly goes into the token count: are new, hit and C all included? Which design has the fewest joules, and what should `times` be for it? Sort the lines before you print them.\n\nHand check with the sample files and batch 1: count the solo calls and tokens by hand, then work out its watt-hours. Compare with your program.",
       "solution_files": [
         "compare.py"
       ]
@@ -470,7 +470,7 @@
         },
         {
           "title": "Anthropic, How we built our multi-agent research system",
-          "url": "https://www.anthropic.com/engineering/multi-agent-research-system",
+          "url": "https://www.anthropic.com/research/multi-agent-research-system",
           "where": "Read 'Effective evaluation of agents': the authors started with about 20 queries representing real usage, a small set that shows why a range matters."
         },
         {
@@ -484,7 +484,7 @@
           "where": "Look up sum(), max() with its key argument, sorted() and abs(), which cover most of the arithmetic in these stages."
         }
       ],
-      "hint": "Per line: `rate = passed / total`. Then, with `z = 1.96` and `n = total`: `shrink = 1 + z*z/n`, `centre = (rate + z*z/(2*n)) / shrink`, `half = z * sqrt(rate*(1-rate)/n + z*z/(4*n*n)) / shrink`, `low = max(0, centre - half)`, `high = min(1, centre + half)`. `joules_per_correct` is `joules / rate`, or the word `none` when `passed` is 0.\n\nHand check: 16 of 20 gives shrink 1.19208, centre 0.75166, half 0.16768, so low 0.584 and high 0.919. With 10 of 20 and 6621 joules, rate 0.5 and 13242 per correct.",
+      "hint": "Use the Wilson formula from the lesson with z = 1.96 and n = total. Which part of it moves the centre towards one half, and where does the z*z/(4*n*n) term go? Should the ends be clamped? For joules_per_correct, what do you divide by, and what should you print when no task passed?\n\nHand check: work the Wilson range for 16 of 20 on paper with the formula, and compare with your program. With 10 of 20 and 6621 joules, divide the joules by the rate. Does your answer make sense?",
       "solution_files": [
         "choose.py"
       ]
@@ -515,7 +515,7 @@
         },
         {
           "title": "Anthropic, How we built our multi-agent research system",
-          "url": "https://www.anthropic.com/engineering/multi-agent-research-system",
+          "url": "https://www.anthropic.com/research/multi-agent-research-system",
           "where": "Read 'Benefits of a multi-agent system': it says multi-agent systems burn through tokens fast and make economic sense only for high-value tasks, a reason to choose by target."
         },
         {
@@ -524,7 +524,7 @@
           "where": "Look up sum(), max() with its key argument, sorted() and abs(), which cover most of the arithmetic in these stages."
         }
       ],
-      "hint": "Write `beats(a, b)`: a's joules are no higher, a's rate is no lower, and the two (joules, rate) pairs are not identical. A design is kept if no other design beats it. Print the kept ones sorted by joules, then by higher rate.\n\nFor the pick, go through all designs sorted by joules (higher rate first on ties) and take the first whose rate is at least TARGET, or `none`. Print `sure yes` if that design's Wilson `low` is at least TARGET, else `sure no`.\n\nHand check with the sample results: target 0.8 keeps solo, three-parallel and debate-of-three (the manager is beaten by three-parallel), picks three-parallel, and prints `sure no` because its low is 0.584.",
+      "hint": "Think about when one design beats another, using the rule in the lesson. Which comparisons make two identical designs both survive? For the keep lines, which other designs must you compare each one against? For the pick, which designs reach the target, and how do you break a tie on joules? For the sure line, which end of the picked design's range should you check?\n\nHand check with the sample results: write down which designs beat which, then the pick for target 0.8, and what the low of that pick says. Compare with your program.",
       "solution_files": [
         "choose.py"
       ]

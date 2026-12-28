@@ -25,7 +25,7 @@ Start with a smaller case that has only one rate. Say energy is `rate * x`, and 
 
 So the rate is 28.5 / 14, about 2.036. Try 2.0 and 2.1 and check that both give a larger sum of squared errors.
 
-With three rates the recipe is the same, used three times. Multiply every record by its P and add up: that is the first equation. Then do it with C, and then with K. In the first equation, the number in front of `eP` is the sum of P*P over all records, and the number in front of `eC` is the sum of P*C. Write out the rest the same way. That gives you a table of 3 rows with 4 numbers each. The reading list has pages on least squares and on normal equations if you want to see why the recipe works.
+With three rates the same idea gives three equations. Ask what the condition says when you use the P column, then the C column, then the K column. Which pair of columns goes into each entry of the table, and which column goes with the right-hand side? Once you know, you have a table of 3 rows with 4 numbers each. The reading list has pages on least squares and on normal equations if you want to see why the idea works.
 
 ### Solving three equations
 
@@ -37,13 +37,13 @@ Here is a small system to work by hand:
 2x + 5y + 2z = 18
 ```
 
-Work in steps, the way you would on paper:
+Work it by hand, one step at a time. What can equation 1 let you remove from the other two?
 
-1. Use equation 1 to remove x from the others. Equation 2 minus 2 times equation 1 gives `y + 3z = 11`. Equation 3 minus equation 1 gives `4y + z = 11`.
-2. Use the new equation 2 to remove y from equation 3. Subtract 4 times `y + 3z = 11` from `4y + z = 11`. This leaves `-11z = -33`, so z = 3.
-3. Go back up. From `y + 3z = 11`, y = 11 - 9 = 2. From equation 1, 2x = 7 - 2 - 3 = 2, so x = 1.
+1. Use equation 1 to remove x from equations 2 and 3. What do you get when you subtract the right multiples of equation 1?
+2. Use the new equation 2 to remove y from equation 3. Which multiple of `y + 3z = 11` removes y, and what is left for z?
+3. Go back up. Use z to find y, then use y and z in equation 1 to find x.
 
-Check in the original: 4 + 6 + 15 = 25 and 2 + 10 + 6 = 18. Correct.
+Check your answers by putting them back into the original three equations. Do all three hold?
 
 One detail. If the number you divide by at some step is zero, swap that row with a lower one. It is safest to swap in the row with the largest number, because dividing by a tiny number magnifies rounding errors. Write this as a function that takes a table of 3 rows and 4 columns (three factors and a right-hand side) and returns the three answers.
 
@@ -51,7 +51,7 @@ One detail. If the number you divide by at some step is zero, swap that row with
 
 K can be a billion while C is a few thousand. In the table you build, entries come from multiplying columns together, so some entries are around 10^18 and others around 10^6. A computer stores a number with about 16 significant digits, so when a huge number and a small one are mixed in one subtraction, the small one can vanish. Try `1e16 + 1 == 1e16` in Python: it prints `True`.
 
-The fix is to divide each column of the records by its largest entry before you build the table, so every value is between 0 and 1. Solve with those. Then work out how to turn the three answers back into rates for the original columns. A hint for the check: if you divided K by 1000 and you find a rate, that rate is for a unit of K that is 1000 times larger, so it comes out 1000 times bigger than the real rate.
+One way to fix this is to scale each column of the records before you build the table, so that every value is between 0 and 1. What does that scaling do to the answers, and how would you turn them back into rates for the original columns? A hint for the check: if you divided K by 1000 and you find a rate, that rate is for a unit of K that is 1000 times larger, so it comes out 1000 times bigger than the real rate.
 
 On our test sizes a solver that swaps rows may survive without this step. It is cheap insurance, and a good habit for any least-squares code.
 
@@ -82,9 +82,9 @@ Example. These four records were made from the rates 0.016, 5.375 and 1.7e-5 wit
 4000 50 201250 336.17125
 ```
 
-The answer is those rates, with tiny rounding differences such as `0.016000000000000205`.
+Your three rates should match the exact answer to within rounding. How close can you check that for your own output?
 
-Steps, in order: read the records as decimals; find the largest entry of each of the three columns and divide by it; build the 3 by 4 table; solve it with your function; undo the shrinking by dividing each answer by the number you divided its column by; print.
+Ask yourself, in order: how will you read the records? Which numbers do you divide by before you build the table, and how big is the table? After solving, how do you get back to the real rates? Then print the three rates.
 
 ## How it is tested
 
@@ -96,6 +96,10 @@ The test gives your command record files of the kind described above, with noise
 - Building the table from sums of columns rather than sums of products of columns.
 - Forgetting to undo the shrinking, or undoing it the wrong way round.
 - Dividing by a zero pivot without swapping rows.
+
+## How real systems do it
+
+NumPy's lstsq documentation (read for this course) solves the same kind of problem with a library routine. It treats singular values below a cut-off, set by rcond, as zero, so a real solver also decides how small a number counts as zero. Check your solver against a case with a known answer.
 
 ## Explain it back
 

@@ -1,4 +1,4 @@
 {
   "fails_stage": "sync",
-  "why": "Opens the log again for every record and syncs twice per write: safe, but about half as fast as it needs to be"
+  "why": "Opens the log again for every record and syncs twice per write, so one SET costs two disk syncs. Safe, but the limit is one sync per SET."
 }

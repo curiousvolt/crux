@@ -1,0 +1,4 @@
+{
+  "fails_stage": "mpsc",
+  "why": "The position counters are not aligned to a cache line of their own, so producers and the consumer share lines"
+}

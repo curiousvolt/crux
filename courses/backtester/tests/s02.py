@@ -88,18 +88,18 @@ def check(ctx, index, label, text_values):
             continue
         hint = ""
         if key == "max_drawdown" and abs(got[key] + want[key]) <= TOL and want[key] > 0:
-            hint = " max_drawdown must be a POSITIVE fraction of the running peak."
+            hint = " The value has the right size but the opposite sign."
         elif key == "volatility" and want[key] > 0:
             n = len(equities) - 1
             if abs(got[key] - want[key] * math.sqrt((n - 1) / n)) <= 0.0001:
-                hint = " Did you use ddof=0 instead of ddof=1 (statistics.stdev)?"
+                hint = " The value is too small by a factor of sqrt((n - 1) / n), where n is the number of returns."
             elif abs(got[key] - want[key] / math.sqrt(252.0)) <= 0.0001:
-                hint = " Did you forget to multiply volatility by sqrt(252)?"
+                hint = " The value is sqrt(252) times too small."
             elif abs(got[key] - want[key] * math.sqrt(252.0)) <= 0.0001:
-                hint = " Annualize volatility by sqrt(252), not 252."
+                hint = " The value is sqrt(252) times too large."
         elif key == "sharpe" and want[key] != 0:
             if abs(got[key] - want[key] / math.sqrt(252.0)) <= 0.0001:
-                hint = " Did you forget to multiply sharpe by sqrt(252)?"
+                hint = " The value is sqrt(252) times too small."
         raise Fail(
             f"`{ran}` returned the wrong `{key}` for {label}: "
             f"expected {want[key]:.6f}, got {got[key]:.6f}.{hint}",
@@ -137,5 +137,32 @@ def run(ctx):
         ("random 252-point curve (one trading year)", gen_equity(rng, 252, rng.uniform(1000, 10000), -0.03, 0.035)),
         ("random 500-point curve", gen_equity(rng, 500, rng.uniform(100, 2000), -0.04, 0.042)),
     ]
+    # Invariant first: returns, Sharpe, volatility and drawdown are all relative, so scaling every equity value
+    # by the same positive factor must not change any of the four printed numbers.
+    for index, (label, values) in enumerate(cases[:1] + cases[9:10] + cases[13:14]):
+        check_scale_invariance(ctx, index, label, values)
+
     for index, (label, values) in enumerate(cases):
         check(ctx, index, label, values)
+
+
+def check_scale_invariance(ctx, index, label, values):
+    scale = 3.7
+    base_path = ctx.write(f"scale_base_{index}.txt", ("\n".join(values) + "\n").encode("utf-8"))
+    scaled_values = [repr(float(v) * scale) for v in values]
+    scaled_path = ctx.write(f"scale_scaled_{index}.txt", ("\n".join(scaled_values) + "\n").encode("utf-8"))
+    base_lines = ctx.run("metrics", base_path, about=f"{label} (scale check, original)").lines()
+    scaled_lines = ctx.run("metrics", scaled_path, about=f"{label} (scale check, scaled)").lines()
+    if len(base_lines) != 4 or len(scaled_lines) != 4:
+        return  # the format check in check() reports these problems with a clearer message
+    for base_line, scaled_line in zip(base_lines, scaled_lines):
+        key = base_line.split()[0]
+        base_v = float(base_line.split()[1])
+        scaled_v = float(scaled_line.split()[1])
+        if abs(base_v - scaled_v) > TOL:
+            raise Fail(
+                f"`metrics` gives a different `{key}` when every equity value is multiplied by {scale} "
+                f"for {label}: {base_v:.6f} before, {scaled_v:.6f} after.",
+                f"{key} {base_v:.6f} in both runs",
+                f"{key} {scaled_v:.6f} after scaling",
+            )

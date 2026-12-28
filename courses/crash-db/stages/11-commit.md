@@ -47,18 +47,18 @@ And here is the order of events for a single SET in a cluster of 3, again from a
 {"type": "status", "id": 2, "role": "follower", "term": 1, "leader": 1, "last_index": 1, "commit": 0}
 ```
 
-The follower had the entry but did not yet know it was committed. After the next heartbeat, within 3 ticks, the message carried `"commit": 1`, and the follower's status became `"commit": 1` too.
+The follower had the entry but did not yet know it was committed. After the next heartbeat, the message carried `"commit": 1`, and the follower's status became `"commit": 1` too.
 
 ## Your task
 
-1. Leader: after each `ok` true `append_reply` of your term, work out the highest index that a majority has (counting yourself with your whole log). If its entry has your current term and it is above your `commit`, set `commit` to it. Send `commit` in every `append_request`.
-2. Follower: on a valid `append_request`, set `commit` to the larger of the old `commit` and `min(body.commit, prev_index + len(entries))`. Only after the consistency check passed.
-3. After any change of `commit`, apply entries `applied + 1` up to `commit` in order, each once, to the store. Keep the store in a small class of its own, for example in `machine.py`.
-4. The leader replies `{"type": "reply", "id": ID, "ok": true, "value": V}` for each request whose entry has just been applied. It does not reply earlier.
-5. If a leader steps down while requests are waiting, answer them `ok` false with the new leader's id or `null`. The client will try again; `ok` false never promises that the request did not happen, which stage 13 handles.
-6. A request to a member that is not the leader still gets `ok` false with its idea of the leader.
+1. The leader moves its `commit` up when a majority has an entry of its current term, counting its own log. The leader sends its `commit` in every `append_request`.
+2. A follower sets its `commit` from a valid `append_request`, as the larger of its old `commit` and `min(body.commit, prev_index + len(entries))`. This happens only after the consistency check of stage 10 has passed.
+3. Whenever `commit` moves, the entries that are committed but not yet applied are applied in order, each exactly once, to the store. Keep the store in a small class of its own, for example in `machine.py`.
+4. The leader replies `{"type": "reply", "id": ID, "ok": true, "value": V}` for each request whose entry has just been applied. It never replies before that.
+5. If a leader steps down while requests are waiting, they are answered `ok` false with the new leader's id or `null`. The client will try again. `ok` false does not promise that the request did not happen, which stage 13 handles.
+6. A request sent to a member that is not the leader gets `ok` false with that member's idea of the leader.
 7. `status` shows the `commit` number.
-8. After a restart, `commit` and the store start empty. That is for stage 12.
+8. After a restart, `commit` and the store start empty. That is handled in stage 12.
 
 ## How it is tested
 
@@ -73,6 +73,10 @@ The test sends requests to leaders in clusters of 3 and 5, with lost, late and r
 - Replying before applying.
 - Answering GET from the dictionary without the log.
 
+## How real systems do it
+
+Right after a new leader is elected, the Raft paper has it commit a blank no-op entry of its own term. That one entry commits everything before it, so the cluster does not wait for the next client write. Reads in real systems often skip the log for speed, using ReadIndex or leases, which confirm leadership without writing an entry. This course sends GET through the log, which is slower but simple to reason about. The trade-off is latency against the simplicity of one ordered history.
+
 ## Explain it back
 
-Why can a follower safely commit only up to `prev_index + len(entries)`? Why is a majority enough to call an entry safe? What problem does the current-term rule remove?
+Why can a follower safely commit only up to `prev_index + len(entries)`? Why is a majority enough to call an entry safe? What problem does the current-term rule remove? What would the blank no-op entry fix that this course leaves open, and what does it cost to read through the log?

@@ -52,7 +52,8 @@ def run(ctx):
 
     # things that must be refused: the answer starts with ERR, nothing changes, the program keeps running
     bad = ["SET", "SET onlykey", "GET", "DEL", "FOO", "FOO bar baz", "GET a b", "DEL a b", "SET bad/key 1",
-           "SET bad:key 1", "GET bad/key", "HELLO", "SET " + "k" * 101 + " v", "GET " + "k" * 101]
+           "SET bad:key 1", "GET bad/key", "HELLO", "SET " + "k" * 101 + " v", "GET " + "k" * 101,
+           "", "SET a  b", "SET a b ", "SET v " + "x" * 1001]  # an empty line, a value with a leading or trailing space, a value of 1001 characters
     for line in bad:
         db.expect_err(line)
     db.expect("GET a", "VALUE b")  # nothing changed

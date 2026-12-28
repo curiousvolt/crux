@@ -8,13 +8,7 @@ llm.exe generate MODEL N      (prompt text on stdin)
 
 It tokenizes the prompt (special tokens such as `<|im_start|>` are parsed into their ids, as in stage 4), runs it through the model, and then keeps choosing the most likely next token, up to `N` tokens. It prints the **ids on one line**, separated by spaces. Generation ends early at a stop token, and the stop token itself is not printed.
 
-For `The capital of France is` and `N = 12` the reference prints
-
-```
-12095 13 576 6722 315 15344 374 21718 13 576 6722 315
-```
-
-which is ` Paris. The capital of Italy is Rome. The capital of`.
+For `The capital of France is` and `N = 12` the first five ids the reference prints are `12095 13 576 6722 315`. After that the two best choices are close in score, so the later ids can differ between machines. The test does not compare them.
 
 To make this fast enough to use, you also build the real **key-value cache** into the model: the new token is run alone, and the earlier ones are never recomputed.
 
@@ -76,7 +70,7 @@ To read the output as text, turn the ids back into bytes with the decode functio
 
 For 4 prompts picked at random from 8 (plain text, code, and chat turns like `<|im_start|>user\nName three primary colors.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n`), the test runs `generate MODEL 32` and checks:
 
-1. **Your cache agrees with no cache.** The output must have at most 32 ids and no stop token. Then the test runs your `logits` command over prompt plus your generated tokens, all at once. Each generated token must be the top token of that run, unless your own top two logits are within 0.3 of each other. If you rotate with the wrong position or read the wrong cache rows, this check fails first. Let `logits`, `generate` and `chat` share one `forward` function: if a batch of tokens and a single token are added up in a different order, the hidden state moves by a percent or two, which can flip a close call.
+1. **Your cache agrees with no cache.** The output must have at most 32 ids and no stop token. Then the test runs your `logits` command over prompt plus your generated tokens, all at once. Each generated token must be the top token of that run, unless your own top two logits are within 0.3 of each other. If you rotate with the wrong position or read the wrong cache rows, this check fails first. Let `logits`, `generate` and `chat` share one `forward` function: if a batch of tokens and a single token are added up in a different order, the sums change by about one part in ten million, which can flip a very close call.
 2. **llama.cpp, step by step.** The test starts `llama-server` (pinned release b13171) and asks it for its own greedy tokens for the same prompt, with the log-probabilities. It feeds llama.cpp's tokens through your `logits`. At every step where llama.cpp's top two log-probabilities are at least 0.6 apart, your top token must be the same as llama.cpp's. Across the 4 prompts at least 30 such steps must be compared.
 3. **llama.cpp, whole text.** Your generated ids are compared with llama.cpp's from the start. A difference is forgiven only at the first step where llama.cpp's gap is below 0.6, and the comparison stops there. A difference anywhere else fails, and so does stopping at a different place when llama.cpp was sure.
 
@@ -93,6 +87,12 @@ Finally, there is a timing rule for the cache. The test gives a prompt of about 
 - **Cache not reset.** If one process handles one prompt, this is fine. If you reuse the model for a second prompt, truncate the cache.
 - **Blaming a near tie.** The test already forgives gaps under 0.6. If you fail at a larger gap, the difference is real. The usual cause is a small bug that stage 9 and 10 let through, such as a wrong rotary position for later tokens.
 
+## How real engines do it
+
+llama.cpp keeps the key-value cache in 16-bit floats by default, which halves its memory. The cost is a small rounding change in every stored key and value, which is why two engines can pick different tokens at near ties. Some servers split the cache into fixed-size blocks, so memory is handed out in units instead of one long reservation per request. This is the idea behind paged attention (vLLM).
+
 ## Explain it back
 
 Why can the keys and values of earlier positions be stored and reused, and what would break if the model looked at later positions too? What position does the first generated token get? Give two reasons why a correct engine can pick a different token from llama.cpp, and say how the test avoids punishing it. Why does the timing test compare 1 token with 25 tokens and not time a single run?
+
+Your cache is 32-bit floats and grows by about 230 KB per token. Which would you change first to serve more users on the same memory, and what would it cost in accuracy?

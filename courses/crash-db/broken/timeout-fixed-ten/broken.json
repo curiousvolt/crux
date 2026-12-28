@@ -1,0 +1,4 @@
+{
+  "fails_stage": "timeout",
+  "why": "Always waits 10 ticks, so the burst of late heartbeats makes it start an election too early."
+}

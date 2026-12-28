@@ -1,0 +1,4 @@
+{
+  "fails_stage": "log",
+  "why": "Compacts on its own once the log is twice the live data, with no minimum size. A small log is then rewritten, so the stage 3 check that the log only grows fails first."
+}

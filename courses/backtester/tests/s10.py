@@ -57,6 +57,35 @@ def check(ctx, index, label, bars, horizon, train_size, test_size, gap):
                 cut_lines(lines),
             )
 
+    # Invariant, checked on the printed dates alone: every training window must end at least
+    # H + GAP bars before its test window starts, and the windows must be in time order.
+    date_index = {b[0]: i for i, b in enumerate(bars)}
+    for line_no, line in enumerate(lines, 1):
+        k_s, tr_first, tr_last, te_first, te_last = line.split()
+        if any(d not in date_index for d in (tr_first, tr_last, te_first, te_last)):
+            raise Fail(
+                f"`{ran}` printed a date that is not in BARS on line {line_no} for {label}.",
+                cut_lines(want),
+                cut_lines(lines),
+            )
+        i_first, i_last = date_index[tr_first], date_index[tr_last]
+        s_test, e_test = date_index[te_first], date_index[te_last]
+        if not (i_first <= i_last and i_last < s_test and s_test <= e_test):
+            raise Fail(
+                f"`{ran}` printed fold {k_s} out of time order for {label}: "
+                f"train {tr_first}..{tr_last}, test {te_first}..{te_last}.",
+                cut_lines(want),
+                cut_lines(lines),
+            )
+        if i_last + horizon + gap > s_test:
+            raise Fail(
+                f"`{ran}` printed fold {k_s} for {label} whose training window ends at {tr_last}, "
+                f"too close to the test window that starts at {te_first}: fewer than "
+                f"{horizon + gap} bars separate them (horizon {horizon} plus gap {gap}).",
+                cut_lines(want),
+                cut_lines(lines),
+            )
+
     if lines == want:
         return
 
@@ -65,15 +94,15 @@ def check(ctx, index, label, bars, horizon, train_size, test_size, gap):
         got_first = lines[0].split()
         want_first = want[0].split()
         if got_first[0] == "0" and want_first[0] != "0":
-            hint = " A skipped fold keeps its number k; do not renumber remaining folds from 0."
+            hint = " The fold numbers do not match the expected sequence."
         elif len(lines) == len(want) and got_first[1] == bars[0][0] and want_first[1] != bars[0][0]:
-            hint = " Training is the LAST TRAIN eligible samples (rolling window), not an expanding window."
+            hint = " The training window does not match the expected rolling window."
         elif got_first[2] > want_first[2]:
-            hint = " Label leakage: a training sample i is eligible only if i + H + GAP <= s."
+            hint = " The training window ends at a different bar than expected."
         elif got_first[2] < want_first[2]:
-            hint = " Check the eligibility boundary: sample i is eligible when i + H + GAP <= s."
+            hint = " The training window ends at a different bar than expected."
     elif not want and lines:
-        hint = " When no fold has both a test sample and an eligible training sample, print nothing."
+        hint = " Folds are printed where none should exist."
 
     raise Fail(
         f"`{ran}` printed the wrong folds for {label}.{hint}",
@@ -102,11 +131,11 @@ def make_bars(count, start_date, weekend_gaps=False):
 def run(ctx):
     rng = ctx.rng
 
-    worked_bars = make_bars(13, datetime.date(2024, 1, 1), weekend_gaps=False)
+    worked_bars = make_bars(13, datetime.date(2024, 2, 5), weekend_gaps=False)
     trading_bars = make_bars(40, datetime.date(2024, 1, 2), weekend_gaps=True)
 
     cases = [
-        ("the worked example (n=13, H=3, TRAIN=3, TEST=2, GAP=1; skips k=0, partial train, rolling, partial test)", worked_bars, 3, 3, 2, 1),
+        ("a small example (n=13, H=3, TRAIN=3, TEST=2, GAP=1; skips k=0, partial train, rolling, partial test)", worked_bars, 3, 3, 2, 1),
         ("an empty BARS CSV (prints nothing)", [], 1, 2, 2, 0),
         ("too few bars for any labelled sample (n=3, H=3)", worked_bars[:3], 3, 1, 1, 0),
         ("no test sample after TRAIN (n=5, H=2, TRAIN=3, TEST=1, GAP=0)", worked_bars[:5], 2, 3, 1, 0),

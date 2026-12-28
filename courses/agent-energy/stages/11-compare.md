@@ -94,6 +94,10 @@ The test gives your command several plans and compares each printed line with th
 - Using the stage 3 rate `eP` instead of the cache rates.
 - Dividing `times` by the wrong design instead of the cheapest.
 
+## How real systems do it
+
+Energy alone can rank designs wrongly when a cheap design is often wrong, so this stage compares energy and quality together. The Anthropic write-up says multi-agent systems pay off only on high-value tasks. The paper reports that a single-rate accounting rule gives a spread of about 20 times across measured cells under serial serving, and about 1.4 times when the cells are re-priced at batch 64 coefficients.
+
 ## Explain it back
 
 Your ranking says which design uses the least energy. What question does a ranking by energy alone leave unanswered? Write down one thing you would need to know before you chose a design from this list.

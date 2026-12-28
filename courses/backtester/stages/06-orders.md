@@ -100,11 +100,11 @@ Step by step:
    - Line 1 (`buy 10 limit 98.00`): `open = 95.00 <= 98.00`, so it triggers at **`95.00`** (gap improvement). Only `4` shares remain in the cap, so it fills `4` at `95.00`. Remaining cap `0`. Stays active with `6` shares left.
    - Line 2 (`sell 5 stop 97.50`): `open = 95.00 <= 97.50`, so it would trigger, but `remaining_cap` is `0`. Print nothing; it stays active with `5` shares left.
 3. **`2024-01-04`** (open `102.00`, high `104.00`, low `100.00`, volume `40`, cap `20`):
-   - Line 1 (`buy 6 limit 98.00`): `open = 102.00 > 98.00` and `low = 100.00 > 98.00` — misses! Stays active.
-   - Line 2 (`sell 5 stop 97.50`): `open = 102.00 > 97.50` and `low = 100.00 > 97.50` — misses! Stays active.
+   - Line 1 (`buy 6 limit 98.00`): `open = 102.00 > 98.00` and `low = 100.00 > 98.00`, misses! Stays active.
+   - Line 2 (`sell 5 stop 97.50`): `open = 102.00 > 97.50` and `low = 100.00 > 97.50`, misses! Stays active.
 4. **`2024-01-05`** (open `99.00`, high `101.00`, low `96.00`, volume `40`, cap `20`):
-   - Line 1 (`buy 6 limit 98.00`): `open = 99.00 > 98.00`, `low = 96.00 <= 98.00` — triggers intraday at **`98.00`**. Fills `6`. Remaining cap `14`. Order complete.
-   - Line 2 (`sell 5 stop 97.50`): `open = 99.00 > 97.50`, `low = 96.00 <= 97.50` — triggers intraday at **`97.50`**. Fills `5`. Remaining cap `9`. Order complete.
+   - Line 1 (`buy 6 limit 98.00`): `open = 99.00 > 98.00`, `low = 96.00 <= 98.00`, triggers intraday at **`98.00`**. Fills `6`. Remaining cap `14`. Order complete.
+   - Line 2 (`sell 5 stop 97.50`): `open = 99.00 > 97.50`, `low = 96.00 <= 97.50`, triggers intraday at **`97.50`**. Fills `5`. Remaining cap `9`. Order complete.
 
 Output:
 
@@ -128,6 +128,10 @@ The test runs your program on the worked example, an empty `ORDERS` file, a sing
 - Printing a zero-quantity fill when `remaining_cap` is `0`.
 - Sorting active orders only by file line instead of `(decision_date, file_line)`.
 - Using strict `<` / `>` instead of `<=` / `>=` when a bar touches the limit or stop price exactly.
+
+## How real systems do it
+
+An order book is the list of buy and sell orders at a venue, and the matching engine uses that list to decide what executes (Wikipedia, Order book). A daily bar hides the order in which trades happened inside the day. Backtesters approximate fills from the bar's open, high, low and close, and a volume cap that is a percent of the bar's volume is a simple guard against filling more than the market could have traded. When a stop price is reached the stop order becomes a market order, so in a fast market it may not fill near the stop price (Wikipedia, Stop-loss order). That is why a gap through the stop fills at the open here. The trade-off is that bar-level fills are cheap to simulate but cannot show the sequence of trades within the day.
 
 ## Explain it back
 

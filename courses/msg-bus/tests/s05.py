@@ -75,6 +75,10 @@ static void body(std::uint64_t seed) {
     using namespace bus;
     std::mt19937_64 rng(seed);
 
+    h::begin("layout: each position counter and each cell has a 64-byte cache line of its own", 10);
+    h::expect(alignof(MpscQueue<std::uint64_t, 1024>) >= 64, "alignof(bus::MpscQueue<std::uint64_t, 1024>) (the position counters are aligned to 64 bytes)", ">= 64", h::S(alignof(MpscQueue<std::uint64_t, 1024>)));
+    h::end_check();
+
     h::begin("single thread: MpscQueue<int, 8> capacity, FIFO order and a random mix of try_push and try_pop");
     {
         h::expect_eq("MpscQueue<int, 8>::capacity()", 8, (int)MpscQueue<int, 8>::capacity());

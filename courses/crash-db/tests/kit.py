@@ -17,6 +17,10 @@ from pathlib import Path
 from crux_test import Fail
 
 FAULTS = Path(__file__).resolve().parent / "faults"
+# Seconds a program may take to start and print its first line (READY, or ready for a node). Starting Python
+# and importing the program is slow on a busy machine, many tests run side by side, and Windows starts processes
+# slowly. Answers to later lines keep their own, shorter limit (10 s). A slow start is not a wrong answer.
+STARTUP_TIMEOUT = 60
 
 KEY_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-"
 PRINTABLE = "".join(chr(c) for c in range(32, 127))
@@ -127,7 +131,7 @@ class Db:
         self.session = ctx.start("serve", folder, env=env)
         self.ready = False
         if wait:
-            first = self.session.receive(10)
+            first = self.session.receive(STARTUP_TIMEOUT)
             if first is None:
                 raise Fail("Your program ended before it printed READY.", "READY", self.session.errors())
             if first.strip() != "READY":
@@ -270,7 +274,7 @@ def run_script(ctx, folder, script, sync_log=None, crash_at=0, when="before", ti
     answers = []
     db = Db(ctx, folder, env=env, wait=False)
     try:
-        first = db.session.receive(timeout)
+        first = db.session.receive(STARTUP_TIMEOUT)
         if first is None:
             return answers, True
         if first.strip() != "READY":
@@ -540,7 +544,7 @@ class Node:
         self.timeout = timeout
         self.dead = False
         self.session = ctx.start("node", nid, ",".join(str(i) for i in ids), folder, env=env)
-        first = self.session.receive(timeout)
+        first = self.session.receive(max(timeout, STARTUP_TIMEOUT))
         if first is None:
             if allow_death:
                 self.dead = True
@@ -916,6 +920,13 @@ def compare_reply(probe, got, want, what):
         if field in want and got.get(field) != want[field]:
             probe.bad(f"{what} The reply has a wrong `{field}`.", f"{field} = {want[field]} (reply {fmt_body(want)})",
                       f"{field} = {got.get(field)} (reply {fmt_body(got)})")
+
+
+def report(name, value, unit, limit, floor):
+    """The one INFO line every decision stage prints (other courses copy this format): the measured value, the
+    limit the test enforces, the floor the learner computes, and the multiple of the floor. Printed to stderr."""
+    multiple = value / floor if floor else float("inf")
+    print(f"INFO {name}: {value} {unit} (limit {limit}, floor {floor}, {multiple:.2f}x the floor)", file=sys.stderr)
 
 
 # ======================================================================== D: linearizability
@@ -1384,6 +1395,10 @@ class Sim:
             by_key.setdefault(op["key"], []).append(op)
         for key, ops in by_key.items():
             verdict = lin_key(ops)
+            if verdict is None:
+                # the checker's own search limit, not a fault of the learner's program
+                raise RuntimeError(f"The linearizability checker ran out of search budget for key `{key}` "
+                                   f"({len(ops)} requests). This is a problem with the course, not your code.")
             if verdict is False:
                 self.bad(f"The answers given for key `{key}` cannot come from any single order of the requests that "
                          "also respects real time (some answer is wrong, or a confirmed write was lost). The requests "
@@ -1499,53 +1514,3 @@ def chaos_run(ctx, ids, label, ticks, loss=0.15, dup=0.1, dmax=5, kill_rate=0.0,
         return sim
     finally:
         sim.close()
-
-
-# ======================================================================== F: compared with SQLite
-
-def durable_writes_per_second(session, keys, values, count, who):
-    """Send `count` SETs one at a time, each waiting for its OK, and return writes per second."""
-    import time
-    start = time.perf_counter()
-    for i in range(count):
-        line = f"SET {keys[i % len(keys)]} {values[i % len(values)]}"
-        if not session.send(line):
-            raise Fail(f"{who} ended during the speed test.", "OK", session.errors())
-        answer = session.receive(30)
-        if answer is None or answer.strip() != "OK":
-            raise Fail(f"{who}: during the speed test I sent `{clip(line, 60)}`.", "OK",
-                       "the program ended" if answer is None else clip(answer))
-    return count / (time.perf_counter() - start)
-
-
-def compare_with_sqlite(ctx, rounds=3, count=300):
-    """Durable writes per second: the learner's `serve DIR` against SQLite (WAL, synchronous=FULL) behind the same
-    protocol. Each round measures both, alternating who goes first. Returns (yours, sqlite, median ratio)."""
-    from crux_test import Session
-    rng = ctx.rng
-    keys = [rand_key(rng, 8) for _ in range(200)]
-    values = [rand_value(rng, 80, 120) for _ in range(64)]
-    yours_db = Db(ctx, ctx.tmp / "speed-yours")
-    folder = ctx.tmp / "speed-sqlite"
-    theirs = Session([sys.executable, str(Path(__file__).resolve().parent / "sqlite_serve.py"), str(folder)],
-                     ctx.tmp, "sqlite_serve.py")
-    ctx.sessions.append(theirs)
-    if (theirs.receive(10) or "").strip() != "READY":
-        raise RuntimeError("The SQLite yardstick did not start. This is a problem with the course, not your code.")
-    try:
-        durable_writes_per_second(theirs, keys, values, 30, "SQLite")  # warm-up, not counted
-        durable_writes_per_second(yours_db.session, keys, values, 30, "Your program")
-        rows = []
-        for r in range(rounds):
-            if r % 2 == 0:
-                t = durable_writes_per_second(theirs, keys, values, count, "SQLite")
-                y = durable_writes_per_second(yours_db.session, keys, values, count, "Your program")
-            else:
-                y = durable_writes_per_second(yours_db.session, keys, values, count, "Your program")
-                t = durable_writes_per_second(theirs, keys, values, count, "SQLite")
-            rows.append((y / t, y, t))
-    finally:
-        yours_db.kill()
-        theirs.kill()
-    rows.sort()
-    return rows[len(rows) // 2][1], rows[len(rows) // 2][2], rows[len(rows) // 2][0]

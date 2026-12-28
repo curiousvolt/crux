@@ -75,6 +75,10 @@ The test creates files of many kinds and runs your program on each: a three byte
 - Opening the file in text mode. On Windows this turns `13 10` into `10` and the counts are wrong.
 - Printing the letter instead of its number, or printing a count of 0 for bytes that do not appear.
 
+## How real tools do it
+
+Real compressors also count symbols, but they count for each block of input, not once for the whole file. zlib gathers the counts while it searches for repeats, then builds new Huffman codes for each block. A flat array of 256 counters is the usual choice, because it is small and quick to update.
+
 ## Explain it back
 
-In your own words: why does the program count byte values instead of letters, and what would go wrong for a file that is not text if it counted letters?
+In your own words: why does the program count byte values instead of letters, and what would go wrong for a file that is not text if it counted letters? Why might a compressor count per block instead of once for the whole file?

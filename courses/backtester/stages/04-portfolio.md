@@ -104,6 +104,10 @@ The test runs your program on the worked example, an empty `ORDERS` file, a sing
 - Blocking buys when `cash` drops below zero or blocking sells when `position` drops below zero.
 - Formatting `-0.00` or printing `position` as a float (`10.0`) instead of an integer (`10`).
 
+## How real systems do it
+
+Brokers and backtest engines keep position, cash and equity as running totals and recompute equity at each close, which is called marking to market. Desks reconcile these totals against the broker's statement, because that is how fill and cash bugs get caught. Many systems also track the average cost of the position so that realised and unrealised profit are reported separately, which this stage does not need. The trade-off is simplicity against the extra bookkeeping that tax reporting and risk systems require.
+
 ## Explain it back
 
 In your own words: when you sell 15 shares while holding 10 at a price of 106.00, why does cash jump by 1590.00 while equity only changes by the gain on the shares relative to their mark?

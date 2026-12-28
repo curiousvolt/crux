@@ -14,7 +14,7 @@ A model call has two phases. In **prefill** the model reads the whole prompt in 
 
 ### Why it looks back
 
-To choose the next token, the model must take into account every token so far: the whole prompt and every token it has already written. It does not remember them in a loose way. For each earlier token it keeps a small set of numbers in the GPU's memory. This stored set is the **KV cache**. Think of notes kept in a drawer. The notes save the model from reading the prompt again from scratch. But for every new token it still has to go through all the notes, and the pile grows as it writes.
+To choose the next token, the model must take into account every token so far: the whole prompt and every token it has already written. It does not remember them in a loose way. For each earlier token it keeps the key and value vectors that attention uses, in the GPU's memory. This stored set is the **KV cache**. Think of notes kept in a drawer. The notes save the model from reading the prompt again from scratch. But for every new token it still has to go through all the notes, and the pile grows as it writes.
 
 So we count the notes. Token number **j** of the completion (j from 1 to C) looks back at the P prompt tokens and the j - 1 tokens already written. That is `P + j - 1` tokens. The total number of looks over the whole completion is called the **context reads**, written **K**.
 
@@ -30,7 +30,7 @@ K is about P*C + C*C/2
 
 Here is where it comes from. Each of the C tokens looks back at all P prompt tokens, which gives P*C. On top of that, token j also looks back at the j - 1 tokens before it. Those extra looks are 0, 1, 2, and so on up to C - 1, and that sum is close to C*C/2.
 
-For P = 3 and C = 2 the formula gives 3*2 + 2*2/2 = 8, while the exact count is 7. The formula is a little too large. Your task includes finding out by how much, and why.
+For P = 3 and C = 2 the formula gives 3*2 + 2*2/2 = 8, while the exact count is 7. The formula is a little too large. Your task includes finding out by how much, and why. From stage 3 on, the course uses the formula as K, so every later stage uses the same value.
 
 ## Your task
 
@@ -76,6 +76,10 @@ The test runs your command for several pairs, including C = 0, P = 0 and large v
 - Using `C*C/2` with whole-number division in a way that loses the half.
 - Forgetting that the order is `P C`, not `C P`.
 
+## How real systems do it
+
+Serving engines keep this KV cache in GPU memory for every request, and that memory often limits how many requests a GPU can serve at once. The paper this course uses finds that the KV-context term does not shrink when requests are batched, because each request still reads its own cache. So the look-back cost grows with the length of each conversation, and batching does not remove it.
+
 ## Explain it back
 
-The formula is larger than the exact count. By how much, in terms of C? Why does that gap hardly matter when C is large?
+The formula is larger than the exact count. By how much, in terms of C? Why does that gap hardly matter when C is large? Why does the memory for this cache, not the arithmetic, limit how many conversations a GPU can serve at once?

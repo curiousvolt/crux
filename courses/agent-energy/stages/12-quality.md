@@ -27,15 +27,15 @@ low    = max(0, centre - half)
 high   = min(1, centre + half)
 ```
 
-This is our stated rule for the range, so use exactly these lines.
+This is our stated rule for the range. Every term matters, so check each one against the formulas above.
 
-Worked example, 16 of 20: p = 0.8, n = 20, z*z = 3.8416.
+Worked example, 16 of 20: p = 0.8, n = 20, z*z = 3.8416. Work the steps in order. The check is a centre of 0.75166, a half-width of 0.16768, and a range from 0.584 to 0.919.
 
-1. `z*z/n` = 0.19208, so the shared divisor is 1.19208.
-2. `z*z/(2n)` = 0.09604, so the centre is (0.8 + 0.09604) / 1.19208 = 0.75166.
-3. Inside the root: 0.8 * 0.2 / 20 = 0.008, plus 3.8416 / 1600 = 0.002401, giving 0.010401. The root is 0.101985.
-4. `half` = 1.96 * 0.101985 / 1.19208 = 0.16768.
-5. `low` = 0.75166 - 0.16768 = 0.5840, `high` = 0.75166 + 0.16768 = 0.9193.
+1. What is `z*z/n`, and so what is the shared divisor?
+2. What is the centre? Start from `z*z/(2n)` on the top.
+3. What is inside the square root? Work out the two parts, add them, then take the root.
+4. What is `half`?
+5. What are `low` and `high`? Clamp them so they stay between 0 and 1.
 
 So 16 of 20 is believable for true rates from about 0.58 to 0.92. That is wide. The range keeps inside 0 to 1, which is what `max` and `min` do. For 0 of 20 the range is 0 to 0.16, not exactly 0.
 
@@ -94,6 +94,10 @@ The test gives your command several results files and compares every number with
 - Reading 0.8 as certain. With 20 tasks the range spans 0.58 to 0.92.
 - Printing the lines in sorted order. Keep input order.
 
+## How real systems do it
+
+The Anthropic write-up says its team began with about 20 queries drawn from real usage, and that a few test cases were enough to see large effects. Small test sets are cheap to run, but every rate from them is uncertain, which is why this stage reports a range.
+
 ## Explain it back
 
-A design passes 8 of 10 and another passes 80 of 100. They have the same rate. Which result do you trust more, and what does the range show about that?
+A design passes 8 of 10 and another passes 80 of 100. They have the same rate. Which result do you trust more, and what does the range show about that? The Anthropic write-up started with about 20 queries. What does that tell you about how much to trust a rate from a small test set?

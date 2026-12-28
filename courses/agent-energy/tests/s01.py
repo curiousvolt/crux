@@ -321,13 +321,13 @@ def run(ctx):
                 continue
             before, after, secs, idle = line.split()
             alts = [
-                (float(exact), "That is the number before the floor: energy above idle can never be below 0, so print 0 when the result is negative."),
+                (float(exact), "That is the number before the floor. Can energy above idle be negative? What should the program print then?"),
                 (float(Fraction(int(after) - int(before)) - fr(idle) * fr(secs)),
-                 "It looks like the counter was not turned into joules: it counts millijoules and 1000 millijoules make 1 joule."),
+                 "Check the unit of the counter. What is it measured in, and what is that in joules?"),
                 (float(max(Fraction(int(after) - int(before), 1000) - fr(idle), 0)),
-                 "Idle power is in watts, which is joules per second: multiply it by the seconds before subtracting."),
+                 "Idle power is a rate. Which quantity do you subtract from the energy, and how do you get it from the rate?"),
             ]
             raise Fail(f"`{ran}` printed {fmt(got)} on line {number} for {label}, but line {number} "
-                       f"(`{line}`) should give {fmt(want)}. The rule is (after - before)/1000 - idle*seconds, "
-                       f"never below 0.{hint_for(got, alts)}",
+                       f"(`{line}`) should give {fmt(want)}. Check the units and the idle part of the energy, "
+                       f"and the lower limit.{hint_for(got, alts)}",
                        "\n".join(fmt(float(max(joules_of(l), 0))) for l in lines), cut_lines(res.lines()))

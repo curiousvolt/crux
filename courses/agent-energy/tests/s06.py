@@ -302,11 +302,11 @@ def truth(co, rows):
     alts = {
         "median_error": [(float(sum(errs) / n), "That is the mean of the errors. The median is the middle one after sorting, "
                           "so one wild prediction cannot drag it."),
-                         (float(s[n // 2]), "For an even number of records the median is the mean of the two middle errors."),
-                         (float(s[n // 2 - 1]) if n % 2 == 0 else None, "For an even number of records the median is the mean of the two middle errors."),
+                         (float(s[n // 2]), "With an even number of records, which errors are in the middle, and what do you do with them?"),
+                         (float(s[n // 2 - 1]) if n % 2 == 0 else None, "With an even number of records, which errors are in the middle, and what do you do with them?"),
                          (float(smed), "Use the size of each error, abs(predicted - E), so that errors above and below do not cancel."),
-                         (float(med) / 100, "The error is in percent: multiply the ratio by 100.")],
-        "r2": [(float(1 - ssr / sst0), "The denominator must be the spread of E around its mean: sum((E - mean E)^2), not sum(E^2)."),
+                         (float(med) / 100, "What unit is the error in? Check the scale of your ratio.")],
+        "r2": [(float(1 - ssr / sst0), "What should the denominator measure? Compare it with how far each E is from the average E."),
                (float(ssr / sst), "r2 is 1 minus that ratio.")],
     }
     alts = {k: [(v, t) for v, t in lst if v is not None] for k, lst in alts.items()}
@@ -365,3 +365,23 @@ def run(ctx):
         ran, res = go(ctx, ["score", cpath, path], label)
         want, alts = truth(co_, [(fmt(P), fmt(C), fmt(K), E) for P, C, K, E in rows])
         check_named(res, ran, want, label, alts)
+
+    # Invariant: units do not matter. Multiplying every rate and every measured energy by the same power of
+    # two (exact in binary arithmetic) must leave median_error and r2 unchanged.
+    scale = 2.0 ** -20
+    co_s = rand_coeffs(rng)
+    rows_s = make_rows(rng, 7, co_s, 0.15)
+    co_scaled = {k: v * scale for k, v in co_s.items()}
+    rows_scaled = [(P, C, K, repr(float(E) * scale)) for P, C, K, E in rows_s]
+    label_s = f"COEFFS {json.dumps(co_s)} and seven RECORDS (random)"
+    ran_a, res_a = go(ctx, ["score", put_json(ctx, "coeffs", co_s), put(ctx, "records", "\n".join(f"{fmt(P)} {fmt(C)} {fmt(K)} {E}" for P, C, K, E in rows_s) + "\n")], label_s)
+    ran_b, res_b = go(ctx, ["score", put_json(ctx, "coeffs", co_scaled), put(ctx, "records", "\n".join(f"{fmt(P)} {fmt(C)} {fmt(K)} {E}" for P, C, K, E in rows_scaled) + "\n")],
+                      label_s + " with every rate and every energy multiplied by 2^-20")
+    got_a = parse_named(res_a, ran_a, ["median_error", "r2"], label_s)
+    got_b = parse_named(res_b, ran_b, ["median_error", "r2"], label_s + " scaled")
+    for name in ("median_error", "r2"):
+        if not close(got_b[name], got_a[name]):
+            raise Fail(f"`{ran_b}` printed `{name} {fmt(got_b[name])}` when every rate and every measured energy is "
+                       f"multiplied by the same factor, but `{ran_a}` printed `{name} {fmt(got_a[name])}` for the "
+                       f"unscaled numbers. Both are the same prediction with different units, so the answers should match.",
+                       f"{name} {fmt(got_a[name])}", cut_lines(res_b.lines()))

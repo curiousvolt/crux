@@ -44,7 +44,7 @@
           "where": "Read how to store, update and look up a key, and how to loop over keys in sorted order."
         }
       ],
-      "hint": "Make one counter for each of the 256 byte values, all starting at 0. Read the whole file as bytes (mode `rb`). For every byte in the file, add 1 to the counter of that byte value. When the loop is done, go through the byte values 0 to 255 in order and print a line only for those whose counter is above 0.\n\nCheck it by hand: for the file `aab` the counters are 97 -> 2 and 98 -> 1. The counts must add up to the file size, so add them up in a test run. Run it on an empty file too: the loop does nothing and nothing is printed.",
+      "hint": "Before the loop, ask what the 256 counters must hold, and what they hold for a byte value that never appears. For each byte you read, what single thing must change? When the loop is over, how can you print the byte values in increasing order, and which ones must be left out?\n\nCheck your work by hand with `aab`: the counts must add up to the file size, which is 3, and the output must be exactly the two lines from the lesson. Then run an empty file. What must the program do, and does your loop cope with nothing to read?",
       "solution_files": [
         "frequencies.py"
       ]
@@ -84,7 +84,7 @@
           "where": "Read how to build, update and loop over a dictionary, which is a good way to hold counts and finished lengths."
         }
       ],
-      "hint": "Treat every byte present as a one-item group with its count as weight. Repeat: take the two groups with the smallest weights, join them into one group whose weight is their sum, and put it back. Each time two groups are joined, every byte inside them ends up one level deeper in the tree, so its code length goes up by 1. Stop when one group is left. For one distinct byte, give length 1 without any joining.\n\nCheck by hand with `aaabbc` (a 3, b 2, c 1): join c(1) and b(2) into weight 3, so b and c get length 1 so far. Then join that group (3) with a (3): a gets 1, and b and c go up to 2. Result a=1, b=2, c=2, total cost 3+4+2 = 9 bits. A heap holds `(weight, number, group)` where the number is unique so that equal weights never compare the groups.",
+      "hint": "Which two groups have the smallest counts at each step, and what happens to the length of every byte inside a group each time two groups are joined? Ask yourself what the final depth of a byte in the tree means for its code length. What should happen when only one distinct byte exists?\n\nCheck by hand with `aaabbc`: multiply each count by its length, add the results, and compare the total with other ways you could assign the lengths. If two counts are equal, a heap compares the next item in each tuple. What must the extra item be so that two groups are never compared directly?",
       "solution_files": [
         "lengths.py"
       ]
@@ -124,7 +124,7 @@
           "where": "Read how a number is turned into a given number of bytes and back; you will need this idea in stage 5."
         }
       ],
-      "hint": "Keep a running position in the output: the byte you are filling and which place (0 to 7) inside it is next. For a bit b at place p, set it with an OR of b shifted left by p. When place 8 is reached, start a new byte at place 0. After the last bit, a partly filled byte is still written (its unused high bits stay 0). For `unpack`, bit number i of the file is in byte i // 8, at place i % 8: shift that byte right by that place and AND with 1. Stop after N bits.\n\nCheck by hand: bits `101` -> places 0 and 2 set -> 1 + 4 = 5. Unpacking byte 5 with N = 3: place 0 gives 1, place 1 gives 0, place 2 gives 1, so `101`.",
+      "hint": "Which place inside the current byte should the next bit go to, and how do you put one bit into a number without changing the bits already there? What happens to the place when it reaches 8? For unpack, ask which byte and which place hold bit number i, and how you get the bit out of a byte.\n\nCheck by hand: the bits `101` must become the number 5. What must happen to the last byte if it is only partly filled? Make sure the unpack step stops after N bits, even if the file has more.",
       "solution_files": [
         "bits.py"
       ]
@@ -164,7 +164,7 @@
           "where": "Read again why no code may be the start of another, to see why the codes of one length must not collide with longer ones."
         }
       ],
-      "hint": "Count how many symbols have each length. The first code of length 1 is 0. The first code of each longer length is found from the first code of the previous length, plus the number of codes that the previous length used, and then shifted left by one bit (that is, multiplied by 2). Then go through the symbols in increasing order: each symbol gets the next unused code of its length, and the next unused code goes up by 1.\n\nCheck by hand with lengths 1,2,3,3 (symbols 10 to 13): length 1 starts at 0 and uses 1 code, so length 2 starts at (0+1)*2 = 2 = `10`. It uses 1 code, so length 3 starts at (2+1)*2 = 6 = `110`, and the second length-3 symbol gets 7 = `111`. Print each code with leading zeros up to its length.",
+      "hint": "Ask how many codes each length has, and where the first code of the shortest length starts. When the length grows by one, what must happen to the next code? Which value must the first code of a longer length start from, if the codes of the shorter length are all used up? Remember that a code's leading zeros are part of it.\n\nCheck by hand with lengths 1, 2, 3, 3 for symbols 10 to 13: work out each code, then check that none is the start of another. Your output must also be prefix-free, so no code may be the start of another. Which code do you get if you forget to shift when the length grows, and how would you see that it is wrong?",
       "solution_files": [
         "codes.py"
       ]
@@ -204,7 +204,7 @@
           "where": "Read the part on binary mode so that every byte of the file is kept exactly."
         }
       ],
-      "hint": "Layout idea: first 4 bytes are the original size (little endian); then 256 bytes, one length per byte value (0 if absent); then the packed codes. To encode: count, get lengths, build codes with your stage 4 code, write the header, then write the code of each input byte bit by bit (leftmost bit of the code first) with your stage 3 packer. To decode: read the size and lengths, rebuild the same codes, then read bits one at a time, extending the current pattern by one bit each time, until (length, value) is a known code; output that byte and start over. Stop after `size` bytes were produced, so filler bits are ignored.\n\nCheck by hand with `aaabbc`: codes a=0, b=10, c=11, bits `000101011`, packed bytes 168 and 1, so the file is 4 + 256 + 2 = 262 bytes. For an empty file the size is 0 and all 256 lengths are 0.",
+      "hint": "Your decoder must rebuild the same codes as the encoder, so what does it need to read first? The lengths are enough to rebuild the codes (see stage 4), so how many bytes do you need for them? How many bytes does a file size up to 100 KB need, and how does the decoder know where the real data stops and the padding bits begin?\n\nCheck by hand with `aaabbc`: work out the code for each byte from its length, then count the data bits. Work out how many bytes the packed data takes, then add your header. Does your total match the size you expect from the limit in the lesson? Try an empty file too: what should the header say?",
       "solution_files": [
         "huffman.py"
       ]
@@ -244,7 +244,7 @@
           "where": "The entries for dict.get and dict.setdefault: how to read and update the table of where each 3 byte group was last seen."
         }
       ],
-      "hint": "**The key step.** Keep a table (a Python `dict`) from each group of 3 bytes, such as `data[p:p+3]`, to the places where that group started. At each position look up the next 3 bytes. Go through the earlier places, newest first, and stop after a fixed number of tries (about 30 to 100) or when a place is more than 32768 bytes back. For each place, count how many following bytes agree, never past 258 or the end of the file. Keep the longest. If it is 3 or more, print a match and move forward by its length. Otherwise print a literal and move forward by 1. After either, add **every** position you passed over to the table, not only the first.\n\n**Check by hand.** `abcabcabc` must give `L 97`, `L 98`, `L 99`, `M 6 3`. Ten `a` must give `L 97`, `M 9 1`. Then write a ten line decoder that follows the tokens, copying one byte at a time, and check it rebuilds the file.",
+      "hint": "Given the current position, how can you find only the earlier places where the same 3 bytes start, without comparing with all 32768 bytes? Which of those places should you try first, and when should you stop trying? After a match of length N, which positions must go into your table, so that a later match can start inside this one?\n\nCheck by hand: predict the tokens for `abcabcabc` and for ten `a` bytes before you run your encoder, then compare. What does a match with distance 1 copy when it is longer than 1? Write a short decoder that follows your own tokens and check that it rebuilds the file.",
       "solution_files": [
         "lz77.py"
       ]
@@ -284,7 +284,7 @@
           "where": "Under zlib.compress, the wbits list: values from -9 to -15 mean a raw stream with no header, which is what zlib.decompress(data, -15) reads when you check your output."
         }
       ],
-      "hint": "**The key step.** Write the three header bits as numbers, lowest bit first: `BFINAL` 1, then `BTYPE` 1 in two bits. For each token, find its symbol. Literals use their byte value. A match uses a length symbol (257 to 285), then its extra bits, then a 5 bit distance symbol, then its extra bits. Use symbol 285 and no extra bits for length 258. Get each Huffman code by running your stage 4 code builder on the fixed lengths: 8 bits for symbols 0 to 143, 9 for 144 to 255, 7 for 256 to 279, 8 for 280 to 287; every distance code is 5 bits. Write a Huffman code starting from its leftmost bit, that is, reversed when put into a number that is written lowest bit first. Extra bits are plain numbers, not reversed. End with symbol 256, then pad with zeros.\n\n**Check by hand.** The file `a` must give the bytes `4b 04 00`, the empty file `03 00`, and `abcabcabc` gives `4b 4c 4a 86 20 00`. Run `python -c \"import zlib; print(zlib.decompress(open('out.bin','rb').read(), -15))\"` on your output.",
+      "hint": "Which fields in the stream are plain numbers (lowest bit first) and which are Huffman codes (first bit on the left)? For a match, what must you write after the length code, and what comes last so that the decoder knows the block is over? Which table of code lengths does the fixed block use, and how many bits is each code?\n\nCheck by hand with the file `a`: add up the bits for the header, the literal and the end of block, then work out how many bytes that takes. If zlib refuses your stream, which bit order is the most likely cause? Run zlib on your output with the command from the lesson and read its error message.",
       "solution_files": [
         "deflate_fixed.py",
         "tables.py"
@@ -325,7 +325,7 @@
           "where": "The Fraction class, to add up 1 over 2 to the power of each length with no rounding error."
         }
       ],
-      "hint": "**The key step.** First build plain Huffman lengths. If the longest is within MAX, print them. Otherwise use **package-merge**: sort the symbols by count into a list of items, each item holding a weight and the symbols it stands for. Repeat MAX minus 1 times: pair up neighbours in the current list (a last odd item is dropped) into packages whose weight is the sum and whose symbols are joined, then merge these packages with the original list of single symbols, sorted by weight. At the end take the cheapest 2n minus 2 items of the final list, where n is the number of symbols. A symbol's length is the number of chosen items that contain it.\n\n**Check by hand.** Counts 1, 1, 2, 4, 8 with MAX 3 must give lengths 3, 3, 3, 3, 1, and with MAX 15 they give 4, 4, 3, 2, 1. For any answer with 2 or more symbols, the sum of 2 to the power of minus each length must be exactly 1.",
+      "hint": "For a complete code, what must the sum of 2 to the power minus each length equal? If you shorten one code but leave the others alone, what happens to that sum, and which other codes could you lengthen to make room? When plain Huffman already fits the limit, what can you say about the cost of your answer?\n\nCheck by hand with counts 1, 1, 2, 4, 8 and MAX 3: add up 2 to the power minus each length, and compare the total cost with plain Huffman. Use Python's Fraction type to add up the powers of 2, so that rounding cannot hide a mistake. What should your program print for a file with only one symbol?",
       "solution_files": [
         "limit.py"
       ]
@@ -365,7 +365,7 @@
           "where": "Functions scan_tree and send_tree (about lines 712 to 800): how zlib turns the code lengths into symbols 0 to 18 with runs."
         }
       ],
-      "hint": "**The key step.** Count symbols from your tokens, adding 1 for symbol 256. Run your stage 8 code with MAX 15 on the literal/length counts and on the distance counts (give spare symbols a count of 1 so each has at least 2, which also covers a file with no matches). Join the two length lists into one, after trimming trailing zeros (keep at least 257 and 1). Turn that list into code length symbols; the simplest valid choice is to send each length as itself with no repeats. Count those symbols and run stage 8 with MAX 7 (again at least 2 symbols). Then write: `1`, `2` in 2 bits, `hlit - 257` in 5 bits, `hdist - 1` in 5 bits, `hclen - 4` in 4 bits, where hclen counts entries of the order 16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15 up to the last nonzero length (at least 4). Then each of those lengths in 3 bits, the list of code length symbols with their codes, and finally the data and 256.\n\n**Check by hand.** For the empty file, your first byte must be `05` and `zlib.decompress(data, -15)` must give `b''`. Write a small reader that parses your own header and prints HLIT, HDIST, HCLEN and the lengths, and compare with what you meant to write.",
+      "hint": "Before the decoder reads the first data symbol, what must it know, and which header numbers tell it how many lengths follow? Which numbers can the 3-bit fields hold, and which symbols let you repeat a value so the list is shorter? Why are the lengths sent instead of the codes, and what does the decoder do with them?\n\nCheck the empty file: work out what the first header field must hold for the number of literal lengths you send, and compare it with your first byte. zlib.decompress(data, -15) must give back an empty file. If it does not, write a small reader for your own header and compare what it reads with what you meant to write.",
       "solution_files": [
         "deflate.py"
       ]
@@ -405,7 +405,7 @@
           "where": "Under zlib.compressobj and Compress.flush, the flush modes Z_SYNC_FLUSH and Z_FULL_FLUSH, which make streams with several blocks to test on, and Decompress.unused_data and eof for checking where a stream ends."
         }
       ],
-      "hint": "**The key step.** Write a bit reader that returns one bit at a time, lowest bit of each byte first, and raises an error when the data is used up. To decode a Huffman symbol, start with a code of 0 and for each length 1, 2, 3 and up, shift the code left by one, add the next bit, and check whether it falls among the codes of that length. For each length, keep the first code value and the symbols of that length in canonical order; if the code minus the first code is less than the count of that length, the symbol is that far into the list. For a stored block, drop the rest of the byte, read LEN and NLEN low byte first, and compare. Copy matches one byte at a time from `distance` back in the output. Catch every error in one place and exit with 1.\n\n**Check by hand.** `01 05 00 fa ff` plus `Hello` must give `Hello`. Cut the last byte and your program must exit with a nonzero code. Then make streams with `zlib.compressobj(level, 8, -15)` for levels 0, 1 and 9 and decode each.",
+      "hint": "What should your bit reader do when it runs out of bytes in the middle of a field, and which error should the program report? After the 3 header bits of a stored block, where does the data start? For a Huffman code, how do you know when the bits you have read form a complete code, and what should happen if no code matches?\n\nCheck by hand: write one tiny stream whose only block is an empty fixed block, and one whose block type is 3. Predict what your program does with each before you run it. When you copy a match with distance 1, which byte is the source? Also ask yourself how your program exits when an error happens, because the tests check the exit code.",
       "solution_files": [
         "inflate.py"
       ]
@@ -445,7 +445,7 @@
           "where": "zlib.crc32: for checking your own CRC32 values on a few inputs; calling it with just the data and the default start value of 0 gives the same result as the RFC procedure."
         }
       ],
-      "hint": "**The key step.** `gzip` writes the 10 bytes `1f 8b 08 00 00 00 00 00 00 ff`, then your stage 9 stream, then the CRC32 of the original data in 4 bytes low byte first, then the original length in 4 bytes low byte first. For the CRC: start with a value of all 32 bits set; for each byte, XOR it into the low 8 bits, then 8 times shift the value right by one, and if the bit shifted out was 1, XOR in `0xEDB88320`; at the end flip all 32 bits. `gunzip` checks the magic number and method, starts at byte 10, reads the flag byte, and skips in order: the extra field (2 byte length, then that many bytes), the name (to a zero byte), the comment (to a zero byte), and 2 bytes of header CRC. It inflates from there, takes 8 bytes after the end of the stream, and compares both numbers with what it computed.\n\n**Check by hand.** The CRC32 of `123456789` must be `0xCBF43926`, and your file for `abcabcabc` must end with `18 48 2d 46 09 00 00 00`. `python -c \"import gzip; print(gzip.decompress(open('out.gz','rb').read()))\"` must print the original.",
+      "hint": "Which bytes come before the DEFLATE data, and how does a reader find where they end? Which flag bit says that a name is present, and what must the reader skip for each flag? In what byte order are the numbers stored in the header and trailer, and what must happen to the CRC value before and after you process the data?\n\nCheck by hand: the CRC32 of `123456789` must be 0xCBF43926. Use zlib.crc32 to check your own function on other inputs. Once your gzip output exists, Python's gzip module should read it, so use that to find out what is wrong when your output fails.",
       "solution_files": [
         "gzipfile.py",
         "crc32.py"

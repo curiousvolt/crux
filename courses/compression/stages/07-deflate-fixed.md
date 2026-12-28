@@ -19,7 +19,7 @@ Stage 3 taught you that bits go into a byte starting from the lowest place. That
 
 **Huffman codes are the exception.** A code is a bit string like `10010001` and its first bit is the one on the left. Write that left bit first. In effect the code is stored reversed as a number. Mixing these up is the most common reason `zlib` rejects the first attempt. RFC 1951 section 3.1.1 states the rules in three bullet points.
 
-Section 3.2.5 also says the extra bits are "stored with the most-significant bit first". This sentence confuses many people. In real streams, extra bits are an ordinary number written lowest bit first, the same as `BTYPE`. Follow section 3.1.1.
+Section 3.2.5 also says the extra bits are a "machine integer stored with the most-significant bit first", and its example is hard to read. The rule that settles it is in section 3.1.1: data elements other than Huffman codes are packed starting with the least-significant bit. Extra bits are such elements, so they are written lowest bit first, the same as `BTYPE`. zlib's `BITS(n)` macro in inflate.c takes the low bits of its bit buffer, and the puff.c decoder's `bits()` reads the same way, so follow section 3.1.1.
 
 ### The alphabets
 
@@ -31,7 +31,7 @@ Literals and lengths share one alphabet, numbered 0 to 285:
 
 Length 258 has its own code, 285, with no extra bits. Code 284 covers only 227 to 257. A lookup that just finds the last base value that fits may give 284 with extra value 31, which is wrong. Use 285 and write no extra bits after it.
 
-Distances use a second alphabet, codes 0 to 29, again with extra bits. Distance 1 is code 0. Distance 5 is code 4 with one extra bit (value 0). Distance 32768 is code 29 with 13 extra bits, all ones.
+Distances use a second alphabet, again with extra bits. Codes 0 to 29 carry data; codes 30 and 31 are in the 5-bit table of RFC 1951 section 3.2.6 but never occur in a stream. Distance 1 is code 0. Distance 5 is code 4 with one extra bit (value 0). Distance 32768 is code 29 with 13 extra bits, all ones.
 
 The tables are in RFC 1951 section 3.2.5. Copy them with care, and test your lookup against the numbers above.
 
@@ -56,7 +56,7 @@ Worked example. The file `a` (one byte, 97):
 - The end of block 256 has a 7 bit code, all zeros.
 - 3 + 8 + 7 = 18 bits, which fill three bytes.
 
-The file is `4b 04 00` (hex). Check the first byte: the first five bits written after the header begin `1 0 0 1 0`, so the byte's bits from lowest are `1 1 0 1 0 0 1 0`, which is `01001011`, or `4b`. The empty file gives `03 00`. The file `abcabcabc` gives `4b 4c 4a 86 20 00`.
+The file is `4b 04 00` (hex). Check the first byte: the first five bits written after the header begin `1 0 0 1 0`, so the byte's bits from lowest are `1 1 0 1 0 0 1 0`, which is `01001011`, or `4b`. The empty file gives `03 00`. Do the same kind of check for `abcabcabc` with zlib.
 
 Check any output by hand:
 
@@ -87,6 +87,10 @@ The test runs your command on 19 inputs and lets zlib decode each result. The st
 - Splitting 258 as 257 plus one byte, or forgetting that 258 needs code 285.
 - Not padding the last byte.
 
+## How real tools do it
+
+Fixed codes need no table in the file, so they are cheap for tiny or oddly shaped input. zlib uses a fixed block whenever it is smaller than the dynamic choice, and it can be forced with the Z_FIXED strategy, which the tests use as a size reference. Many real streams mix stored, fixed and dynamic blocks, so a decoder must accept all three. The trade-off is simple code against a size that is only as good as the guess built into the table.
+
 ## Explain it back
 
-Why is the Huffman code reversed when written, while the extra bits are not? Why do length 258 and length 257 use different codes even though they are one apart?
+Why is the Huffman code reversed when written, while the extra bits are not? Why do length 258 and length 257 use different codes even though they are one apart? When would a fixed block beat a dynamic block in real data?

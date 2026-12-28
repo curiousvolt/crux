@@ -75,9 +75,9 @@ Details to decide carefully:
 
 ## How it is tested
 
-**The `sample` command.** Eight cases, each with random logits (6, 20 or 200 of them, sometimes with a deliberate tie) and a random `U`: temperature alone, top-k 5, top-p 0.9, min-p 0.1, the combination `0.7 40 0.95 0.05`, top-k 3 then top-p 0.5 at temperature 1.5, temperature 2, and a tiny top-p of `0.0001`. The test computes the expected list in Python and requires the same ids in the same order, each probability within `1e-4`, and the same `pick`.
+**The `sample` command.** Ten cases, each with random logits (6, 20 or 200 of them, sometimes with a deliberate tie) and a random `U`: temperature alone, top-k 5, top-p 0.9, min-p 0.1, the combination `0.7 40 0.95 0.05`, top-k 3 then top-p 0.5 at temperature 1.5, temperature 2, a tiny top-p of `0.0001`, and two small fixed cases that check the top-p cut at the token that reaches p. The test computes the expected list in Python and requires the same ids in the same order, each probability within `1e-4`, and the same `pick`.
 
-**The `generate` options.** The test runs `generate MODEL 12 --temp 0.8 --top-k 40 --top-p 0.95 --min-p 0.05 --seed 7` twice on one prompt. The two outputs must be identical and not empty. Then `--temp 0` must give the same ids as no sampling options at all.
+**The `generate` options.** The test runs `generate MODEL 12 --temp 0.8 --top-k 40 --top-p 0.95 --min-p 0.05 --seed 7` twice on one prompt. The two outputs must be identical and not empty. Then `--temp 0` must give the same ids as no sampling options at all. Last, the test runs `--temp 1.5` with 24 tokens and seeds 1 to 4. The four texts must not all be the same. A build that ignores `--temp` (always greedy) or `--seed` (the same random numbers every time) gives one text and fails.
 
 ## Common mistakes
 
@@ -91,6 +91,12 @@ Details to decide carefully:
 - **A new random generator for every token.** Create it once, from the seed.
 - **Greedy not preserved.** `--temp 0` must go through the argmax path, not through the sampler with a division by zero.
 
+## How real engines do it
+
+Many chat tools use top-k or top-p, often with a temperature, and llama.cpp exposes the whole chain as options. Min-p is newer: it keeps the tokens whose probability is at least a fixed fraction of the best token's. Greedy decoding is repeatable. Sampling gives variety, and the seed is what makes a sampled run repeatable.
+
 ## Explain it back
 
 Why filter the tail of the distribution at all? Explain top-p and min-p in a sentence each, and say why they run before the temperature in llama.cpp's order. Work out by hand which tokens survive top-p 0.9 on probabilities 0.5, 0.3, 0.15, 0.05. How does a seed make a random generation repeatable?
+
+What is the trade-off between a repeatable answer and a varied one? Why does a fixed seed make a sampled run repeatable, and what would a changing seed do to a test?

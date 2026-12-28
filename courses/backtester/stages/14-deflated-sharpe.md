@@ -120,6 +120,10 @@ The test compares all 5 lines against an independent standard-library calculatio
 - Annualising the Sharpe ratio by `sqrt(252)` when this command expects period Sharpe ratios.
 - Picking the last index instead of the first index on an exact tie, or printing a 1-based trial index.
 
+## How real systems do it
+
+Bailey and Lopez de Prado's 2014 paper The Deflated Sharpe Ratio adjusts a Sharpe ratio for the number of trials, the spread of the trial Sharpe ratios, the sample length, and the skewness and kurtosis of the returns. The formula takes N, the number of independent trials, as an input, so the count of variants you actually ran is what it needs; the paper also explains how to estimate N when trials are correlated. The expected maximum uses the Euler-Mascheroni constant, which this stage's formula includes. Leaving out the penalty makes the best of many variants look like a single careful test. The trade-off is that the correction is only as good as the trial count you recorded.
+
 ## Explain it back
 
-In your own words: why does increasing the number of trials `N` raise the required hurdle `SR0` even if you never change the winning strategy's returns, and why does negative skewness lower the Deflated Sharpe Ratio?
+In your own words: why does increasing the number of trials `N` raise the required hurdle `SR0` even if you never change the winning strategy's returns, and why does negative skewness lower the Deflated Sharpe Ratio? If a teammate tested 200 variants and reported only the best one, how would you explain the expected maximum to them, and what would the trial count N need to be?

@@ -1,0 +1,4 @@
+{
+  "fails_stage": "broadcast",
+  "why": "The published counter and the subscribers' consumed counters are packed together, so subscribers fight over one cache line"
+}

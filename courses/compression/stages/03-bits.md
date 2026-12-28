@@ -74,6 +74,10 @@ The test packs many bit strings: a single 1, a single 0, one bit set at each end
 - Forgetting that N comes in as text.
 - Building the result with a list of lists or strings that grows with each bit in a slow way. 100000 bits must finish well within 10 seconds, so avoid anything that copies the whole output for each bit.
 
+## How real tools do it
+
+zlib keeps a small bit buffer (`bi_buf` in trees.c) and writes whole bytes only when enough bits have built up, instead of writing one bit at a time. DEFLATE packs data elements other than Huffman codes starting with the least-significant bit, and packs Huffman codes starting with the most-significant bit (RFC 1951 section 3.1.1). The two orders are fixed by the format; an encoder or decoder has no choice between them.
+
 ## Explain it back
 
-Why does `unpack` need N? What would you get back from `pack` then `unpack` if the number of bits was 5 and you ignored N?
+Why does `unpack` need N? What would you get back from `pack` then `unpack` if the number of bits was 5 and you ignored N? Why does DEFLATE use two bit orders in the same stream?

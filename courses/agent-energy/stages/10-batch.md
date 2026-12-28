@@ -27,7 +27,7 @@ A file lists measured decode rates. Each line is `B eC`: the batch size and the 
 128 0.123
 ```
 
-At B = 1 a written token costs 5.03 J. At 64 it costs 0.121 J. The curve flattens: at 128 the card has reached a floor, and the number is no longer smaller. The table comes from the paper in stage 3, from one card, so a different card gives a different table. Every table has a line for B = 1.
+At B = 1 a written token costs 5.03 J. At 64 it costs 0.121 J. The curve flattens: at 128 the card has reached a floor, and the number is no longer smaller. The table comes from the paper in stage 3, which measured two cards (A5000 and A6000). This stage uses the A6000 row, so a different card gives a different table. Every table has a line for B = 1.
 
 To price a batch, scale the decode part by `eC(B) / eC(1)`, taken from the table. Nothing else changes.
 
@@ -86,6 +86,10 @@ The test gives your command rates, tables, calls files and several batch sizes, 
 - Computing shares as fractions rather than percents.
 - Guessing a value for a batch size that is not in the table.
 - Dividing by zero for an empty calls file.
+
+## How real systems do it
+
+Production servers batch requests continuously, so the batch size changes from one step to the next, while this stage uses one fixed number. The paper reports that the decode cost per token falls sharply as the batch grows, and that aggregate decode throughput levels off near 2,000 tokens per second. Batching helps decode only. Prefill and the KV-context term do not share, so at large batch sizes more of the energy goes to reading prompts and looking back. A bigger batch saves energy per token, but each request may wait longer for its turn.
 
 ## Explain it back
 
