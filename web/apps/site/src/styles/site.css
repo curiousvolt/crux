@@ -688,7 +688,6 @@ body { font-size: 14px; line-height: 22px; }
 .menu__links a[aria-current="page"] { color: var(--c-dim); }
 .menu__links a[aria-current="page"]::after { content: ""; margin-left: 10px; width: 6px; height: 6px; border-radius: 50%; background: var(--c-accent); }
 .menu__links a:focus-visible, .menu__close:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 2px; }
-.menu__range { position: absolute; left: 0; bottom: 0; width: 100%; height: 40%; display: block; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) {
   .menu, .menu.is-open { transition: none !important; }
 }

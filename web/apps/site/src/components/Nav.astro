@@ -40,72 +40,11 @@ const here = (p: string) => (clean === p || clean.startsWith(p + "/") ? "page" :
     <a href="/guide" aria-current={here("/guide")}>Guide</a>
     <a href="/note" aria-current={here("/note")}>Maker's note</a>
   </nav>
-  <canvas class="menu__range" aria-hidden="true"></canvas>
 </div>
 <script>
-  // A simple mountain range made of the site's dots. Columns rise from the bottom, left to right (about 1 s), then stay still.
-  // The canvas draws only while the menu is opening. Reduced motion: drawn at once.
-  const Z = 9;               // dot pitch in px
-  const DOT = Z * 0.42;      // one dot size
-  const TAU = Math.PI * 2;
-  const RISE_S = 0.65;       // columns start rising from 0 to 0.65 s (left to right), each takes 0.35 s
   const menu = document.getElementById("site-menu") as HTMLElement;
   const open = document.querySelector("[data-menu-open]") as HTMLButtonElement;
-  const canvas = menu.querySelector(".menu__range") as HTMLCanvasElement;
-  const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
   const reduce = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const clamp = (x: number) => Math.max(0, Math.min(1, x));
-  const easeOutCubic = (x: number) => 1 - Math.pow(1 - x, 3);
-
-  // Ridge height as a share of the screen height, across the screen (u = 0 left, 1 right): three peaks, straight slopes, a low base.
-  const PEAKS: [number, number][] = [[0.2, 0.26], [0.55, 0.34], [0.88, 0.24]];
-  const BASE = 0.08, SLOPE = 1.1;
-  const ridge = (u: number) => PEAKS.reduce((h, [c, p]) => Math.max(h, p - SLOPE * Math.abs(u - c)), BASE);
-
-  let W = 0, H = 0, screenH = 0, t0 = 0, raf = 0;
-  let cols: { x: number; top: number; delay: number }[] = [];
-
-  function build() {
-    W = canvas.clientWidth; H = canvas.clientHeight; screenH = window.innerHeight;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    cols = [];
-    for (let i = 0; i * Z < W; i++) {
-      const x = (i + 0.5) * Z, u = x / W;
-      cols.push({ x, top: ridge(u) * screenH, delay: RISE_S * u });
-    }
-  }
-
-  function draw(t: number) {
-    ctx.clearRect(0, 0, W, H);
-    ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--c-ink").trim();
-    ctx.beginPath();
-    for (const c of cols) {
-      const reveal = c.top * easeOutCubic(clamp((t - c.delay) / 0.35));
-      for (let dy = Z / 2; dy <= reveal; dy += Z) {
-        const y = H - dy;
-        ctx.moveTo(c.x + DOT, y);
-        ctx.arc(c.x, y, DOT, 0, TAU);
-      }
-    }
-    ctx.fill();
-  }
-
-  function loop(now: number) {
-    const t = (now - t0) / 1000;
-    draw(t);
-    raf = t < RISE_S + 0.35 ? requestAnimationFrame(loop) : 0;
-  }
-
-  function start() {
-    cancelAnimationFrame(raf);
-    build();
-    if (reduce()) { draw(Infinity); return; }
-    t0 = performance.now();
-    draw(0);
-    raf = requestAnimationFrame(loop);
-  }
 
   function set(on: boolean) {
     document.documentElement.style.overflow = on ? "hidden" : "";
@@ -115,11 +54,9 @@ const here = (p: string) => (clean === p || clean.startsWith(p + "/") ? "page" :
       menu.hidden = false;
       void menu.offsetWidth;
       menu.classList.add("is-open");
-      start();
       (menu.querySelector(".menu__close") as HTMLElement).focus();
     } else {
       menu.classList.remove("is-open");
-      cancelAnimationFrame(raf); raf = 0;
       setTimeout(() => { menu.hidden = true; }, reduce() ? 0 : 230);
       open.focus();
     }
@@ -127,7 +64,6 @@ const here = (p: string) => (clean === p || clean.startsWith(p + "/") ? "page" :
 
   open.addEventListener("click", () => set(true));
   menu.addEventListener("click", (e) => { if ((e.target as Element).closest("[data-menu-close]")) set(false); });
-  window.addEventListener("resize", () => { if (!menu.hidden) start(); });
   document.addEventListener("keydown", (e) => {
     if (menu.hidden) return;
     if (e.key === "Escape") { set(false); return; }
