@@ -95,6 +95,25 @@ def check_slice(p, outs, to, term, prev, prev_term, remaining, what):
     return b
 
 
+def stepped_back(p, outs, to, term, before, log_size, why):
+    """After a refusal the leader must send again at once to that member, with a smaller prev_index than the
+    message that was refused (`before`). How far it steps back is the learner's choice (see catch_up_limits).
+    The entries must be the leader's entries from prev_index + 1 to its last index."""
+    found = kit.sends(outs, "append_request", to)
+    if len(found) != 1:
+        p.bad(f"A refusal from member {to} must make the leader send to it again at once. ({why})",
+              f"one append_request to {to}", "; ".join(kit.fmt_out(o) for o in outs) or "no output")
+    b = found[0]["body"]
+    if not (0 <= b.get("prev_index", -1) < before) or len(b.get("entries", [])) != log_size - b["prev_index"]:
+        p.bad(f"The leader must step back after the refusal from member {to}: a new prev_index below {before}, and "
+              f"the entries from prev_index + 1 up to the leader's last index {log_size}. ({why})",
+              f"prev_index below {before} and {log_size} - prev_index entries", kit.fmt_body(b))
+    if b.get("term") != term or b.get("leader") != p.nid:
+        p.bad(f"The append_request after a refusal has a wrong term or leader ({why}).", f"term {term}, leader {p.nid}",
+              kit.fmt_body(b))
+    return b
+
+
 def leader_directed(ctx):
     p = kit.Probe(ctx, 1, [1, 2, 3])
     e1, e2 = ent(1, "SET", "a", "1", seq=1), ent(1, "SET", "b", "2", seq=2)
@@ -118,11 +137,11 @@ def leader_directed(ctx):
     check_slice(p2, outs, 3, term, 2, 1, [], "first message after the election, nothing new")
     # member 2 does not have the entries: the leader steps back one entry at a time
     outs = p2.msg(2, {"kind": "append_reply", "term": term, "ok": False, "match": 0})
-    check_slice(p2, outs, 2, term, 1, 1, [e2], "one step back after a refusal")
+    stepped_back(p2, outs, 2, term, 2, 2, "first refusal, prev 2 was refused")
     if kit.sends(outs, to=3):
         p2.bad("A refusal from member 2 must only make the leader send to member 2 again.")
     outs = p2.msg(2, {"kind": "append_reply", "term": term, "ok": False, "match": 0})
-    check_slice(p2, outs, 2, term, 0, 0, [e1, e2], "two steps back after another refusal")
+    stepped_back(p2, outs, 2, term, 1, 2, "second refusal")
     p2.msg(2, {"kind": "append_reply", "term": term, "ok": True, "match": 2})
     # a client request is appended and sent at once, each member from what it has
     outs = p2.client("r1", "SET", "k", "v", client="c7", seq=1)
@@ -144,13 +163,58 @@ def leader_directed(ctx):
         p2.bad("A failed append_reply of an old term must be ignored.", "no output", "; ".join(kit.fmt_out(o) for o in outs))
     # tracking: a refusal makes it step back from where it was
     outs = p2.msg(3, {"kind": "append_reply", "term": term, "ok": False, "match": 0})
-    b = kit.sends(outs, "append_request", 3)
-    if len(b) != 1 or b[0]["body"]["prev_index"] != 1:
-        p2.bad("Member 3 was sent prev_index 2 and refused. The leader steps back one entry: prev_index 1.",
-               "prev_index = 1", "; ".join(kit.fmt_out(o) for o in outs) or "no output")
+    stepped_back(p2, outs, 3, term, 2, p2.status()["last_index"], "member 3 was sent prev_index 2 and refused")
     # the leader steps down when it sees a higher term
     p2.msg(3, {"kind": "append_reply", "term": term + 3, "ok": False, "match": 0})
     p2.expect_status(role="follower", term=term + 3)
+
+
+CATCH_UP_ENTRIES = 120   # the leader's log
+CATCH_UP_HAS = 100       # member 2 already holds the first 100 of them (same terms)
+CATCH_UP_MAX_MESSAGES = 12
+CATCH_UP_MAX_ENTRIES = 4 * (CATCH_UP_ENTRIES - CATCH_UP_HAS)
+
+
+def catch_up_limits(ctx):
+    """Decision limit: how fast a leader finds the point where a member's log ends, and how much it resends.
+    The test plays member 2 with a model that answers every append_request the way the contract says. It
+    counts the append_requests the leader sends to member 2 until member 2 has all 120 entries. Two limits:
+    at most 12 messages, and at most 4 times the missing entries (20) carried in those messages in total."""
+    entries = [ent(1, "SET", f"k{i % 7}", f"v{i}", client="c1", seq=i) for i in range(1, CATCH_UP_ENTRIES + 1)]
+    p = kit.Probe(ctx, 1, [1, 2, 3])
+    p.expect_append(2, 1, 0, 0, entries, True, why="The node gets 120 entries from leader 2 in term 1.")
+    _, outs = p.elect([3])
+    member = kit.FollowerModel(2, [1, 2, 3])
+    member.append_request({"term": 1, "leader": 2, "prev_index": 0, "prev_term": 0,
+                           "entries": entries[:CATCH_UP_HAS], "commit": 0})
+    messages, carried = 0, 0
+    pending = kit.sends(outs, "append_request", 2)
+    while pending:
+        body = pending[0]["body"]
+        messages += 1
+        carried += len(body.get("entries", []))
+        if messages > 200:
+            p.bad("Member 2 did not catch up after 200 append_requests.", f"{CATCH_UP_ENTRIES} entries in member 2",
+                  f"{len(member.log)} entries in member 2")
+        outs = p.msg(2, member.append_request(body))
+        pending = kit.sends(outs, "append_request", 2)
+    print(f"INFO catch-up of member 2: {messages} append_requests (limit {CATCH_UP_MAX_MESSAGES}), carrying "
+          f"{carried} entries (limit {CATCH_UP_MAX_ENTRIES}, for {CATCH_UP_ENTRIES - CATCH_UP_HAS} missing)",
+          file=sys.stderr)
+    if len(member.log) != CATCH_UP_ENTRIES:
+        p.bad(f"Member 2 has {len(member.log)} entries after the leader stopped sending, the leader has "
+              f"{CATCH_UP_ENTRIES}.", f"{CATCH_UP_ENTRIES} entries", f"{len(member.log)} entries")
+    if messages > CATCH_UP_MAX_MESSAGES:
+        p.bad(f"Member 2 was {CATCH_UP_ENTRIES - CATCH_UP_HAS} entries behind. Catching it up took {messages} "
+              f"append_requests to it, and the limit is {CATCH_UP_MAX_MESSAGES}. Each refusal makes the leader step back, "
+              "and how far it steps back each time decides how many messages it needs.",
+              f"at most {CATCH_UP_MAX_MESSAGES} append_requests", f"{messages} append_requests")
+    if carried > CATCH_UP_MAX_ENTRIES:
+        p.bad(f"The append_requests to member 2 carried {carried} entries in total, but member 2 was only missing "
+              f"{CATCH_UP_ENTRIES - CATCH_UP_HAS}. The limit is {CATCH_UP_MAX_ENTRIES}, which is 4 times the missing "
+              "entries. Sending a long run of entries it already has wastes the network.",
+              f"at most {CATCH_UP_MAX_ENTRIES} entries carried", f"{carried} entries carried in {messages} messages")
+    return messages, carried
 
 
 def random_stream(ctx):
@@ -228,6 +292,7 @@ def run(ctx):
     follower_directed(ctx)
     vote_log(ctx)
     leader_directed(ctx)
+    catch_up_limits(ctx)
     random_stream(ctx)
     sim_run(ctx, [1, 2, 3], "3 members")
     sim_run(ctx, [1, 2, 3, 4, 5], "5 members")

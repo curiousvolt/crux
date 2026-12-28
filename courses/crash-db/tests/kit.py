@@ -17,6 +17,10 @@ from pathlib import Path
 from crux_test import Fail
 
 FAULTS = Path(__file__).resolve().parent / "faults"
+# Seconds a program may take to start and print its first line (READY, or ready for a node). Starting Python
+# and importing the program is slow on a busy machine, many tests run side by side, and Windows starts processes
+# slowly. Answers to later lines keep their own, shorter limit (10 s). A slow start is not a wrong answer.
+STARTUP_TIMEOUT = 60
 
 KEY_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-"
 PRINTABLE = "".join(chr(c) for c in range(32, 127))
@@ -127,7 +131,7 @@ class Db:
         self.session = ctx.start("serve", folder, env=env)
         self.ready = False
         if wait:
-            first = self.session.receive(10)
+            first = self.session.receive(STARTUP_TIMEOUT)
             if first is None:
                 raise Fail("Your program ended before it printed READY.", "READY", self.session.errors())
             if first.strip() != "READY":
@@ -270,7 +274,7 @@ def run_script(ctx, folder, script, sync_log=None, crash_at=0, when="before", ti
     answers = []
     db = Db(ctx, folder, env=env, wait=False)
     try:
-        first = db.session.receive(timeout)
+        first = db.session.receive(STARTUP_TIMEOUT)
         if first is None:
             return answers, True
         if first.strip() != "READY":
@@ -540,7 +544,7 @@ class Node:
         self.timeout = timeout
         self.dead = False
         self.session = ctx.start("node", nid, ",".join(str(i) for i in ids), folder, env=env)
-        first = self.session.receive(timeout)
+        first = self.session.receive(max(timeout, STARTUP_TIMEOUT))
         if first is None:
             if allow_death:
                 self.dead = True
@@ -1534,7 +1538,7 @@ def compare_with_sqlite(ctx, rounds=3, count=300):
     theirs = Session([sys.executable, str(Path(__file__).resolve().parent / "sqlite_serve.py"), str(folder)],
                      ctx.tmp, "sqlite_serve.py")
     ctx.sessions.append(theirs)
-    if (theirs.receive(10) or "").strip() != "READY":
+    if (theirs.receive(STARTUP_TIMEOUT) or "").strip() != "READY":
         raise RuntimeError("The SQLite yardstick did not start. This is a problem with the course, not your code.")
     try:
         durable_writes_per_second(theirs, keys, values, 30, "SQLite")  # warm-up, not counted

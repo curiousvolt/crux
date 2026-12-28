@@ -254,6 +254,11 @@ def validate(slug):
             jobs = []
             print("BAD  reference: folder missing")
         jobs += [(f"broken/{f.name}", pool.submit(check_broken, f)) for f in broken]
+        # alternatives/<name>: other complete designs. Each must pass every stage (same as the reference).
+        # Their decision records are not checked here: `crux test` checks those (a filled-in record).
+        alt_root = course["_dir"] / "alternatives"
+        alternatives = sorted(p for p in alt_root.iterdir() if p.is_dir()) if alt_root.is_dir() else []
+        jobs += [(f"alternatives/{f.name}", pool.submit(check, f, f"alternatives/{f.name}")) for f in alternatives]
         for label, job in jobs:
             problem = job.result()
             ok = ok and problem is None

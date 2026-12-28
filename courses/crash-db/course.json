@@ -6,8 +6,22 @@
   "title": "Build a crash-proof database",
   "summary": "Start with a small key-value store and finish with three copies that keep every confirmed write when one of them dies.",
   "language": "Python",
-  "checked_against": ["SQLite", "Porcupine"],
-  "parts": [{"title": "One machine", "from": 1, "hours": 10}, {"title": "A replicated cluster", "from": 7, "hours": 20}],
+  "checked_against": [
+    "SQLite",
+    "Porcupine"
+  ],
+  "parts": [
+    {
+      "title": "One machine",
+      "from": 1,
+      "hours": 10
+    },
+    {
+      "title": "A replicated cluster",
+      "from": 7,
+      "hours": 20
+    }
+  ],
   "stages": [
     {
       "n": 1,
@@ -380,7 +394,7 @@
       "n": 10,
       "id": "replicate",
       "title": "Copy the log",
-      "summary": "Give every member the same history.",
+      "summary": "Catch a far-behind member up without too many messages or too many repeated entries.",
       "lesson": "stages/10-replicate.md",
       "test": "tests/s10.py",
       "command": "python main.py node ID IDS DIR",
@@ -411,10 +425,11 @@
           "where": "Read the introduction and Part 3B: log, to see how a log and its indexes are expected to behave."
         }
       ],
-      "hint": "Ask what a follower must know before it stores new entries, and what gives it the right to remove an entry. Can matching entries or a late message ever remove anything? Check by hand with one fresh follower: prev_index 0 with two term 1 entries should give ok true, match 2 and last_index 2. prev_index 5 should give ok false and match 0. Sending only the first entry again should give ok true, match 1, and last_index should still be 2. After a refusal, what must the leader send, and how soon?",
+      "hint": "Ask what a refusal tells the leader, and how far back it can safely go. What does each extra round trip cost compared with each extra entry you resend? Run the INFO line for each design you try and watch both numbers.",
       "solution_files": [
         "raft.py"
-      ]
+      ],
+      "decision": true
     },
     {
       "n": 11,

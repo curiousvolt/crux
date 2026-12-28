@@ -1138,5 +1138,74 @@ class BuildlogReviewTests(Base):
         self.assertEqual(call("DELETE", "/api/v1/review")[0], 405)
 
 
+class DecisionRecordTests(unittest.TestCase):
+    """decision_problem only checks that decisions/<stage>.md is filled in. It never judges the choice."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.stage = {"id": "replicate", "title": "Copy the log"}
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def write(self, text):
+        (self.tmp / "decisions").mkdir(exist_ok=True)
+        (self.tmp / "decisions" / "replicate.md").write_text(text, encoding="utf-8")
+
+    FILLED = """# Decision
+## Chosen
+Doubling the step after each refusal, because it needed 6 requests and 57 entries.
+## Rejected
+One step at a time: it needed 21 requests, over the limit of 12.
+## Why
+Measured: doubling 6 requests and 57 entries. One step 21 requests.
+## When I would change my mind
+If a link is so slow that every resent entry costs more than a round trip.
+"""
+
+    def test_missing_record_is_created_from_the_template(self):
+        message = progress.decision_problem(self.stage, self.tmp)
+        self.assertIsNotNone(message)
+        self.assertIn("decisions/replicate.md", message.replace("\\", "/"))
+        text = (self.tmp / "decisions" / "replicate.md").read_text(encoding="utf-8")
+        for heading in progress.DECISION_HEADINGS:
+            self.assertIn("## " + heading, text)
+
+    def test_template_alone_is_not_filled_in(self):
+        progress.decision_problem(self.stage, self.tmp)
+        message = progress.decision_problem(self.stage, self.tmp)
+        self.assertIsNotNone(message)
+        self.assertIn("not filled in", message)
+
+    def test_filled_record_passes_and_says_it_only_checks_text(self):
+        self.write(self.FILLED)
+        self.assertIsNone(progress.decision_problem(self.stage, self.tmp))
+        self.assertIn("It does not check that your choice is the right one.", progress.DECISION_TEMPLATE)
+
+    def test_empty_section_is_named(self):
+        self.write(self.FILLED.replace("One step at a time: it needed 21 requests, over the limit of 12.", ""))
+        message = progress.decision_problem(self.stage, self.tmp)
+        self.assertIn("## Rejected", message)
+        self.assertNotIn("## Chosen", message)
+
+    def test_why_needs_a_number(self):
+        self.write(self.FILLED.replace("Measured: doubling 6 requests and 57 entries. One step 21 requests.",
+                                       "It is faster and simpler to reason about."))
+        message = progress.decision_problem(self.stage, self.tmp)
+        self.assertIn("## Why", message)
+
+    def test_comments_do_not_count_as_text(self):
+        self.write("## Chosen\n<!-- placeholder only -->\n## Rejected\n<!-- x -->\n## Why\n<!-- 1 -->\n"
+                   "## When I would change my mind\n<!-- y -->\n")
+        message = progress.decision_problem(self.stage, self.tmp)
+        for heading in progress.DECISION_HEADINGS:
+            self.assertIn("## " + heading, message)
+
+    def test_a_filled_record_is_not_overwritten(self):
+        self.write(self.FILLED)
+        progress.decision_problem(self.stage, self.tmp)
+        self.assertEqual((self.tmp / "decisions" / "replicate.md").read_text(encoding="utf-8"), self.FILLED)
+
+
 if __name__ == "__main__":
     unittest.main()

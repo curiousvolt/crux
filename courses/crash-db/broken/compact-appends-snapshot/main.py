@@ -394,7 +394,7 @@ class Node:
         if self.role != "leader" or body["term"] != self.term or frm not in self.next:
             return
         if not body["ok"]:
-            self.next[frm] = max(1, self.next[frm] - 1)
+            self.next[frm] = max(1, self.next[frm] - 4)
             self.send_append(frm)
             return
         self.match[frm] = max(self.match[frm], body["match"])

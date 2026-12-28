@@ -1,19 +1,18 @@
 """Checks the course's linearizability checker (tests/kit.py, lin_key) against Porcupine's published answers.
 
-Porcupine (github.com/anishathalye/porcupine, MIT) is the linearizability checker used in etcd's test suite.
-Its repository ships histories with known answers: 103 Jepsen histories of a real etcd cluster (read, write
-and compare-and-set on one register) and 6 key-value histories (get, put, append on many keys). This script
-downloads them at a pinned commit, runs our checker on each, and fails if any answer differs.
+Porcupine (github.com/anishathalye/porcupine, MIT licence, copy in oracle/vendor/porcupine/LICENSE.md) is a
+linearizability checker. Its repository ships histories with known answers: 103 Jepsen histories of a real
+etcd cluster (read, write and compare-and-set on one register) and 6 key-value histories (get, put, append on
+many keys). This script reads them from the copy vendored at commit 97cd067 (oracle/vendor/porcupine), runs our
+checker on each, and fails if any answer differs. Nothing is downloaded.
 
 Run by `crux validate crash-db` (course.json "self_checks"). Usage: python porcupine_check.py
 """
 import hashlib
 import json
-import os
 import re
 import sys
 import time
-import urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -24,24 +23,17 @@ import kit  # noqa: E402
 # The same search budget the stage tests give lin_key (its default): an answer the tests could not reach
 # in that budget counts as undecided here too, never as agreement.
 BUDGET = 400_000
-COMMIT = "97cd067defd99df172053ba7f4ca5bbae57fe446"
-BASE = f"https://raw.githubusercontent.com/anishathalye/porcupine/{COMMIT}/"
+VENDOR = HERE / "vendor" / "porcupine"  # copy of github.com/anishathalye/porcupine at commit 97cd067
 PINNED = json.loads((HERE / "porcupine_pinned.json").read_text(encoding="utf-8"))  # file -> sha256
 
 
 def fetch(name):
-    folder = Path(os.environ.get("CRUX_VENDOR") or Path.home() / ".crux" / "vendor") / "porcupine"
-    folder.mkdir(parents=True, exist_ok=True)
-    path = folder / name.replace("/", "_")
-    want = PINNED[name]
-    if path.exists() and hashlib.sha256(path.read_bytes()).hexdigest() == want:
-        return path.read_text(encoding="utf-8")
-    with urllib.request.urlopen(BASE + name, timeout=60) as r:
-        data = r.read()
+    """Read one Porcupine file from the copy vendored in oracle/vendor/porcupine (no network needed).
+    The SHA-256 check stops the run if a file was changed."""
+    data = (VENDOR / name).read_bytes()
     got = hashlib.sha256(data).hexdigest()
-    if got != want:
-        raise SystemExit(f"{name}: SHA-256 {got}, expected {want}")
-    path.write_bytes(data)
+    if got != PINNED[name]:
+        raise SystemExit(f"{name}: SHA-256 {got}, expected {PINNED[name]}")
     return data.decode("utf-8")
 
 
