@@ -82,7 +82,7 @@ Take `N = 8`. Before you run anything, write down what each call returns: push t
 
 ## How real systems do it
 
-Real ring buffers are fixed in size and built once. The LMAX Disruptor paper (section 3.1, Memory Allocation) explains why a trading system wants every slot allocated up front: a call should never wait for the allocator. The trade-off is that a full ring has to be handled by the caller, either by waiting, dropping or growing, a choice that later stages of this course return to. Many real queues use a power-of-two size for exactly the reason in this stage: the slot is a cheap bit mask, not a division.
+Real ring buffers are fixed in size and built once. The LMAX Disruptor paper (section 3.1, Memory Allocation) explains why the Disruptor allocates every slot up front: pre-allocated entries avoid garbage-collection problems in managed runtimes, and the entries are reused for the life of the instance. The trade-off is that a full ring has to be handled by the caller, either by waiting, dropping or growing, a choice that later stages of this course return to. Many real queues use a power-of-two size for exactly the reason in this stage: the slot is a cheap bit mask, not a division.
 
 ## Explain it back
 

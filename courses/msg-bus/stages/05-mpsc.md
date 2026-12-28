@@ -58,7 +58,7 @@ Remember the earlier warning: x86 forgives some wrong orders, and ARM does not.
 
 ## How real systems do it
 
-The design here follows Dmitry Vyukov's bounded queue. rigtorp's MPMCQueue, which the test measures against, also gives each cell a turn number, and it is built for many consumers as well. The LMAX Disruptor paper (sections 2.1 and 2.2) explains why a lock costs so much and why a CAS loop is cheaper, though not free. A queue for one consumer can be faster than one for many, because the consumer needs no claim. The trade-off is that a producer which stops between its claim and its publish blocks the consumer at that cell, so a stalled thread can hold up every item behind it.
+The design here is a bounded queue in which each cell carries its own turn number. rigtorp's MPMCQueue, which the test measures against, also gives each cell a turn number, and it is built for many consumers as well. The LMAX Disruptor paper (sections 2.1 and 2.2) explains why a lock costs so much and why a CAS loop is cheaper, though not free. A queue for one consumer can be faster than one for many, because the consumer needs no claim. The trade-off is that a producer which stops between its claim and its publish blocks the consumer at that cell, so a stalled thread can hold up every item behind it.
 
 ## Explain it back
 

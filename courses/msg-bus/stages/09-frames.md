@@ -81,7 +81,7 @@ Send the nine bytes `05 00 00 00 53 6e 65 77 73` one byte at a time, then send t
 
 ## How real systems do it
 
-Real servers avoid the 64-socket limit of `select` by using a kernel event interface: `epoll` on Linux and I/O completion ports on Windows. Both tell the program which sockets are ready without scanning a fixed set on every call. Protocols also differ in how they mark message boundaries. NATS, for example, sends text lines that carry the byte count of the payload, while this course uses a binary length prefix. A length prefix is simple and fast to parse, but a bad length must be caught before the broker waits for the body.
+Real servers avoid the 64-socket limit of `select` by using a kernel event interface: `epoll` on Linux and I/O completion ports on Windows. `epoll` tells the program which sockets are ready, without scanning a fixed set on every call. IOCP works differently: the program starts overlapped operations, and the system queues a completion packet when each one finishes, so IOCP is completion-based, not readiness-based (Microsoft, I/O completion ports). Protocols also differ in how they mark message boundaries. NATS, for example, sends text lines that carry the byte count of the payload, while this course uses a binary length prefix. A length prefix is simple and fast to parse, but a bad length must be caught before the broker waits for the body.
 
 ## Explain it back
 

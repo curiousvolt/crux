@@ -52,8 +52,8 @@ It connects a subscriber that never reads, and healthy subscribers, publishes a 
 
 ## How real systems do it
 
-Message brokers handle a slow consumer with a limit and a policy. NATS disconnects a client as a "slow consumer" once its pending data passes a configured limit. Kafka takes the opposite approach: consumers pull data at their own pace, so the broker never has to hold a queue per consumer. Both keep memory bounded, which is the point of this stage. The trade-off is that a disconnect is blunt: the client loses its place and must reconnect, which is why this course's broker sends an `E` frame first.
+Message brokers handle a slow consumer with a limit and a policy. NATS caps the bytes it buffers for each connection (`max_pending`, 64 MB by default) and closes a connection whose writes stay blocked longer than `write_deadline` (10 seconds by default). Kafka takes a different approach: producers never wait for consumers, and events stay in the topic after they are read, so a slow reader does not hold back the writers or the other readers. Both keep memory bounded, which is the point of this stage. The trade-off is that a disconnect is blunt: the client loses its place and must reconnect, which is why this course's broker sends an `E` frame first.
 
 ## Explain it back
 
-What exactly blocks in the first failure, and which part of the design removes it? Why does the broker keep a limit instead of growing the outbox? Why is a pull model, as in Kafka, a different answer to the same problem? What does the client lose when it is cut off, and what does it find out?
+What exactly blocks in the first failure, and which part of the design removes it? Why does the broker keep a limit instead of growing the outbox? How does Kafka keeping events in the topic change what a slow reader can cost the writers? What does the client lose when it is cut off, and what does it find out?

@@ -224,12 +224,7 @@
         {
           "title": "LMAX Disruptor paper",
           "url": "https://lmax-exchange.github.io/disruptor/disruptor.html",
-          "where": "Section 3.3, Sequencing, and Section 3.2, Teasing Apart the Concerns."
-        },
-        {
-          "title": "LMAX Disruptor paper",
-          "url": "https://lmax-exchange.github.io/disruptor/disruptor.html",
-          "where": "Section 2.5, The Problems of Queues, for why one shared ring replaces one queue per reader."
+          "where": "Section 2.5, The Problems of Queues, for why one shared ring replaces one queue per reader; Section 3.2, Teasing Apart the Concerns; and Section 3.3, Sequencing."
         },
         {
           "title": "std::memory_order - cppreference",
@@ -349,12 +344,7 @@
         {
           "title": "Beej's Guide to Network Programming",
           "url": "https://beej.us/guide/bgnet/html/",
-          "where": "Section 7.4, Handling Partial send()s."
-        },
-        {
-          "title": "Beej's Guide to Network Programming",
-          "url": "https://beej.us/guide/bgnet/html/",
-          "where": "Section 7.5, Serialization: how to pack data."
+          "where": "Section 7.4, Handling Partial send()s, and Section 7.5, Serialization: how to pack data."
         }
       ],
       "hint": "Feed the nine bytes 05 00 00 00 53 6e 65 77 73 one byte at a time, then glued to a second copy: do both give the same result? Print the length you decoded. Is it read little-endian, least significant byte first? If the client never sees E, when do you close the socket? If only some of 64 clients work, where is FD_SETSIZE defined compared with the winsock include? If the process does not exit when the test stops it, does the main loop ever look at your flag?",

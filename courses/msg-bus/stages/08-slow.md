@@ -60,7 +60,7 @@ It makes a subscriber that does not read, and others that do, and publishes more
 
 ## How real systems do it
 
-Message systems differ in how they treat a slow consumer. ZeroMQ puts a high-water mark on each socket: a limit on how many messages may wait, after which the sender either blocks or drops, depending on the socket type. NATS watches each client's pending data and disconnects a slow consumer once its pending buffer passes a configured limit. Each choice trades a stuck sender or a lost message against memory. The bus here drops per subscriber, which keeps the publisher fast but makes the loss visible through `dropped()`.
+Message systems differ in how they treat a slow consumer. ZeroMQ puts a high-water mark on each socket: a limit on how many messages may wait, after which the sender either blocks or drops, depending on the socket type. NATS caps the bytes it buffers for each connection (`max_pending`) and closes a connection whose writes stay blocked past `write_deadline`. Each choice trades a stuck sender or a lost message against memory. The bus here drops per subscriber, which keeps the publisher fast but makes the loss visible through `dropped()`.
 
 ## Explain it back
 

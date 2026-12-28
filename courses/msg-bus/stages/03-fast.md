@@ -70,7 +70,7 @@ It first checks the layout: the class alignment must be at least 128 bytes. Then
 
 ## How real systems do it
 
-rigtorp's SPSCQueue, which this stage measures against, uses the same ideas: acquire and release, cached copies of the other index, and padding that keeps the threads' fields apart. The LMAX Disruptor paper (section 2.4, Cache Lines) explains why false sharing, two threads writing one line, can cost several times the speed. The trade-off is memory: padding wastes space, and the cached copies must be kept carefully so they are only a hint, never a promise. Some systems also pin threads to cores, as the test does, because a thread that moves between cores loses its cache.
+rigtorp's SPSCQueue, which this stage measures against, uses the same ideas: acquire and release, cached copies of the other index, and padding that keeps the threads' fields apart. The LMAX Disruptor paper (section 2.4, Cache Lines) explains why false sharing, two threads writing one line, hurts performance. The cppreference page on `hardware_destructive_interference_size` gives an example where the padded version runs about six times faster. The trade-off is memory: padding wastes space, and the cached copies must be kept carefully so they are only a hint, never a promise. Some systems also pin threads to cores, as the test does, because a thread that moves between cores loses its cache.
 
 ## Explain it back
 
