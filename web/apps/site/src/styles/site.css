@@ -676,33 +676,26 @@ body { font-size: 14px; line-height: 22px; }
   .nav-in { height: 52px; }
 }
 
-/* ===== PHONE MENU: an L-shaped panel. A short column (links only, 60% wide) sits on a full-width strip at the bottom; the page stays visible above and behind (dimmed). Column top corners and strip top-right corner are rounded 20px; the inner elbow is a concave fillet of the same radius. ===== */
-.lpanel { --lp-bar: 72px; --lp-r: 20px; position: fixed; inset: 0; z-index: 40; }
-.lpanel[hidden] { display: none; }
-.lpanel__scrim { position: absolute; inset: 0; background: rgba(20, 20, 22, 0.42); opacity: 0; transition: opacity 200ms ease 120ms; }
-.lpanel.is-open .lpanel__scrim { opacity: 1; transition: opacity 260ms ease 0ms; }
-.lpanel__col, .lpanel__bar { position: absolute; background: var(--c-ink); }
-.lpanel__col { left: 0; bottom: calc(var(--lp-bar) + env(safe-area-inset-bottom)); width: 60%; border-radius: var(--lp-r) var(--lp-r) 0 0; transform-origin: 50% 100%; transform: scaleY(0); transition: transform 160ms cubic-bezier(.4, 0, 1, 1) 160ms; }
-.lpanel.is-open .lpanel__col { transform: none; transition: transform 420ms cubic-bezier(.22, 1, .36, 1) 0ms; }
-.lpanel__bar { left: 0; right: 0; bottom: 0; height: calc(var(--lp-bar) + env(safe-area-inset-bottom)); box-sizing: border-box; border-top-right-radius: var(--lp-r); padding: 0 max(var(--gutter), env(safe-area-inset-right)) env(safe-area-inset-bottom) max(var(--gutter), env(safe-area-inset-left)); display: flex; align-items: center; justify-content: flex-end; gap: 8px; transform-origin: 0 50%; transform: scaleX(0); transition: transform 120ms cubic-bezier(.4, 0, 1, 1) 80ms; }
-.lpanel.is-open .lpanel__bar { transform: none; transition: transform 300ms cubic-bezier(.22, 1, .36, 1) 340ms; }
-/* concave elbow where the column's right edge meets the strip's top edge */
-.lpanel__bar::before { content: ""; position: absolute; left: 60%; bottom: 100%; width: var(--lp-r); height: var(--lp-r); background: radial-gradient(circle at 100% 0, transparent calc(var(--lp-r) - 0.5px), var(--c-ink) var(--lp-r)); }
-.lpanel__links { display: flex; flex-direction: column; padding: 10px 16px 10px max(var(--gutter), env(safe-area-inset-left)); }
-.lpanel__links a { position: relative; display: flex; align-items: center; min-height: 44px; font: 500 17px/24px var(--font-sans); letter-spacing: -0.005em; color: var(--c-bg); text-decoration: none; --d: calc(280ms + var(--i, 0) * 50ms); }
-.lpanel__links a[aria-current="page"]::after { content: ""; flex: none; margin-left: 10px; width: 6px; height: 6px; border-radius: 50%; background: var(--c-accent); }
-.lpanel__btn { --d: calc(280ms + var(--i, 0) * 50ms); display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; flex: none; padding: 0; border: 0; border-radius: var(--r-sm, 8px); background: transparent; color: var(--c-bg); cursor: pointer; text-decoration: none; }
-.lpanel__btn:hover { background: rgba(128, 128, 128, 0.22); }
-.lpanel__btn:focus-visible, .lpanel__links a:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 2px; }
-.lpanel__btn svg { width: 18px; height: 18px; }
-.lpanel__btn svg:not(.theme-ico) { display: block; }
-.lpanel__x svg { width: 20px; height: 20px; }
-.lpanel .theme-ico--sun { display: none; }
-.lpanel .theme-ico--moon { display: block; }
-[data-theme="dark"] .lpanel .theme-ico--sun { display: block; }
-[data-theme="dark"] .lpanel .theme-ico--moon { display: none; }
-.lpanel__links a, .lpanel__btn { opacity: 0; transform: translateY(8px); transition: opacity 100ms ease, transform 100ms ease; }
-.lpanel.is-open .lpanel__links a, .lpanel.is-open .lpanel__btn { opacity: 1; transform: none; transition: opacity 260ms cubic-bezier(.22, 1, .36, 1) var(--d), transform 260ms cubic-bezier(.22, 1, .36, 1) var(--d); }
+/* ===== PHONE MENU: full screen. Logo and X sit exactly on the header's logo and menu button. Links 18/24 in 48px rows. The L (bottom-left, dots drawn on a canvas) never sits under the links. ===== */
+.menu { position: fixed; inset: 0; z-index: 40; background: var(--c-bg); overflow: hidden; opacity: 0; transform: translateY(6px); transition: opacity 200ms ease, transform 200ms ease; }
+.menu.is-open { opacity: 1; transform: none; transition: opacity 350ms cubic-bezier(.22, 1, .36, 1), transform 350ms cubic-bezier(.22, 1, .36, 1); }
+.menu[hidden] { display: none; }
+.menu__top { height: 52px; display: flex; align-items: center; justify-content: space-between; padding: 0 max(var(--gutter), env(safe-area-inset-right)) 0 max(var(--gutter), env(safe-area-inset-left)); }
+.menu__close { width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: var(--r-sm, 8px); background: transparent; color: var(--c-ink); cursor: pointer; }
+.menu__close svg { width: 20px; height: 20px; display: block; }
+.menu__links { display: flex; flex-direction: column; padding: 20px max(var(--gutter), env(safe-area-inset-left)) 0; }
+.menu__links a { position: relative; display: flex; align-items: center; min-height: 48px; font: 500 18px/24px var(--font-sans); letter-spacing: -0.005em; color: var(--c-ink); text-decoration: none; }
+.menu__links a[aria-current="page"] { color: var(--c-dim); }
+.menu__links a[aria-current="page"]::after { content: ""; margin-left: 10px; width: 6px; height: 6px; border-radius: 50%; background: var(--c-accent); }
+.menu__links a:focus-visible, .menu__tool:focus-visible, .menu__close:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 2px; }
+.menu__arms { position: absolute; left: 0; bottom: 0; width: 100%; height: 40%; display: block; pointer-events: none; }
+.menu__tools { position: absolute; right: max(var(--gutter), env(safe-area-inset-right)); bottom: 122px; display: flex; gap: 8px; }
+.menu__tool { width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: var(--r-sm, 8px); background: var(--c-bg); color: var(--c-ink); cursor: pointer; text-decoration: none; }
+.menu__tool:hover { background: var(--c-sunken); }
+.menu__tool svg { width: 18px; height: 18px; display: block; }
+.menu .theme-ico--sun { display: none; }
+[data-theme="dark"] .menu .theme-ico--sun { display: block; }
+[data-theme="dark"] .menu .theme-ico--moon { display: none; }
 @media (prefers-reduced-motion: reduce) {
-  .lpanel, .lpanel * { transition: none !important; animation: none !important; }
+  .menu, .menu.is-open { transition: none !important; }
 }

@@ -28,68 +28,145 @@ const here = (p: string) => (clean === p || clean.startsWith(p + "/") ? "page" :
     </div>
   </div>
 </header>
-<div class="lpanel" id="site-menu" hidden role="dialog" aria-modal="true" aria-label="Menu">
-  <div class="lpanel__scrim" data-menu-close></div>
-  <div class="lpanel__col">
-    <nav class="lpanel__links" aria-label="Menu">
-      <a href="/courses" aria-current={here("/courses")} style="--i:0">Courses</a>
-      <a href="/guide" aria-current={here("/guide")} style="--i:1">Guide</a>
-      <a href="/note" aria-current={here("/note")} style="--i:2">Maker's note</a>
-    </nav>
-  </div>
-  <div class="lpanel__bar">
-    <a class="lpanel__btn" href={REPO} rel="noopener" aria-label="GitHub" title="GitHub" style="--i:3">
-      <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
-    </a>
-    <button class="lpanel__btn" type="button" data-theme-toggle aria-label="Switch between dark and light" title="Dark or light" style="--i:4">
-      <svg class="theme-ico theme-ico--moon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M13.2 9.9A5.6 5.6 0 0 1 6.1 2.8a5.6 5.6 0 1 0 7.1 7.1z"/></svg>
-      <svg class="theme-ico theme-ico--sun" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="2.8"/><path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.5 3.5l1.1 1.1M11.4 11.4l1.1 1.1M3.5 12.5l1.1-1.1M11.4 4.6l1.1-1.1"/></svg>
-    </button>
-    <button class="lpanel__btn lpanel__x" type="button" aria-label="Close the menu" data-menu-close style="--i:5">
+<div class="menu" id="site-menu" hidden role="dialog" aria-modal="true" aria-label="Menu">
+  <div class="menu__top">
+    <a class="brand" href="/" aria-label="Crux home"><Logo size={18} /></a>
+    <button class="menu__close" type="button" aria-label="Close the menu" data-menu-close>
       <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M4.5 4.5 15.5 15.5M15.5 4.5 4.5 15.5"/></svg>
     </button>
   </div>
+  <nav class="menu__links" aria-label="Menu">
+    <a href="/courses" aria-current={here("/courses")}>Courses</a>
+    <a href="/guide" aria-current={here("/guide")}>Guide</a>
+    <a href="/note" aria-current={here("/note")}>Maker's note</a>
+  </nav>
+  <canvas class="menu__arms" aria-hidden="true"></canvas>
+  <div class="menu__tools">
+    <a class="menu__tool" href={REPO} rel="noopener" aria-label="GitHub" title="GitHub">
+      <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+    </a>
+    <button class="menu__tool" type="button" data-theme-toggle aria-label="Switch between dark and light" title="Dark or light">
+      <svg class="theme-ico theme-ico--moon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M13.2 9.9A5.6 5.6 0 0 1 6.1 2.8a5.6 5.6 0 1 0 7.1 7.1z"/></svg>
+      <svg class="theme-ico theme-ico--sun" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="2.8"/><path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.5 3.5l1.1 1.1M11.4 11.4l1.1 1.1M3.5 12.5l1.1-1.1M11.4 4.6l1.1-1.1"/></svg>
+    </button>
+  </div>
 </div>
-<script is:inline>
-  (function () {
-    var menu = document.getElementById("site-menu");
-    var open = document.querySelector("[data-menu-open]");
-    var closeTimer = 0;
-    var reduce = function () { return window.matchMedia("(prefers-reduced-motion: reduce)").matches; };
-    var focusables = function () { return [].slice.call(menu.querySelectorAll("a[href], button:not([disabled])")); };
-    // Opening: the column rises from the bottom, then the strip extends right, then links and icons fade up.
-    // Closing runs the same steps in reverse (about 320 ms). The page behind is inert, does not scroll, and is dimmed.
-    function set(on) {
-      clearTimeout(closeTimer);
-      open.setAttribute("aria-expanded", String(on));
-      document.documentElement.style.overflow = on ? "hidden" : "";
-      document.querySelectorAll(".skip, .nav, main, .footer").forEach(function (el) { el.inert = on; });
-      if (on) {
-        menu.hidden = false;
-        void menu.offsetWidth;
-        menu.classList.add("is-open");
-        menu.querySelector(".lpanel__x").focus();
-      } else {
-        menu.classList.remove("is-open");
-        var hide = function () { menu.hidden = true; };
-        if (reduce()) hide(); else closeTimer = setTimeout(hide, 330);
-        open.focus();
+<script>
+  import { textureGrid, textureSet } from "@crux/design/texture.js";
+  // The L is drawn with the site's dots: same grid, radii and banding as textureSvg(). Its corner sits bottom-left.
+  // Dots draw in from the corner (staggered by distance) over 900 ms, then a calm shimmer. The canvas runs only while open.
+  const TAU = Math.PI * 2;
+  const ARM_B = 110, ARM_FRAC = 0.27, DRAW_MS = 900, FRAME_MS = 1000 / 24;
+  const menu = document.getElementById("site-menu") as HTMLElement;
+  const open = document.querySelector("[data-menu-open]") as HTMLButtonElement;
+  const canvas = menu.querySelector(".menu__arms") as HTMLCanvasElement;
+  const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
+  const SET = textureSet("menu");
+  const reduce = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const clamp = (x: number) => Math.max(0, Math.min(1, x));
+  const hash = (x: number, y: number) => { let h = (x * 374761393 + y * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+  type Dot = { cx: number; cy: number; r: number; key: string; t: number; ph: number; amber: boolean };
+  let cells: Dot[] = [];
+  let cw = 0, ch = 0, raf = 0, t0 = 0, last = 0, lastP = 1, closeTimer = 0;
+
+  function build() {
+    cw = canvas.clientWidth; ch = canvas.clientHeight;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = Math.round(cw * dpr); canvas.height = Math.round(ch * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const g = textureGrid({ width: cw, height: ch });
+    const armW = ARM_FRAC * cw, armTop = ch - ARM_B;
+    const maxD = Math.hypot(cw, ch);
+    const E = { x: armW + 44, y: armTop - 22 }; // amber cluster: the logo's dot, in the empty corner of the L
+    cells = [];
+    for (let j = 0; j < g.ny; j++) {
+      for (let i = 0; i < g.nx; i++) {
+        const cx = g.ox + (i + 0.5) * g.z, cy = g.oy + (j + 0.5) * g.z;
+        const r0 = hash(i, j);
+        const inV = cx < armW, inB = cy > armTop;
+        if (inV || inB) {
+          const edge = cx < g.z * 1.5 || cy > ch - g.z * 1.5 ? 1 : 0;
+          const s = r0 < 0.2 ? 0 : clamp(0.35 + 0.55 * r0 * (0.5 + 0.5 * edge));
+          if (s > 0.05) cells.push({ cx, cy, r: g.z * 0.47 * (0.28 + 0.72 * s), key: s < 0.42 ? "1" : s < 0.78 ? "2" : "3", t: Math.hypot(cx, ch - cy) / maxD, ph: r0 * TAU, amber: false });
+        }
+        if (Math.hypot(cx - E.x, cy - E.y) < g.z * 2.4) cells.push({ cx, cy, r: g.z * 0.5, key: "amber", t: 0.6, ph: r0 * TAU, amber: true });
       }
     }
-    open.addEventListener("click", function () { set(true); });
-    menu.addEventListener("click", function (e) { if (e.target.closest("[data-menu-close]")) set(false); });
-    document.addEventListener("keydown", function (e) {
-      if (menu.hidden) return;
-      if (e.key === "Escape") { set(false); return; }
-      if (e.key !== "Tab") return;
-      // Focus stays inside the panel while it is open.
-      var f = focusables();
-      var first = f[0], last = f[f.length - 1];
-      var inside = menu.contains(document.activeElement);
-      if (e.shiftKey && (!inside || document.activeElement === first)) { e.preventDefault(); last.focus(); }
-      else if (!e.shiftKey && (!inside || document.activeElement === last)) { e.preventDefault(); first.focus(); }
-    });
-    // The menu button only exists on phones, so a wider window closes the menu.
-    window.matchMedia("(min-width: 641px)").addEventListener("change", function (e) { if (e.matches && !menu.hidden) set(false); });
-  })();
+  }
+
+  function colours() {
+    const cs = getComputedStyle(document.documentElement);
+    const v = (n: string) => cs.getPropertyValue(n).trim();
+    return { "1": v("--c-tex-" + SET + "-1"), "2": v("--c-tex-" + SET + "-2"), "3": v("--c-tex-" + SET + "-3"), amber: v("--c-you") } as Record<string, string>;
+  }
+
+  function draw(p: number, now: number) {
+    lastP = p;
+    ctx.clearRect(0, 0, cw, ch);
+    const c = colours();
+    const shimmer = p >= 1 && !reduce();
+    for (const d of cells) {
+      const a = d.amber ? clamp((p - 0.6) / 0.3) : clamp((p - d.t * 0.85) / 0.15);
+      if (a <= 0) continue;
+      const e = a * a * (3 - 2 * a);
+      let r = d.r * (0.3 + 0.7 * e);
+      if (shimmer) r *= 1 + 0.05 * Math.sin((now / 3600) * TAU + d.ph);
+      ctx.fillStyle = d.amber ? c.amber : c[d.key];
+      ctx.beginPath(); ctx.arc(d.cx, d.cy, r, 0, TAU); ctx.fill();
+    }
+  }
+
+  function loop(now: number) {
+    raf = requestAnimationFrame(loop);
+    if (now - last < FRAME_MS) return;
+    last = now;
+    const x = clamp((now - t0) / DRAW_MS);
+    draw(1 - Math.pow(1 - x, 2), now);
+  }
+
+  function start() {
+    cancelAnimationFrame(raf);
+    build();
+    if (reduce()) { draw(1, 0); return; }
+    t0 = performance.now(); last = 0;
+    raf = requestAnimationFrame(loop);
+  }
+
+  function stop() { cancelAnimationFrame(raf); raf = 0; }
+
+  function set(on: boolean) {
+    clearTimeout(closeTimer);
+    open.setAttribute("aria-expanded", String(on));
+    document.documentElement.style.overflow = on ? "hidden" : "";
+    document.querySelectorAll(".skip, .nav, main, .footer").forEach((el) => { (el as HTMLElement).inert = on; });
+    if (on) {
+      menu.hidden = false;
+      void menu.offsetWidth;
+      menu.classList.add("is-open");
+      start();
+      (menu.querySelector(".menu__close") as HTMLElement).focus();
+    } else {
+      menu.classList.remove("is-open");
+      stop();
+      closeTimer = window.setTimeout(() => { menu.hidden = true; }, reduce() ? 0 : 230);
+      open.focus();
+    }
+  }
+
+  open.addEventListener("click", () => set(true));
+  menu.addEventListener("click", (e) => { if ((e.target as Element).closest("[data-menu-close]")) set(false); });
+  menu.querySelector("[data-theme-toggle]")?.addEventListener("click", () => setTimeout(() => { if (reduce()) draw(1, 0); else draw(lastP, performance.now()); }, 0));
+  window.addEventListener("resize", () => { if (!menu.hidden) start(); });
+  document.addEventListener("keydown", (e) => {
+    if (menu.hidden) return;
+    if (e.key === "Escape") { set(false); return; }
+    if (e.key !== "Tab") return;
+    const f = [...menu.querySelectorAll<HTMLElement>("a[href], button:not([disabled])")];
+    const first = f[0], last = f[f.length - 1];
+    const inside = menu.contains(document.activeElement);
+    if (e.shiftKey && (!inside || document.activeElement === first)) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && (!inside || document.activeElement === last)) { e.preventDefault(); first.focus(); }
+  });
+  // The menu button only exists on phones, so a wider window closes the menu.
+  window.matchMedia("(min-width: 641px)").addEventListener("change", (e) => { if (e.matches && !menu.hidden) set(false); });
 </script>
