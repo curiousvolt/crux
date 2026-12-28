@@ -44,7 +44,7 @@
           "where": "Read 4.8 for how to define a function that takes values and returns a result."
         }
       ],
-      "hint": "Start with the units. What unit is the counter in, and what unit should the answer be in? How many joules does the idle power use during the call? Subtract that from the energy the meter shows. Which number must the answer never go below?\n\nHand check: `1000000 1250000 10 24` should give 10.0. Ask yourself why idle explains 24 * 10 = 240 J of the 250 J rise. For `5000 5800 2 24` the answer should be 0.",
+      "hint": "Start with the units. What unit is the counter in, and what unit should the answer be in? How many joules does the idle power use during the call? Subtract that from the energy the meter shows. Which number must the answer never go below?\n\nHand check: try `1000000 1250000 10 24` and `5000 5800 2 24`. Work out each answer by hand first: how much of the rise is idle energy? Then compare with your program.",
       "solution_files": [
         "measure.py"
       ]
@@ -84,7 +84,7 @@
           "where": "Read 4.2 for looping over a range of numbers or lines to build a sum."
         }
       ],
-      "hint": "For `exact`, think about which tokens token j looks back at, and how you would add those counts up one token at a time. For `formula`, the expression is in the lesson. What kind of division could lose the half in C*C/2? Put the formula in its own function, since later stages call it.\n\nHand check: P = 3, C = 2. The exact count should be 7 and the formula should give 8. Which step of your loop gives the 7?",
+      "hint": "For `exact`, think about which tokens token j looks back at, and how you would add those counts up one token at a time. For `formula`, the expression is in the lesson. What kind of division could lose the half in C*C/2? Put the formula in its own function, since later stages call it.\n\nHand check: try P = 3, C = 2. Count the looks by hand, one token at a time, and compare with the formula. Which step of your loop gives the smaller number?",
       "solution_files": [
         "energy.py"
       ]
@@ -124,7 +124,7 @@
           "where": "See json.load, which reads a JSON file into a dictionary."
         }
       ],
-      "hint": "Which key in the JSON holds each rate, and with which capital letters? Which of the three parts needs the stage 2 function, and should it use the exact count or the formula? What do you add up to get the total? Print the four lines in the stated order.\n\nHand check with the sample rates, P = 10, C = 4: K should be 48, so the context line is 0.000816. The total should be 21.660816.",
+      "hint": "Which key in the JSON holds each rate, and with which capital letters? Which of the three parts needs the stage 2 function, and should it use the exact count or the formula? What do you add up to get the total? Print the four lines in the stated order.\n\nHand check with the sample rates: try P = 10, C = 4. Work out K, then the context line and the total by hand, and compare with your program.",
       "solution_files": [
         "energy.py"
       ]
@@ -164,7 +164,7 @@
           "where": "Look up sum(), max() with its key argument, sorted() and abs(), which cover most of the arithmetic in these stages."
         }
       ],
-      "hint": "Go through the lines one at a time. Which totals can you add up straight from the lines, and which quantity must be worked out for each call? Where in your loop should the stage 2 function be called? Only after the loop, how do the three rates combine the four quantities into the total?\n\nHand check: calls `100 10` and `10 100`. Should reads be 7050 (call by call) or 18150 (from the totals)? Why does the second answer fail?",
+      "hint": "Go through the lines one at a time. Which totals can you add up straight from the lines, and which quantity must be worked out for each call? Where in your loop should the stage 2 function be called? Only after the loop, how do the three rates combine the four quantities into the total?\n\nHand check: try the calls `100 10` and `10 100`. Add up the reads call by call, then from the totals. Why does the second method give a different answer?",
       "solution_files": [
         "energy.py"
       ]
@@ -204,7 +204,7 @@
           "where": "Read why 0.1 cannot be stored exactly in binary, which explains digits such as 14.959999999999999 in printed results."
         }
       ],
-      "hint": "Think about the three unknowns and what the least-squares condition says about each one. How many equations do you need, and what goes in each entry of the table? Some columns are much larger than others. What happens to a tiny number in a subtraction with a huge one? If you scale a column, how do you undo the scaling on the answer? Solve by elimination with the largest pivot, then back-substitute.\n\nHand check with the four sample records: the final rates should be 0.016, 5.375 and 1.7e-5.",
+      "hint": "Think about the three unknowns and what the least-squares condition says about each one. How many equations do you need, and what goes in each entry of the table? Some columns are much larger than others. What happens to a tiny number in a subtraction with a huge one? If you scale a column, how do you undo the scaling on the answer? Solve by elimination with the largest pivot, then back-substitute.\n\nHand check with the four sample records: after you fit, put the three rates back into one record and see whether the prediction is close to E.",
       "solution_files": [
         "fit.py"
       ]
@@ -244,7 +244,7 @@
           "where": "Look up sum(), max() with its key argument, sorted() and abs(), which cover most of the arithmetic in these stages."
         }
       ],
-      "hint": "For one record, what is the prediction from the rates and the record's columns? Relative to what is the error in percent, and should it keep its sign? How do you find the median of an even count of errors? For r2, which two sums do you need, and what does each one measure?\n\nHand check with the sample rates and records: the sorted errors should be 1.2855, 1.6927, 1.8701 and 7.4525, so the median is about 1.7814. r2 should be about 0.99823.",
+      "hint": "For one record, what is the prediction from the rates and the record's columns? Relative to what is the error in percent, and should it keep its sign? How do you find the median of an even count of errors? For r2, which two sums do you need, and what does each one measure?\n\nHand check with the sample rates and records: work out the error of each record by hand, sort them, and find the median. Then compare with your program.",
       "solution_files": [
         "fit.py"
       ]
@@ -284,7 +284,7 @@
           "where": "Read 4.8 for how to define a function that takes values and returns a result."
         }
       ],
-      "hint": "What does the history look like before the first call, and what does it gain after each step? Which tokens does the model write, and which come back from the tool? Does the answer call write the same number of tokens as a step? What should your code print when `steps` is 0?\n\nHand check: prompt 100, 2 steps, 10 step tokens, 20 tool tokens, 5 answer tokens. The three lines should be `100 10`, `130 10` and `160 5`.",
+      "hint": "What does the history look like before the first call, and what does it gain after each step? Which tokens does the model write, and which come back from the tool? Does the answer call write the same number of tokens as a step? What should your code print when `steps` is 0?\n\nHand check: prompt 100, 2 steps, 10 step tokens, 20 tool tokens, 5 answer tokens. Write the call list on paper, one line per call, and compare with your program.",
       "solution_files": [
         "agent.py"
       ]
@@ -324,7 +324,7 @@
           "where": "Read the section 'Iterative generation' for how a chat keeps a cache so it does not reprocess the whole history each turn."
         }
       ],
-      "hint": "For each call, which part of its prompt was already read by the call before it? How would you keep track of the previous prompt from one call to the next, and what should it be for the first call? For energy, which rate goes with the new tokens and which with the hit tokens? Which prompt length does K use: new tokens only, or new plus hit?\n\nHand check: prompt 100, 2 steps, 10, 20, 5. The split calls should be `100 0 10`, `30 100 10` and `30 130 5`. With the sample rates the total should be about 141.8396125.",
+      "hint": "For each call, which part of its prompt was already read by the call before it? How would you keep track of the previous prompt from one call to the next, and what should it be for the first call? For energy, which rate goes with the new tokens and which with the hit tokens? Which prompt length does K use: new tokens only, or new plus hit?\n\nHand check: prompt 100, 2 steps, 10, 20, 5. Write the split calls by hand, using the hit as the previous prompt. Compare with your program.",
       "solution_files": [
         "agent.py"
       ]
@@ -364,7 +364,7 @@
           "where": "Read 4.8 for how to define a function that takes values and returns a result."
         }
       ],
-      "hint": "Start with one helper: given a start prompt and the size of the last answer, return the calls of one growing conversation, using your stage 7 and 8 code. Then, for each topology, ask how many conversations it has (one per agent, one shared manager conversation, or none), and which prompt and completion each call gets. Build one topology, test it against the small example, then add the next.\n\nHand check (prompt 100, 1 step, 10, 20, 5; N = 2, R = 1, M = 4): the manager's first call should be `100 0 8`, and the debate design should have 7 calls with a token sum of 885.",
+      "hint": "Start with one helper: given a start prompt and the size of the last answer, return the calls of one growing conversation, using your stage 7 and 8 code. Then, for each topology, ask how many conversations it has (one per agent, one shared manager conversation, or none), and which prompt and completion each call gets. Build one topology, test it against the small example, then add the next.\n\nHand check (prompt 100, 1 step, 10, 20, 5; N = 2, R = 1, M = 4): write the manager's first call by hand, and count the calls and tokens for the debate design. Compare with your program.",
       "solution_files": [
         "designs.py"
       ]
@@ -404,7 +404,7 @@
           "where": "Read why 0.1 cannot be stored exactly in binary, which explains digits such as 14.959999999999999 in printed results."
         }
       ],
-      "hint": "Which of the three parts should change when the batch grows, and which should stay the same? Find eC(1) and eC(B) in the table. Should the decode part go up or down when B grows? What do the shares divide by, and what should they be when the total is 0? What should the program do when B is not a key in the table?\n\nHand check with the sample table and B = 8: decode should drop from 6181.25 to about 835.64, and the total should be about 1275.58.",
+      "hint": "Which of the three parts should change when the batch grows, and which should stay the same? Find eC(1) and eC(B) in the table. Should the decode part go up or down when B grows? What do the shares divide by, and what should they be when the total is 0? What should the program do when B is not a key in the table?\n\nHand check with the sample table and B = 8: work out the new decode part by hand from the two table rows, then compare the total with your program.",
       "solution_files": [
         "compare.py"
       ]
@@ -444,7 +444,7 @@
           "where": "Read the kilowatthour entry: one kilowatt kept up for one hour, which is the same idea as the watt-hour column in this course."
         }
       ],
-      "hint": "For each design, which functions from the earlier stages do you need, and in what order? What exactly goes into the token count: are new, hit and C all included? Which design has the fewest joules, and what should `times` be for it? Sort the lines before you print them.\n\nHand check with the sample files and batch 1: the solo design should have 6 calls, 27400 tokens and about 6621.19 joules, so its wh is about 1.8392.",
+      "hint": "For each design, which functions from the earlier stages do you need, and in what order? What exactly goes into the token count: are new, hit and C all included? Which design has the fewest joules, and what should `times` be for it? Sort the lines before you print them.\n\nHand check with the sample files and batch 1: count the solo calls and tokens by hand, then work out its watt-hours. Compare with your program.",
       "solution_files": [
         "compare.py"
       ]
@@ -484,7 +484,7 @@
           "where": "Look up sum(), max() with its key argument, sorted() and abs(), which cover most of the arithmetic in these stages."
         }
       ],
-      "hint": "Use the Wilson formula from the lesson with z = 1.96 and n = total. Which part of it moves the centre towards one half, and where does the z*z/(4*n*n) term go? Should the ends be clamped? For joules_per_correct, what do you divide by, and what should you print when no task passed?\n\nHand check: 16 of 20 should give a range of about 0.584 to 0.919. With 10 of 20 and 6621 joules, the energy per correct answer should be about 13242.",
+      "hint": "Use the Wilson formula from the lesson with z = 1.96 and n = total. Which part of it moves the centre towards one half, and where does the z*z/(4*n*n) term go? Should the ends be clamped? For joules_per_correct, what do you divide by, and what should you print when no task passed?\n\nHand check: work the Wilson range for 16 of 20 on paper with the formula, and compare with your program. With 10 of 20 and 6621 joules, divide the joules by the rate. Does your answer make sense?",
       "solution_files": [
         "choose.py"
       ]
@@ -524,7 +524,7 @@
           "where": "Look up sum(), max() with its key argument, sorted() and abs(), which cover most of the arithmetic in these stages."
         }
       ],
-      "hint": "Think about when one design beats another, using the rule in the lesson. Which comparisons make two identical designs both survive? For the keep lines, which other designs must you compare each one against? For the pick, which designs reach the target, and how do you break a tie on joules? For the sure line, which end of the picked design's range should you check?\n\nHand check with the sample results: target 0.8 should keep solo, three-parallel and debate-of-three, pick three-parallel, and print `sure no` because its low is 0.584.",
+      "hint": "Think about when one design beats another, using the rule in the lesson. Which comparisons make two identical designs both survive? For the keep lines, which other designs must you compare each one against? For the pick, which designs reach the target, and how do you break a tie on joules? For the sure line, which end of the picked design's range should you check?\n\nHand check with the sample results: write down which designs beat which, then the pick for target 0.8, and what the low of that pick says. Compare with your program.",
       "solution_files": [
         "choose.py"
       ]

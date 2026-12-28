@@ -70,7 +70,7 @@ The test checks that your lines for each design have the right calls, ignoring o
 
 ## How real systems do it
 
-Real multi-agent systems pay for each agent's full context on every call, so the call lists in this stage are the real cost driver, not the number of agents alone. The Anthropic write-up reports that multi-agent systems use about 15 times the tokens of chat, and that only high-value tasks justify that cost. The four topologies here are our own simple assumptions and not measured systems, so treat their absolute numbers as a sketch of the trade-off.
+The Anthropic write-up reports that multi-agent systems use about 15 times the tokens of chat, and that only high-value tasks justify that cost. The call lists in this stage are how this stage counts those tokens. The four topologies here are our own simple assumptions and not measured systems, so treat their absolute numbers as a sketch of the trade-off.
 
 ## Explain it back
 

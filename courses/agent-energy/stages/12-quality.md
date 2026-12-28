@@ -96,7 +96,7 @@ The test gives your command several results files and compares every number with
 
 ## How real systems do it
 
-The Anthropic write-up says its team began with about 20 queries drawn from real usage, and that a few test cases were enough to see large effects. Small test sets are cheap to run, but every rate from them is uncertain, which is why this stage reports a range. Real evaluations also depend on how correctness is judged, and this stage does not model that judging step.
+The Anthropic write-up says its team began with about 20 queries drawn from real usage, and that a few test cases were enough to see large effects. Small test sets are cheap to run, but every rate from them is uncertain, which is why this stage reports a range.
 
 ## Explain it back
 

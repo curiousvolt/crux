@@ -39,11 +39,11 @@ Here is a small system to work by hand:
 
 Work it by hand, one step at a time. What can equation 1 let you remove from the other two?
 
-1. Use equation 1 to remove x from equations 2 and 3. What do you get when you subtract the right multiples of equation 1? (The answer is `y + 3z = 11` and `4y + z = 11`.)
+1. Use equation 1 to remove x from equations 2 and 3. What do you get when you subtract the right multiples of equation 1?
 2. Use the new equation 2 to remove y from equation 3. Which multiple of `y + 3z = 11` removes y, and what is left for z?
 3. Go back up. Use z to find y, then use y and z in equation 1 to find x.
 
-Check your answers in the original three equations. You should get x = 1, y = 2 and z = 3.
+Check your answers by putting them back into the original three equations. Do all three hold?
 
 One detail. If the number you divide by at some step is zero, swap that row with a lower one. It is safest to swap in the row with the largest number, because dividing by a tiny number magnifies rounding errors. Write this as a function that takes a table of 3 rows and 4 columns (three factors and a right-hand side) and returns the three answers.
 
@@ -82,7 +82,7 @@ Example. These four records were made from the rates 0.016, 5.375 and 1.7e-5 wit
 4000 50 201250 336.17125
 ```
 
-The answer is those rates, with tiny rounding differences such as `0.016000000000000205`.
+Your three rates should match the exact answer to within rounding. How close can you check that for your own output?
 
 Ask yourself, in order: how will you read the records? Which numbers do you divide by before you build the table, and how big is the table? After solving, how do you get back to the real rates? Then print the three rates.
 
@@ -99,7 +99,7 @@ The test gives your command record files of the kind described above, with noise
 
 ## How real systems do it
 
-Real libraries solve least-squares problems from a factorisation of the data matrix, such as NumPy's lstsq, rather than by forming the normal equations. Forming the normal equations squares the condition number, so small numbers that still matter can be lost. The scaling and row swapping in this stage are the cheap version of the same care. A team that needs numbers it can trust would use a library solver and check it against a case with a known answer.
+NumPy's lstsq documentation (read for this course) solves the same kind of problem with a library routine. It treats singular values below a cut-off, set by rcond, as zero, so a real solver also decides how small a number counts as zero. Check your solver against a case with a known answer.
 
 ## Explain it back
 

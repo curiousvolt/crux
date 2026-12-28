@@ -83,7 +83,7 @@ The test runs your command on several rate and record files and compares both li
 
 ## How real systems do it
 
-A fit scored only on the records it was fitted to always looks better than it is, so careful teams keep some tasks aside and score the law on them. Median error and r2 answer different questions: the median says how far a typical prediction misses, while r2 compares the law with the simplest guess, the average energy. A law can have a small median error and still miss badly on a few tasks, so good reports show both numbers.
+A fit scored only on the records it was fitted to can look better than it is, because nothing tests it on new tasks. Median error and r2 answer different questions: the median says how far a typical prediction misses, while r2 compares the law with the simplest guess, the average energy. A law can have a small median error and still miss badly on a few tasks, so good reports show both numbers.
 
 ## Explain it back
 

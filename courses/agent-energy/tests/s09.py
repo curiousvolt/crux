@@ -342,9 +342,10 @@ def run(ctx):
 
         parts = [f"The design needs {len(want)} calls; your program printed {len(rows)}. (Order does not matter.)"]
         if missing:
-            parts.append(f"Calls that should be there but are not: {show(missing)}.")
+            parts.append(f"{sum(missing.values())} call(s) are missing or have the wrong prompt, hit or completion. "
+                         "Check which tokens each agent's conversation has seen before its next call.")
         if extra:
-            parts.append(f"Calls your program printed that should not be there: {show(extra)}.")
+            parts.append(f"{sum(extra.values())} call(s) you print should not be there. Check how many calls each topology makes.")
         raise Fail(f"`{ran}` printed the wrong calls for {label}. " + " ".join(parts),
                    cut_lines(sorted(f"{a} {b} {c_}" for a, b, c_ in want), 14), cut_lines(lines, 14))
     bad = {"topology": "swarm", "agents": 2, "rounds": 1, "message": 50, "shape": shape(1)}

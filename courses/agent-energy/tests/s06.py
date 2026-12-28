@@ -302,11 +302,11 @@ def truth(co, rows):
     alts = {
         "median_error": [(float(sum(errs) / n), "That is the mean of the errors. The median is the middle one after sorting, "
                           "so one wild prediction cannot drag it."),
-                         (float(s[n // 2]), "For an even number of records the median is the mean of the two middle errors."),
-                         (float(s[n // 2 - 1]) if n % 2 == 0 else None, "For an even number of records the median is the mean of the two middle errors."),
+                         (float(s[n // 2]), "With an even number of records, which errors are in the middle, and what do you do with them?"),
+                         (float(s[n // 2 - 1]) if n % 2 == 0 else None, "With an even number of records, which errors are in the middle, and what do you do with them?"),
                          (float(smed), "Use the size of each error, abs(predicted - E), so that errors above and below do not cancel."),
-                         (float(med) / 100, "The error is in percent: multiply the ratio by 100.")],
-        "r2": [(float(1 - ssr / sst0), "The denominator must be the spread of E around its mean: sum((E - mean E)^2), not sum(E^2)."),
+                         (float(med) / 100, "What unit is the error in? Check the scale of your ratio.")],
+        "r2": [(float(1 - ssr / sst0), "What should the denominator measure? Compare it with how far each E is from the average E."),
                (float(ssr / sst), "r2 is 1 minus that ratio.")],
     }
     alts = {k: [(v, t) for v, t in lst if v is not None] for k, lst in alts.items()}

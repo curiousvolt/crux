@@ -14,7 +14,7 @@ A model call has two phases. In **prefill** the model reads the whole prompt in 
 
 ### Why it looks back
 
-To choose the next token, the model must take into account every token so far: the whole prompt and every token it has already written. It does not remember them in a loose way. For each earlier token it keeps a set of keys and values, one set for each layer of the model, in the GPU's memory. This stored set is the **KV cache**. Think of notes kept in a drawer. The notes save the model from reading the prompt again from scratch. But for every new token it still has to go through all the notes, and the pile grows as it writes.
+To choose the next token, the model must take into account every token so far: the whole prompt and every token it has already written. It does not remember them in a loose way. For each earlier token it keeps the key and value vectors that attention uses, in the GPU's memory. This stored set is the **KV cache**. Think of notes kept in a drawer. The notes save the model from reading the prompt again from scratch. But for every new token it still has to go through all the notes, and the pile grows as it writes.
 
 So we count the notes. Token number **j** of the completion (j from 1 to C) looks back at the P prompt tokens and the j - 1 tokens already written. That is `P + j - 1` tokens. The total number of looks over the whole completion is called the **context reads**, written **K**.
 

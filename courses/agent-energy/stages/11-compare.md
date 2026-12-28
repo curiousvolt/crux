@@ -96,7 +96,7 @@ The test gives your command several plans and compares each printed line with th
 
 ## How real systems do it
 
-Teams compare designs on energy and quality together, because a design that is cheap but often wrong can cost more per correct answer. The Anthropic write-up says multi-agent systems use about 15 times the tokens of chat and pay off only on high-value tasks. The paper also reports that a single-rate accounting rule can misprice energy by about 20 times under serial serving, and by about 1.4 times when decode is priced at batch 64 rates, so a single rate is not a safe shortcut.
+Energy alone can rank designs wrongly when a cheap design is often wrong, so this stage compares energy and quality together. The Anthropic write-up says multi-agent systems pay off only on high-value tasks. The paper reports that a single-rate accounting rule gives a spread of about 20 times across measured cells under serial serving, and about 1.4 times when the cells are re-priced at batch 64 coefficients.
 
 ## Explain it back
 

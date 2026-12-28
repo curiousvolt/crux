@@ -303,7 +303,7 @@ def run(ctx):
                 (P * C + C * (C + 1) // 2, "That counts P + j for token j. The first written token looks back at P tokens "
                  "(the prompt only), so token j looks back at P + j - 1."),
                 (sum(P + j - 1 for j in range(1, C)), "The last token is missing: j goes from 1 to C included."),
-                (P * C + C * C / 2, "That is the formula's answer. `exact` adds up the looking back one token at a time."),
+                (P * C + C * C / 2, "That is the formula, not the exact count. `exact` adds up the looking back one token at a time."),
             ],
             "formula": [
                 (P * C + C * C, "The formula is P*C + C*C/2: do not forget the half."),
