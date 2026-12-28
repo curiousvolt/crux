@@ -81,7 +81,7 @@ The test counts the bytes itself and works out the smallest total cost possible.
 
 ## How real tools do it
 
-zlib builds its Huffman trees in trees.c with the same idea: it repeatedly joins the two least frequent nodes. Huffman's method gives the lowest total cost of any prefix code for the same counts, so a real encoder gets the smallest output it can for that block. zlib also uses these lengths to choose between a stored, a fixed and a dynamic block, so the total cost is a number that real tools compare, not just a homework answer.
+zlib builds its Huffman trees in trees.c with the same idea: it repeatedly joins the two least frequent nodes. Huffman's method gives the lowest total cost of any prefix code for the same counts, as long as no length limit applies (stage 8 adds one). zlib also uses these lengths to choose between a stored, a fixed and a dynamic block, so the total cost is a number that real tools compare, not just a homework answer.
 
 ## Explain it back
 

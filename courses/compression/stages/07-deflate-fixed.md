@@ -19,7 +19,7 @@ Stage 3 taught you that bits go into a byte starting from the lowest place. That
 
 **Huffman codes are the exception.** A code is a bit string like `10010001` and its first bit is the one on the left. Write that left bit first. In effect the code is stored reversed as a number. Mixing these up is the most common reason `zlib` rejects the first attempt. RFC 1951 section 3.1.1 states the rules in three bullet points.
 
-Section 3.2.5 also says the extra bits are "stored with the most-significant bit first". This sentence confuses many people. In real streams, extra bits are an ordinary number written lowest bit first, the same as `BTYPE`. Follow section 3.1.1.
+Section 3.2.5 also says the extra bits are a "machine integer stored with the most-significant bit first", and its example is hard to read. The rule that settles it is in section 3.1.1: data elements other than Huffman codes are packed starting with the least-significant bit. Extra bits are such elements, so they are written lowest bit first, the same as `BTYPE`. zlib's `BITS(n)` macro in inflate.c takes the low bits of its bit buffer, and the puff.c decoder's `bits()` reads the same way, so follow section 3.1.1.
 
 ### The alphabets
 
@@ -31,7 +31,7 @@ Literals and lengths share one alphabet, numbered 0 to 285:
 
 Length 258 has its own code, 285, with no extra bits. Code 284 covers only 227 to 257. A lookup that just finds the last base value that fits may give 284 with extra value 31, which is wrong. Use 285 and write no extra bits after it.
 
-Distances use a second alphabet, codes 0 to 29, again with extra bits. Distance 1 is code 0. Distance 5 is code 4 with one extra bit (value 0). Distance 32768 is code 29 with 13 extra bits, all ones.
+Distances use a second alphabet, again with extra bits. Codes 0 to 29 carry data; codes 30 and 31 are in the 5-bit table of RFC 1951 section 3.2.6 but never occur in a stream. Distance 1 is code 0. Distance 5 is code 4 with one extra bit (value 0). Distance 32768 is code 29 with 13 extra bits, all ones.
 
 The tables are in RFC 1951 section 3.2.5. Copy them with care, and test your lookup against the numbers above.
 

@@ -84,7 +84,7 @@
           "where": "Read how to build, update and loop over a dictionary, which is a good way to hold counts and finished lengths."
         }
       ],
-      "hint": "Which two groups have the smallest counts at each step, and what happens to the length of every byte inside a group each time two groups are joined? Ask yourself what the final depth of a byte in the tree means for its code length. What should happen when only one distinct byte exists?\n\nCheck by hand with `aaabbc`: the lengths must give a total cost of 9 bits (a 1 x 3, b 2 x 2, c 1 x 2 bits). If two counts are equal, a heap compares the next item in each tuple. What must the extra item be so that two groups are never compared directly?",
+      "hint": "Which two groups have the smallest counts at each step, and what happens to the length of every byte inside a group each time two groups are joined? Ask yourself what the final depth of a byte in the tree means for its code length. What should happen when only one distinct byte exists?\n\nCheck by hand with `aaabbc`: multiply each count by its length, add the results, and compare the total with other ways you could assign the lengths. If two counts are equal, a heap compares the next item in each tuple. What must the extra item be so that two groups are never compared directly?",
       "solution_files": [
         "lengths.py"
       ]
@@ -164,7 +164,7 @@
           "where": "Read again why no code may be the start of another, to see why the codes of one length must not collide with longer ones."
         }
       ],
-      "hint": "Ask how many codes each length has, and where the first code of the shortest length starts. When the length grows by one, what must happen to the next code? Which value must the first code of a longer length start from, if the codes of the shorter length are all used up? Remember that a code's leading zeros are part of it.\n\nCheck by hand with lengths 1, 2, 3, 3 for symbols 10 to 13: the codes must be 0, 10, 110 and 111. Your output must also be prefix-free, so no code may be the start of another. Which code do you get if you forget to shift when the length grows, and how would you see that it is wrong?",
+      "hint": "Ask how many codes each length has, and where the first code of the shortest length starts. When the length grows by one, what must happen to the next code? Which value must the first code of a longer length start from, if the codes of the shorter length are all used up? Remember that a code's leading zeros are part of it.\n\nCheck by hand with lengths 1, 2, 3, 3 for symbols 10 to 13: work out each code, then check that none is the start of another. Your output must also be prefix-free, so no code may be the start of another. Which code do you get if you forget to shift when the length grows, and how would you see that it is wrong?",
       "solution_files": [
         "codes.py"
       ]
@@ -204,7 +204,7 @@
           "where": "Read the part on binary mode so that every byte of the file is kept exactly."
         }
       ],
-      "hint": "Your decoder must rebuild the same codes as the encoder, so what does it need to read first? The lengths are enough to rebuild the codes (see stage 4), so how many bytes do you need for them? How many bytes does a file size up to 100 KB need, and how does the decoder know where the real data stops and the padding bits begin?\n\nCheck by hand with `aaabbc`: the codes are a = 0, b = 10, c = 11, so the data bits are 9 bits long. Work out how many bytes the packed data takes, then add your header. Does your total match the size you expect from the limit in the lesson? Try an empty file too: what should the header say?",
+      "hint": "Your decoder must rebuild the same codes as the encoder, so what does it need to read first? The lengths are enough to rebuild the codes (see stage 4), so how many bytes do you need for them? How many bytes does a file size up to 100 KB need, and how does the decoder know where the real data stops and the padding bits begin?\n\nCheck by hand with `aaabbc`: work out the code for each byte from its length, then count the data bits. Work out how many bytes the packed data takes, then add your header. Does your total match the size you expect from the limit in the lesson? Try an empty file too: what should the header say?",
       "solution_files": [
         "huffman.py"
       ]
@@ -244,7 +244,7 @@
           "where": "The entries for dict.get and dict.setdefault: how to read and update the table of where each 3 byte group was last seen."
         }
       ],
-      "hint": "Given the current position, how can you find only the earlier places where the same 3 bytes start, without comparing with all 32768 bytes? Which of those places should you try first, and when should you stop trying? After a match of length N, which positions must go into your table, so that a later match can start inside this one?\n\nCheck by hand: `abcabcabc` should give three literals and then one match, and ten `a` bytes should give one literal and one match. What does a match with distance 1 copy when it is longer than 1? Write a short decoder that follows your own tokens and check that it rebuilds the file.",
+      "hint": "Given the current position, how can you find only the earlier places where the same 3 bytes start, without comparing with all 32768 bytes? Which of those places should you try first, and when should you stop trying? After a match of length N, which positions must go into your table, so that a later match can start inside this one?\n\nCheck by hand: predict the tokens for `abcabcabc` and for ten `a` bytes before you run your encoder, then compare. What does a match with distance 1 copy when it is longer than 1? Write a short decoder that follows your own tokens and check that it rebuilds the file.",
       "solution_files": [
         "lz77.py"
       ]
@@ -284,7 +284,7 @@
           "where": "Under zlib.compress, the wbits list: values from -9 to -15 mean a raw stream with no header, which is what zlib.decompress(data, -15) reads when you check your output."
         }
       ],
-      "hint": "Which fields in the stream are plain numbers (lowest bit first) and which are Huffman codes (first bit on the left)? For a match, what must you write after the length code, and what comes last so that the decoder knows the block is over? Which table of code lengths does the fixed block use, and how many bits is each code?\n\nCheck by hand with the file `a`: the header is 3 bits, the code for 97 is 8 bits and the end code is 7 bits, so the output is 3 bytes. If zlib refuses your stream, which bit order is the most likely cause? Run zlib on your output with the command from the lesson and read its error message.",
+      "hint": "Which fields in the stream are plain numbers (lowest bit first) and which are Huffman codes (first bit on the left)? For a match, what must you write after the length code, and what comes last so that the decoder knows the block is over? Which table of code lengths does the fixed block use, and how many bits is each code?\n\nCheck by hand with the file `a`: add up the bits for the header, the literal and the end of block, then work out how many bytes that takes. If zlib refuses your stream, which bit order is the most likely cause? Run zlib on your output with the command from the lesson and read its error message.",
       "solution_files": [
         "deflate_fixed.py",
         "tables.py"
@@ -325,7 +325,7 @@
           "where": "The Fraction class, to add up 1 over 2 to the power of each length with no rounding error."
         }
       ],
-      "hint": "For a complete code, what must the sum of 2 to the power minus each length equal? If you shorten one code but leave the others alone, what happens to that sum, and which other codes could you lengthen to make room? When plain Huffman already fits the limit, what can you say about the cost of your answer?\n\nCheck by hand with counts 1, 1, 2, 4, 8 and MAX 3: a good answer costs 32 bits in total. Use Python's Fraction type to add up the powers of 2, so that rounding cannot hide a mistake. What should your program print for a file with only one symbol?",
+      "hint": "For a complete code, what must the sum of 2 to the power minus each length equal? If you shorten one code but leave the others alone, what happens to that sum, and which other codes could you lengthen to make room? When plain Huffman already fits the limit, what can you say about the cost of your answer?\n\nCheck by hand with counts 1, 1, 2, 4, 8 and MAX 3: add up 2 to the power minus each length, and compare the total cost with plain Huffman. Use Python's Fraction type to add up the powers of 2, so that rounding cannot hide a mistake. What should your program print for a file with only one symbol?",
       "solution_files": [
         "limit.py"
       ]
@@ -365,7 +365,7 @@
           "where": "Functions scan_tree and send_tree (about lines 712 to 800): how zlib turns the code lengths into symbols 0 to 18 with runs."
         }
       ],
-      "hint": "Before the decoder reads the first data symbol, what must it know, and which header numbers tell it how many lengths follow? Which numbers can the 3-bit fields hold, and which symbols let you repeat a value so the list is shorter? Why are the lengths sent instead of the codes, and what does the decoder do with them?\n\nCheck the empty file: if you send exactly 257 literal lengths, your first byte should be `05`. zlib.decompress(data, -15) must give back an empty file. If it does not, write a small reader for your own header and compare what it reads with what you meant to write.",
+      "hint": "Before the decoder reads the first data symbol, what must it know, and which header numbers tell it how many lengths follow? Which numbers can the 3-bit fields hold, and which symbols let you repeat a value so the list is shorter? Why are the lengths sent instead of the codes, and what does the decoder do with them?\n\nCheck the empty file: work out what the first header field must hold for the number of literal lengths you send, and compare it with your first byte. zlib.decompress(data, -15) must give back an empty file. If it does not, write a small reader for your own header and compare what it reads with what you meant to write.",
       "solution_files": [
         "deflate.py"
       ]
@@ -405,7 +405,7 @@
           "where": "Under zlib.compressobj and Compress.flush, the flush modes Z_SYNC_FLUSH and Z_FULL_FLUSH, which make streams with several blocks to test on, and Decompress.unused_data and eof for checking where a stream ends."
         }
       ],
-      "hint": "What should your bit reader do when it runs out of bytes in the middle of a field, and which error should the program report? After the 3 header bits of a stored block, where does the data start? For a Huffman code, how do you know when the bits you have read form a complete code, and what should happen if no code matches?\n\nCheck by hand: `03 00` must give an empty output, and `07 00` must fail, because block type 3 is not allowed. When you copy a match with distance 1, which byte is the source? Also ask yourself how your program exits when an error happens, because the tests check the exit code.",
+      "hint": "What should your bit reader do when it runs out of bytes in the middle of a field, and which error should the program report? After the 3 header bits of a stored block, where does the data start? For a Huffman code, how do you know when the bits you have read form a complete code, and what should happen if no code matches?\n\nCheck by hand: write one tiny stream whose only block is an empty fixed block, and one whose block type is 3. Predict what your program does with each before you run it. When you copy a match with distance 1, which byte is the source? Also ask yourself how your program exits when an error happens, because the tests check the exit code.",
       "solution_files": [
         "inflate.py"
       ]

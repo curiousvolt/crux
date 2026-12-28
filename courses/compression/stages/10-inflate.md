@@ -27,7 +27,7 @@ Both use the same loop. Decode a literal/length symbol:
 
 **Copy one byte at a time**, always from `distance` bytes behind the end of the output as it is now. When the distance is smaller than the length, you copy bytes you wrote moments ago. A single slice copy gets this wrong.
 
-Fixed blocks use the lengths from stage 7, with one detail: build the fixed distance code from **32** symbols of length 5, not 30. With 30 the code is incomplete, and your own check for bad lengths may reject every fixed block. Symbols 30 and 31 exist in the code but are an error if one is ever read. Dynamic blocks read three counts and the lengths of the code length code, then the long list of code lengths with repeats 16, 17 and 18 (the reverse of stage 9). Remember the repeat code 16 repeats the last length that was read, and that a repeat may cross from the first list into the second.
+Fixed blocks use the lengths from stage 7, and the fixed distance code has **32** symbols of length 5, because RFC 1951 section 3.2.6 gives distance codes 0 to 31 as 5-bit codes. Symbols 30 and 31 exist in the code but are an error if one is ever read. Some decoders build this table from 30 symbols (the puff.c decoder does), but zlib's inflate builds it from 32 entries, and inftrees.c rejects an incomplete set of lengths for distances, so a 30-symbol table would be incomplete and fail that check. Dynamic blocks read three counts and the lengths of the code length code, then the long list of code lengths with repeats 16, 17 and 18 (the reverse of stage 9). Remember the repeat code 16 repeats the last length that was read, and that a repeat may cross from the first list into the second.
 
 ### Decoding Huffman codes
 
@@ -83,7 +83,7 @@ Four groups. Tiny streams built by hand: a stored block, an empty fixed block, a
 
 ## How real tools do it
 
-Real decoders such as zlib's inflate read Huffman codes with lookup tables, so they decode several bits at a time instead of one. They check every field, because the input may come from anywhere: a bad length or distance must stop the decoder, not crash it or read past the end of the buffer. Decoding one bit at a time, as in this stage, is slower but easy to check against the rules. Decoders that run on untrusted data are a common target for attack, which is why the error checks matter more than speed here.
+zlib's inflate reads Huffman codes through a root lookup table built by inftrees.c, with smaller sub-tables for longer codes, so one lookup can decode several bits at once. zlib also rejects code lengths that are over-subscribed, and most incomplete sets, before it builds the table (inftrees.c). This stage decodes one bit at a time, which is slower but easier to check against the rules. The checks matter because the input may be damaged or made on purpose, and a bad length or distance must stop the decoder with an error rather than read past the end of the buffer.
 
 ## Explain it back
 

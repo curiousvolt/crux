@@ -76,7 +76,7 @@ The test packs many bit strings: a single 1, a single 0, one bit set at each end
 
 ## How real tools do it
 
-zlib keeps a small bit buffer and writes whole bytes only when enough bits have built up, instead of touching the output for every bit. DEFLATE sends the lowest bit of each number first, which lets a decoder refill its buffer one byte at a time and take bits off the bottom. Huffman codes are the exception: they are sent starting with their top bit, so a decoder reads them one bit at a time from the first bit. The choice is a trade-off between simple, fast buffering and how each kind of value is read.
+zlib keeps a small bit buffer (`bi_buf` in trees.c) and writes whole bytes only when enough bits have built up, instead of writing one bit at a time. DEFLATE packs data elements other than Huffman codes starting with the least-significant bit, and packs Huffman codes starting with the most-significant bit (RFC 1951 section 3.1.1). The two orders are fixed by the format; an encoder or decoder has no choice between them.
 
 ## Explain it back
 

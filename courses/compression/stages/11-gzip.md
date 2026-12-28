@@ -100,7 +100,7 @@ For `gunzip`, it builds members with each optional field alone and together, inc
 
 ## How real tools do it
 
-gzip and Python's gzip module write the same kind of file you build here: a small header, a DEFLATE stream, and a trailer with CRC-32 and size. The CRC-32 catches accidental damage such as a flipped bit or a cut file. It does not stop someone who edits the file on purpose, because anyone can compute a new CRC; tools that need that protection use a cryptographic hash or a signature. The size lets a reader check the length of the output it produced.
+gzip and Python's gzip module write the same kind of file you build here: a small header, a DEFLATE stream, and a trailer with CRC-32 and size. The CRC-32 catches accidental damage such as a flipped bit or a cut file. It does not stop someone who edits the file on purpose, because anyone can change the data and compute a new CRC. RFC 1952 section 4 asks only that systems check integrity, for example with CRC-32; it does not offer protection against deliberate changes. The size lets a reader check the length of the output it produced.
 
 ## Explain it back
 

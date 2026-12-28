@@ -81,7 +81,7 @@ The test writes length lists and compares each printed line with the codes of th
 
 ## How real tools do it
 
-Canonical codes are how real formats avoid storing a table of codes. DEFLATE sends only the code lengths, and the decoder rebuilds the same codes with the rule in RFC 1951 section 3.2.2. JPEG's Huffman tables use the same idea, sending counts of codes per length and then the symbols. The price is that the encoder and decoder must follow the rule exactly, so the format is fixed in detail.
+Canonical codes are how DEFLATE avoids storing a table of codes. It sends only the code lengths, and the decoder rebuilds the same codes with the rule in RFC 1951 section 3.2.2. The price is that the encoder and decoder must follow that rule exactly, so the format is fixed in detail.
 
 ## Explain it back
 
