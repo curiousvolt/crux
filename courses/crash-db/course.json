@@ -187,8 +187,7 @@
       "hint": "Ask at which point the bytes are safe on the disk and not only in a buffer, and which two calls move them there, in which order. Does every path that changes a file need this, including cutting a damaged tail off the log? Do reads and bad commands need it? Can you show it by counting the sync calls: one per OK? Syncing without flushing first, what can be left behind?",
       "solution_files": [
         "wal.py"
-      ],
-      "timing": true
+      ]
     },
     {
       "n": 5,
@@ -235,7 +234,7 @@
       "n": 6,
       "id": "compact",
       "title": "Throw away old versions",
-      "summary": "Keep the files near the live data, and compact no more often than the disk limit needs.",
+      "summary": "Keep the files near the live data, without rewriting them more often than the disk limit needs.",
       "lesson": "stages/06-compact.md",
       "test": "tests/s06.py",
       "command": "python main.py serve DIR",

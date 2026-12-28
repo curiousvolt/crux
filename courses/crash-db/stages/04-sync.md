@@ -46,7 +46,7 @@ The test starts your program with a helper that notes every call to `os.fsync` a
 
 **This is an act, not a real power cut.** No real power is cut. The test cannot know what a real disk does with a cache of its own. It can only check that you asked the operating system to write before you answered.
 
-Then it compares your speed with a real database. [SQLite](https://www.sqlite.org/) is the most widely deployed database there is. The test runs it in its safest setting, WAL mode with `synchronous=FULL` (see [PRAGMA synchronous](https://www.sqlite.org/pragma.html#pragma_synchronous)), which makes the same promise as this stage: every change is synced before the answer. It sits behind the same `SET`, `GET` and `DEL` lines as your program, in Python, on the same disk. The test sends 300 `SET`s to each, one at a time, waiting for each `OK`, in 3 rounds that alternate who goes first. Your median rate must be at least 0.6 times SQLite's. On the machine the course was built on, the reference solution measured 0.76 to 0.84 times SQLite (about 1,200 writes per second against 1,500). A solution that synced twice per write measured 0.49 to 0.51 and fails: the sync is almost all of the cost, so one per change is the budget.
+The test counts the disk syncs, not the seconds. It runs 1 `SET` and then 50 `SET`s, each on its own, and counts the `os.fsync` calls in each run. The difference, divided by 49, is the number of syncs per `SET`. The limit is 1. Each sync waits for the disk, so a second sync per change doubles the cost of every write, and the count shows it on any machine.
 
 One thing it does not cover, and you cannot cover from Python on Windows: when a new file is created or renamed, the file's **name** lives in its folder, and the folder has its own bytes that also need to reach the disk. On Linux you can open the folder and call `fsync` on it. On Windows, Python cannot. So after a real power cut a new file could lose its name even though its content was synced. Real databases take care of this. In this course it is a known gap.
 
@@ -60,7 +60,7 @@ One thing it does not cover, and you cannot cover from Python on Windows: when a
 
 ## How real systems do it
 
-SQLite in WAL mode with `synchronous=FULL` syncs the WAL file after every transaction commit, and its documentation says that this setting is ACID in WAL mode. The lower settings sync less often and accept that the last transactions may be lost in a power cut. Databases also share one sync between commits that arrive close together, which is called group commit. The trade-off is always the same: each sync costs time, and skipping it risks the promise made to the user.
+SQLite in WAL mode with `synchronous=FULL` syncs the WAL file after every transaction commit,. The lower settings sync less often and accept that the last transactions may be lost in a power cut. Databases also share one sync between commits that arrive close together, which is called group commit. The trade-off is always the same: each sync costs time, and skipping it risks the promise made to the user.
 
 ## Explain it back
 

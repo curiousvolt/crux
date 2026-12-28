@@ -34,9 +34,9 @@ Also, on Linux you can make the rename safe with a sync of the folder as well. T
 
 ### The material and the floor
 
-Two things are counted in this stage: **bytes on disk** (the size of every file in DIR) and **bytes rewritten** (the live keys and values that COMPACT writes again). Each compaction also costs syncs.
+The thing the test counts is **bytes on disk**: the size of every file in DIR. A compaction also rewrites the live keys and values, and writes and syncs them again. The test does not count that cost, so you must argue it in your record.
 
-The floor is the least number of compactions the workload could need, computed from the material. Work it out before you write any code: the total number of key and value characters written in the run, and the room a compaction gives you (the size limit minus the live data). Write the arithmetic in the `## Floor` part of your decision record. The test prints the floor it uses when you run it (section 5), so you can check yourself.
+The floor for the disk is the live data: no files can be smaller than the keys and values they hold. The limit in section 4 gives you some room above that. Work out the size of that room, from the limit and the live data, before you write any code. Write the arithmetic in the `## Floor` part of your decision record. The test prints the floor it uses when you run it (section 5), so you can check yourself.
 
 ## 3 The decision
 
@@ -54,12 +54,11 @@ Explicit `COMPACT` stays in the command set. Your automatic rule may use the sam
 
 ## 4 The limits
 
-The test is `auto_compact` in `tests/s06.py`. It sends 300 SETs on 40 keys, with no COMPACT command, and then checks the directory. Two counted limits:
+The test is `auto_compact` in `tests/s06.py`. It sends 300 SETs on 40 keys, with no COMPACT command, and then checks the directory. One counted limit:
 
 - **The files in DIR at the end must be at most 4 times the live keys and values, plus 4096 bytes.** A rule that never compacts fails this.
-- **The program may compact on its own at most 6 times** in the run.
 
-Question the requirement. Who needs the disk limit, and what breaks without it? Who needs the compaction limit, and what breaks without it? If the device had a slow flash memory where each rewrite wears it out, which of the two limits would you tighten first? Write your answer in your record under "When I would change my mind".
+Question the requirement. Who needs the disk limit, and what breaks without it? Each compaction rewrites all the live data, and the test does not count that. On a device with slow flash, where each rewrite wears the memory, which cost would you measure first, and how? Write your answer in your record under "When I would change my mind".
 
 The explicit COMPACT tests are unchanged in what they check: COMPACT answers OK, the data is the same, and writes after it survive a restart. It must still shrink the files when there is something to shrink.
 
@@ -77,13 +76,13 @@ Add `COMPACT` to the commands.
 
 ## 5 Measure it
 
-Run your solution and read the two INFO lines. Each shows the value, its limit, the floor and the multiple of the floor:
+Run your solution and read the INFO line. It shows the value, its limit, the floor and the multiple of the floor:
 
 ```
 python3 cli/runner.py --course crash-db --stage compact --solution DIR
 ```
 
-`DIR` is your solution folder. The first line is the bytes left on disk; its floor is the live data. The second is the compactions your program did on its own; its floor is the one you computed. Write both multiples in your record. Then change your rule and run again.
+`DIR` is your solution folder. The line shows the bytes left on disk, and its floor is the live data. Write the multiple in your record. Then change your rule and run again.
 
 Delete before optimising: is the explicit COMPACT command needed once the rule compacts on its own? Name what you would remove from the rewrite (for example a copy of data that does not change) before you think about making it faster. Break it: at what ratio of live to total writes would your rule fail the disk limit or the compaction limit? Work it out on paper and write the answer in your record. It is a question, not a test.
 
@@ -109,13 +108,13 @@ Two real designs, both read in their documentation:
 - SQLite's WAL mode, at https://www.sqlite.org/wal.html: by default an automatic checkpoint runs when the WAL file reaches 1000 pages. A checkpoint copies content from the WAL file back into the database file. The checkpoint does not normally shrink the WAL file; it lets SQLite start writing over it from the beginning. That is the threshold design of section 3, and it keeps the WAL size near the threshold instead of shrinking it each time.
 - Python's `os.replace`, at https://docs.python.org/3/library/os.html#os.replace: the page says that a successful rename is atomic only where the platform guarantees it, which is POSIX systems. That is the swap of section 2.
 
-Because SQLite's checkpoint does not shrink the file, its disk use is set by the threshold, not by the live size. Your rule is the same kind of decision: a threshold, measured against a disk limit and a count of rewrites.
+Because SQLite's checkpoint does not shrink the file, its disk use is set by the threshold, not by the live size. Your rule is the same kind of decision: a threshold, measured against a disk limit and the cost of each rewrite.
 
 ## Explain it back
 
 Answer in your own words, with the numbers from your runs:
 
-1. Work out the floor for the test run. Why can no rule reach a floor of compactions and also keep the disk at the live size?
+1. Work out the disk floor for the test run. Why is a rule that compacts on every save expensive, even though it meets the disk limit?
 2. Which of the three designs in section 3 would you choose for a device whose writes are cheap but whose storage is tiny? Which for the reverse?
 3. Why must the new file be complete and synced before the swap? What does the old file give you if the power fails after the swap?
 4. Name a real traffic pattern (a burst of updates to one key, many keys updated once, a long idle time) that would change which rule is best, and say in which direction.
