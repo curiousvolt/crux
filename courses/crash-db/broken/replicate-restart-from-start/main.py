@@ -122,6 +122,9 @@ class Store:
     def save(self, changes):
         self.log.append([changes])
         self.apply(changes)
+        # compact on our own once the log is 3 times the live data (small logs are left alone)
+        if os.path.getsize(self.path) > max(8192, 3 * sum(len(k) + len(v) for k, v in self.data.items()) + 4096):
+            self.compact()
 
     def get(self, key):
         if self.open_changes is not None and key in self.open_changes:
@@ -189,7 +192,7 @@ from pathlib import Path
 
 
 
-HEARTBEAT = 3  # ticks
+HEARTBEAT = 7  # ticks
 
 
 class Member:
@@ -251,7 +254,7 @@ class Member:
         self.output.append({"type": "reply", "id": id, "ok": ok, **fields})
 
     def reset_timer(self):
-        self.timer = random.randint(10, 20)
+        self.timer = random.randint(12, 20)
 
     def handle(self, event):
         """Deal with one input line and return what to print."""

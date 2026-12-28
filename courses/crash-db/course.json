@@ -194,7 +194,7 @@
       "n": 5,
       "id": "atomic",
       "title": "All or nothing",
-      "summary": "Group changes so that a crash never leaves half of them.",
+      "summary": "Make a group of changes all-or-nothing, and pay for as few disk syncs as the guarantee allows.",
       "lesson": "stages/05-atomic.md",
       "test": "tests/s05.py",
       "command": "python main.py serve DIR",
@@ -225,16 +225,17 @@
           "where": "Read section 4.1, When Something Goes Wrong, to see how an unfinished change is undone after a crash."
         }
       ],
-      "hint": "Ask what must reach the disk as one piece before COMMIT can answer OK. If the program is killed halfway through writing that piece, how does the next start know to drop it? What must the file look like while a transaction is open? After a cut of the file, must both changes of a transaction disappear together, never one? Check the error cases too: a second BEGIN, and a COMMIT or ROLLBACK with nothing open, must answer ERR and leave an open transaction open.",
+      "hint": "Ask what must be on disk before OK, and in what order. Which of those writes could be combined, and which must come first? Run the INFO line for each design and compare the syncs with your floor.",
       "solution_files": [
         "store.py"
-      ]
+      ],
+      "decision": true
     },
     {
       "n": 6,
       "id": "compact",
       "title": "Throw away old versions",
-      "summary": "Shrink the log without a moment of danger.",
+      "summary": "Keep the files near the live data, and compact no more often than the disk limit needs.",
       "lesson": "stages/06-compact.md",
       "test": "tests/s06.py",
       "command": "python main.py serve DIR",
@@ -265,16 +266,17 @@
           "where": "Read the entry for unlink and its missing_ok parameter, useful for deleting a leftover file at start."
         }
       ],
-      "hint": "Ask what happens if the power goes out in the middle of COMPACT. Which file is the only good copy until the new one is complete and on disk? Which single step makes the new file the real one, and what must happen to a leftover temporary file at start? Measure it: after many SETs of one key, how big is the whole folder compared with the live keys and values plus 4096 bytes? Does a junk file named like your temporary file stop the program from starting?",
+      "hint": "Ask how much room the files may take, and how often the program may rewrite everything. What does each compaction cost in bytes written? Run the INFO lines for each rule you try and compare them with your floor.",
       "solution_files": [
         "store.py"
-      ]
+      ],
+      "decision": true
     },
     {
       "n": 7,
       "id": "timeout",
       "title": "Notice a missing leader",
-      "summary": "Start a cluster member that asks for votes.",
+      "summary": "Start an election when the leader is really gone, and not during a burst of late heartbeats.",
       "lesson": "stages/07-timeout.md",
       "test": "tests/s07.py",
       "command": "python main.py node ID IDS DIR",
@@ -305,10 +307,11 @@
           "where": "Read the entries for json.dumps and json.loads, and the separators note on compact output."
         }
       ],
-      "hint": "Ask where the waiting time comes from. A program with no clock can only count the ticks it is given. Which tick does the count reach zero on, and when is it checked? Why should each waiting time be different? Count the ticks until the first vote_request appears: the number must be from 10 to 20, inclusive. Does the next election come after another waiting time, with the term one higher? If the program prints nothing, is every line flushed?",
+      "hint": "Ask what a member should hear to keep quiet, and how long the network can stay silent without a leader being gone. Which waiting times are safe in that case, and how fast must the election start after a real failure? Run the INFO line for each window you try.",
       "solution_files": [
         "raft.py"
-      ]
+      ],
+      "decision": true
     },
     {
       "n": 8,
@@ -354,7 +357,7 @@
       "n": 9,
       "id": "leader",
       "title": "Elect a leader",
-      "summary": "Win a majority and keep the others informed.",
+      "summary": "Keep followers from starting needless elections without sending more heartbeats than the silence rule needs.",
       "lesson": "stages/09-leader.md",
       "test": "tests/s09.py",
       "command": "python main.py node ID IDS DIR",
@@ -385,10 +388,11 @@
           "where": "Read section 5.6, Timing and availability: why timeouts must be well above message time."
         }
       ],
-      "hint": "Ask which events should keep a follower quiet and which should start an election. What is the proof that a leader is alive, and how often must it arrive? Which votes count, and from which terms? Check with cluster.py: after you kill the leader, the term should rise once and then stay put, and a restarted member should come back as a follower in the current term. If two leaders ever show up in one term, which votes were counted that should not have been?",
+      "hint": "Ask how long a follower can wait without hearing from its leader, and how long a message can be held on the network. How often must the leader send so that every follower hears from it in time, and how many messages does that cost? Run the INFO lines for each schedule you try.",
       "solution_files": [
         "raft.py"
-      ]
+      ],
+      "decision": true
     },
     {
       "n": 10,

@@ -1,0 +1,4 @@
+{
+  "fails_stage": "atomic",
+  "why": "Syncs after every SET inside a transaction, so a COMMIT of three SETs costs four syncs, over the limit of three."
+}

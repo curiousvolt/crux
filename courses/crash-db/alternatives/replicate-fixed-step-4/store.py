@@ -10,6 +10,9 @@ KEY = re.compile(r"[A-Za-z0-9_.-]{1,100}")
 VALUE = re.compile(r"[!-~]([ -~]{0,998}[!-~])?")
 
 
+COMPACT_RATIO = 3  # the log may grow to this many times the live data before it is compacted
+
+
 class Store:
     """A log record is a list of changes [key, value]; value None means deleted."""
 
@@ -42,6 +45,12 @@ class Store:
     def save(self, changes):
         self.log.append([changes])
         self.apply(changes)
+        # compact on our own once the log is COMPACT_RATIO times the live data
+        if os.path.getsize(self.path) > max(8192, COMPACT_RATIO * self.live_bytes() + 4096):
+            self.compact()
+
+    def live_bytes(self):
+        return sum(len(key) + len(value) for key, value in self.data.items())
 
     def get(self, key):
         if self.open_changes is not None and key in self.open_changes:

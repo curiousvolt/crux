@@ -47,7 +47,7 @@ And here is the order of events for a single SET in a cluster of 3, again from a
 {"type": "status", "id": 2, "role": "follower", "term": 1, "leader": 1, "last_index": 1, "commit": 0}
 ```
 
-The follower had the entry but did not yet know it was committed. After the next heartbeat, within 3 ticks, the message carried `"commit": 1`, and the follower's status became `"commit": 1` too.
+The follower had the entry but did not yet know it was committed. After the next heartbeat, the message carried `"commit": 1`, and the follower's status became `"commit": 1` too.
 
 ## Your task
 

@@ -58,7 +58,7 @@ Handle `{"type": "message", "from": N, "body": {...}}` lines. The reply format i
 1. Any message is looked at first for its term. If `body.term` is higher than the member's term, the member takes that term, forgets its vote, and becomes a follower with no known leader.
 2. Every `vote_request` gets a `vote_reply`, yes or no.
 3. A vote is granted only when all of these hold: the request's term is the member's current term, the member has not voted for someone else in this term, and the candidate's log is at least as up to date as the member's.
-4. When a vote is granted, the vote is remembered and the waiting time starts again with a new random value from 10 to 20. A repeated request from the candidate already chosen is granted again.
+4. When a vote is granted, the vote is remembered and the waiting time starts again with a new random value from 12 to 20. A repeated request from the candidate already chosen is granted again.
 5. A member that has started its own election has voted for itself, so it refuses others in that term.
 6. Other kinds of message can be ignored for now, after the first rule.
 

@@ -1,12 +1,10 @@
-## What you are building
+## 1 The situation
 
-In part 1 you had one machine. Part 2 fixes its weak point: the machine itself. If its disk dies or it catches fire, the data is gone, and while it is down nobody can use the database. Part 2 uses **three copies**, each on its own machine, that keep the same data and keep working when one of them dies.
+A cluster of three members serves clients. The leader's machine stops. Clients now wait, and the cluster must elect a new leader quickly. Say the leader sends a heartbeat every 3 ticks. A follower that hears nothing for too long starts an election. The network is not steady. In the test, three heartbeats in a row are held back by 8 ticks, so for a while no heartbeat arrives at all, and then three arrive together.
 
-The hard part is making the copies agree. If two copies accept different changes at the same time, they drift apart. The method you will build is called **Raft**. This stage is the first small piece: a copy that notices nobody is in charge and asks to be.
+Two costs pull against each other. If the waiting time is too short, a healthy leader is replaced for no reason: every election starts a new term, and clients are refused during it. If the waiting time is too long, a real failure takes longer to notice, and clients wait longer. Who needs each limit is answered in section 4.
 
-`python main.py serve DIR` from part 1 stays as it is. You add a new command, `node`, next to it.
-
-## The idea
+## 2 The idea
 
 Some words first, because you will use them for eight stages.
 
@@ -34,14 +32,14 @@ The program prints `{"type": "ready"}` first. Then, for every input line, it pri
 {"type": "status", "id": 1, "role": "follower", "term": 0, "leader": null, "last_index": 0, "commit": 0}
 ```
 
-Then 40 ticks, one line each. Nothing was printed for ticks 1 to 11. At tick 12 it printed:
+Then the member prints nothing until its waiting time runs out. When it does, it asks for votes, one line per member:
 
 ```
 {"type": "send", "to": 2, "body": {"kind": "vote_request", "term": 1, "candidate": 1, "last_index": 0, "last_term": 0}}
 {"type": "send", "to": 3, "body": {"kind": "vote_request", "term": 1, "candidate": 1, "last_index": 0, "last_term": 0}}
 ```
 
-Nobody answered, so it asked again at tick 22 with `"term": 2` and at tick 37 with `"term": 3`. A status then showed a candidate in term 3, and a client request was refused:
+Nobody answered, so it asks again after another waiting time, with a higher term. A status then shows a candidate, and a client request is refused:
 
 ```
 {"type": "status", "id": 1, "role": "candidate", "term": 3, "leader": null, "last_index": 0, "commit": 0}
@@ -50,13 +48,36 @@ Nobody answered, so it asked again at tick 22 with `"term": 2` and at tick 37 wi
 
 The gaps differ because the waiting time is **random**. If all members waited the same time, they would stand up together and split the votes.
 
-## Your task
+### The material and the floor
+
+The material here is **time**, and the program can only see it as **ticks**. A tick is one unit of time that the test sends. A message arrives at some tick, and a late message arrives later. So the cost of a timeout is measured in ticks of silence.
+
+The floor is the shortest waiting time that can never start an election while a leader is alive, in the scenario of section 4. Work it out before you write any code: list the arrival tick of each heartbeat in section 4, find the longest silence between two arrivals, and add one tick. Write the arithmetic in the `## Floor` part of your decision record. The test prints the floor it computes when you run it (section 5), so you can check yourself.
+
+## 3 The decision
+
+Your waiting time must be random, and it must be a whole number of ticks. Some designs that really work:
+
+- **A wide random window.** Each waiting time is drawn from a wide range, for example from the floor up to 20. Good spread, so two members rarely stand up together. Failover can take nearly the whole range.
+- **A narrow random window.** Each waiting time is drawn from a narrow range just above the floor. Failover is quick and predictable. Less spread, so split votes are a little more likely in a real cluster.
+- **A timer below the floor.** The member starts an election during the silence of section 4, while the leader is alive. A needless election.
+- **A fixed waiting time.** Every member waits the same time, so they would stand up together. No spread.
+
+Each design above is a real choice, and each costs something: failover time, spread, or margin against a longer silence. Choose one, and say in your record what you traded. Note that a window that is too narrow is not wrong in a calm network. It only fails when the network is not calm.
+
+## 4 The limits
+
+The test is `heartbeat_scenario` in `tests/s07.py`. A leader (member 2) sends 40 heartbeats, every 3 ticks. Three of them are held back by the network (see the situation in section 1). The member under test must not start an election while heartbeats arrive, and it must start one within **20 ticks** after the last heartbeat. Both are counted in ticks, so every machine gets the same answer.
+
+The test also checks the rest of the stage: a member with no leader at all starts an election within 20 ticks, its waiting time is random (different values across elections), and each `vote_request` goes to every other member.
+
+### What your program must do
 
 Add the command `node ID IDS DIR` to `main.py`. IDS is a comma list such as `1,2,3` or `1,2,3,4,5`.
 
 1. Print `{"type": "ready"}`, flushed.
 2. A member starts as follower, in term 0, with no leader, with an empty log (`last_index` 0, `commit` 0).
-3. Each waiting time is a random whole number from 10 to 20 ticks, inclusive.
+3. Each waiting time is a random whole number of ticks, chosen by your window (section 3). It must be the same kind of choice in every election: a new random value after each one.
 4. Each tick counts one. When the count reaches the waiting time, an election starts: the term goes up by 1, the member becomes `candidate`, it votes for itself, a new random waiting time begins, and it sends one `vote_request` to every other member.
 5. A `vote_request` is the line `{"type": "send", "to": N, "body": {"kind": "vote_request", "term": T, "candidate": MYID, "last_index": 0, "last_term": 0}}`. `T` is the new term. The last two fields describe your log: the number of its last entry and that entry's term. Your log is empty until stage 10, so both are 0 for now. The `to` is the other member's id.
 6. If nothing happens, the next election starts after another waiting time, with a new term each time.
@@ -64,22 +85,46 @@ Add the command `node ID IDS DIR` to `main.py`. IDS is a comma list such as `1,2
 8. `{"type": "client", "id": ..., ...}` is answered `{"type": "reply", "id": SAMEID, "ok": false, "leader": null}`. `ok` false means "ask someone else or try again".
 9. Print `{"type": "done"}` after every input line, also for `message` lines, which you ignore until stage 8.
 
-## How it is tested
+The solitary checks (the first vote_request, the spread of waiting times, the vote_request to every member in clusters of 3 and 5) are unchanged. Only the lower bound of 10 ticks is gone: the limit is now the one in section 4.
 
-The test starts your program as a single member, sends ticks one line at a time and watches for `vote_request` lines. It checks that the first one comes after 10 to 20 ticks, that the term goes up with each election, and that every other member is asked. It tries clusters of 3 and 5. It also checks `status` and the refusal of client requests.
+Question the requirement. Who needs the 20-tick limit, and what breaks without it? A client that waits for a new leader. Who needs no election during the silence? The cluster: a needless election changes the term and refuses clients. Which requirement would you drop first if the network were very jittery, and what would you lose? Write that answer in your record under "When I would change my mind".
+
+## 5 Measure it
+
+Run your solution and read the INFO line. It shows the ticks from the last heartbeat to the first election, the limit, the floor and the multiple of the floor:
+
+```
+python3 cli/runner.py --course crash-db --stage timeout --solution DIR
+```
+
+`DIR` is your solution folder. A run is fully determined by the ticks, so the same design always prints the same line. Write the multiple of the floor in your record, then change your window and run again.
+
+Delete before optimising: is the lower end of your window needed at all once the silence of section 4 is over? Name the part of the design you would remove before you tune the numbers. Break it: how long a silence could your window tolerate before a false election? Work it out from the lower end of your window and the floor, on paper, and write the answer in your record. It is a question, not a test.
 
 ## Common mistakes
 
 - Using the real clock. Time only exists as ticks.
-- Starting the election outside 10 to 20 ticks.
+- Starting an election before the waiting time has run out.
 - Not choosing a new random waiting time after each election.
 - Forgetting `done`, or printing it before the results.
 - Forgetting to flush.
+- Resetting the waiting time only on votes, and not on heartbeats from a leader.
 
-## How real systems do it
+## How real systems decide
 
-Raft's paper says that the election timeout must be much bigger than the time a message takes to reach all members, and that the random spread keeps two members from standing up at the same moment and splitting the vote. Real clusters tune these numbers for their own network. A short timeout gives fast failover but more needless elections, and a long one gives fewer elections but a longer outage. Random timeouts are the simplest way to make ties rare.
+Real libraries make the same choice, and their documentation and source show how:
+
+- etcd's Raft library, `raft.go`: the randomized election timeout is `electionTimeout + rand(electionTimeout)`, so it lies in the range from `electionTimeout` to twice that minus one. Source: https://github.com/etcd-io/raft/blob/main/raft.go
+- etcd's tuning guide: the election timeout should be at least 10 times the round-trip time, to allow for variance in the network. A higher election timeout takes longer to detect a leader failure. Source: https://etcd.io/docs/v3.5/tuning/
+- HashiCorp's Raft library, `config.go`: `HeartbeatTimeout` is the time a follower waits without contact from a leader before it attempts an election, and `ElectionTimeout` is the same wait in the candidate state. Both default to 1000 milliseconds. Source: https://github.com/hashicorp/raft/blob/main/config.go
+
+The etcd window is a fixed design: a base value and a random extra of the same size. Your window is a choice inside the same trade-off.
 
 ## Explain it back
 
-Why do the members wait for random times instead of all the same time? Why is it useful that the program has no clock of its own? What does a short election timeout cost, and what does a long one cost?
+Answer in your own words, with the numbers from your runs:
+
+1. Work out the floor for the scenario of section 4. Which heartbeat arrival gives the longest silence, and why?
+2. Which of the four designs in section 3 would you pick for a cluster across two data centres with a slow, jittery link? Which for a cluster on one switch?
+3. Why does a fixed waiting time fail even when no heartbeat is late?
+4. What does a higher election timeout cost during a real leader failure, and what does it save during a jittery network?

@@ -922,6 +922,13 @@ def compare_reply(probe, got, want, what):
                       f"{field} = {got.get(field)} (reply {fmt_body(got)})")
 
 
+def report(name, value, unit, limit, floor):
+    """The one INFO line every decision stage prints (other courses copy this format): the measured value, the
+    limit the test enforces, the floor the learner computes, and the multiple of the floor. Printed to stderr."""
+    multiple = value / floor if floor else float("inf")
+    print(f"INFO {name}: {value} {unit} (limit {limit}, floor {floor}, {multiple:.2f}x the floor)", file=sys.stderr)
+
+
 # ======================================================================== D: linearizability
 
 INF = float("inf")

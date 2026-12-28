@@ -114,6 +114,8 @@ class Store:
             return
         self.wal.add(ops)
         self.apply(ops)
+        if os.path.getsize(self.path) > max(8192, 3 * sum(len(k) + len(v) for k, v in self.data.items()) + 4096):
+            self.compact()  # compact on our own once the log is 3 times the live data
 
     def compact(self):
         ops = [["S", k, v] for k, v in self.data.items()]
@@ -249,7 +251,7 @@ class Node:
 
     # --- helpers
     def reset_timer(self):
-        self.timeout = random.randint(10, 20)
+        self.timeout = random.randint(12, 20)
         self.elapsed = 0
 
     def last_term(self):
@@ -308,7 +310,7 @@ class Node:
     def on_tick(self):
         if self.role == "leader":
             self.heartbeat += 1
-            if self.heartbeat >= 3:
+            if self.heartbeat >= 7:
                 self.broadcast()
             return
         self.elapsed += 1

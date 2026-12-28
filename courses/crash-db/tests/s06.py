@@ -23,8 +23,48 @@ def check_size(db, folder, model, when):
                    f"at most {limit} bytes", f"{size} bytes")
 
 
+AUTO_MAX_COMPACTIONS = 6  # decision limit: compactions the program may do on its own in the run below
+
+
+def auto_compact(ctx):
+    """Decision: when to compact on its own. 300 SETs on 40 keys, and no COMPACT command at all. Two limits:
+    the files in DIR must stay within 4 times the live data plus 4096 bytes, and the program may compact on its
+    own at most 6 times. A compaction is a `replace` step in the disk log (the fault hook records it)."""
+    rng = ctx.rng
+    folder = ctx.tmp / "auto"
+    keys = [f"key{i:02d}" for i in range(40)]
+    script, model, written = [], {}, 0
+    for _ in range(300):
+        key = rng.choice(keys)
+        value = kit.rand_value(rng, 20, 60)
+        script.append(f"SET {key} {value}")
+        model[key] = value
+        written += len(key) + len(value)
+    log = ctx.tmp / "auto-steps.txt"
+    answers, died = kit.run_script(ctx, folder, script, sync_log=log)
+    if died or answers != ["OK"] * len(script):
+        raise Fail("Your program did not answer OK to every SET in a plain run.", "OK for every SET",
+                   " / ".join(sorted(set(answers))) or "no answer")
+    compactions = sum(1 for line in log.read_text().splitlines() if line == "replace") if log.exists() else 0
+    live = sum(len(k) + len(v) for k, v in model.items())
+    limit_size = 4 * live + 4096
+    floor = -(-written // (limit_size - live))  # ceiling: the fewest compactions that keep the files under the limit
+    size = kit.folder_bytes(folder)
+    kit.report("bytes in DIR at the end", size, "bytes", limit_size, live)
+    kit.report("compactions the program did on its own", compactions, "compactions", AUTO_MAX_COMPACTIONS, floor)
+    if size > limit_size:
+        raise Fail(f"After 300 SETs and no COMPACT command, the files in DIR were {size} bytes. The live keys and values "
+                   f"are {live} bytes. Without a COMPACT command the program must compact on its own, before the files "
+                   f"pass {limit_size} bytes.", f"at most {limit_size} bytes", f"{size} bytes")
+    if compactions > AUTO_MAX_COMPACTIONS:
+        raise Fail(f"Your program compacted {compactions} times on its own during 300 SETs. The limit is "
+                   f"{AUTO_MAX_COMPACTIONS}. Each compaction rewrites all the live data, so it is not free.",
+                   f"at most {AUTO_MAX_COMPACTIONS} compactions", f"{compactions} compactions")
+
+
 def run(ctx):
     rng = ctx.rng
+    auto_compact(ctx)
     folder = ctx.tmp / "big"
     keys = [f"key{i:02d}" for i in range(40)]
     model = {}
@@ -43,8 +83,6 @@ def run(ctx):
         before = kit.folder_bytes(folder)
         db.expect("COMPACT", "OK")
         after = kit.folder_bytes(folder)
-        if before <= 4 * live_bytes(model) + 4096:
-            raise Fail("Test problem: nothing to compact.")
         check_size(db, folder, model, f"I wrote many versions of {len(keys)} keys ({before} bytes in DIR) and sent COMPACT; "
                                       f"afterwards")
         diff = kit.state_diff(db.state(keys), model)

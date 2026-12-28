@@ -173,6 +173,8 @@ CATCH_UP_ENTRIES = 120   # the leader's log
 CATCH_UP_HAS = 100       # member 2 already holds the first 100 of them (same terms)
 CATCH_UP_MAX_MESSAGES = 12
 CATCH_UP_MAX_ENTRIES = 4 * (CATCH_UP_ENTRIES - CATCH_UP_HAS)
+CATCH_UP_FLOOR_MESSAGES = 1                      # one message can carry the missing entries, if its position is known
+CATCH_UP_FLOOR_ENTRIES = CATCH_UP_ENTRIES - CATCH_UP_HAS   # only the missing entries need to be sent
 
 
 def catch_up_limits(ctx):
@@ -198,9 +200,8 @@ def catch_up_limits(ctx):
                   f"{len(member.log)} entries in member 2")
         outs = p.msg(2, member.append_request(body))
         pending = kit.sends(outs, "append_request", 2)
-    print(f"INFO catch-up of member 2: {messages} append_requests (limit {CATCH_UP_MAX_MESSAGES}), carrying "
-          f"{carried} entries (limit {CATCH_UP_MAX_ENTRIES}, for {CATCH_UP_ENTRIES - CATCH_UP_HAS} missing)",
-          file=sys.stderr)
+    kit.report("append_requests to member 2", messages, "messages", CATCH_UP_MAX_MESSAGES, CATCH_UP_FLOOR_MESSAGES)
+    kit.report("entries carried to member 2", carried, "entries", CATCH_UP_MAX_ENTRIES, CATCH_UP_FLOOR_ENTRIES)
     if len(member.log) != CATCH_UP_ENTRIES:
         p.bad(f"Member 2 has {len(member.log)} entries after the leader stopped sending, the leader has "
               f"{CATCH_UP_ENTRIES}.", f"{CATCH_UP_ENTRIES} entries", f"{len(member.log)} entries")

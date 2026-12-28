@@ -1153,6 +1153,8 @@ class DecisionRecordTests(unittest.TestCase):
         (self.tmp / "decisions" / "replicate.md").write_text(text, encoding="utf-8")
 
     FILLED = """# Decision
+## Floor
+One message carrying the 20 missing entries: 20 entries x 1 message = floor 1 message, 20 entries.
 ## Chosen
 Doubling the step after each refusal, because it needed 6 requests and 57 entries.
 ## Rejected
@@ -1163,6 +1165,10 @@ Measured: doubling 6 requests and 57 entries. One step 21 requests.
 If a link is so slow that every resent entry costs more than a round trip.
 """
 
+    def test_why_heading_with_its_full_title_counts(self):
+        self.write(self.FILLED.replace("## Why\n", "## Why, with a number I measured\n"))
+        self.assertIsNone(progress.decision_problem(self.stage, self.tmp))
+
     def test_missing_record_is_created_from_the_template(self):
         message = progress.decision_problem(self.stage, self.tmp)
         self.assertIsNotNone(message)
@@ -1170,6 +1176,14 @@ If a link is so slow that every resent entry costs more than a round trip.
         text = (self.tmp / "decisions" / "replicate.md").read_text(encoding="utf-8")
         for heading in progress.DECISION_HEADINGS:
             self.assertIn("## " + heading, text)
+
+    def test_floor_is_first_heading(self):
+        self.assertEqual(progress.DECISION_HEADINGS[0], "Floor")
+
+    def test_floor_needs_a_number(self):
+        self.write(self.FILLED.replace("One message carrying the 20 missing entries: 20 entries x 1 message = floor 1 message, 20 entries.",
+                                       "It is the smallest possible amount of work for this job."))
+        self.assertIn("## Floor", progress.decision_problem(self.stage, self.tmp))
 
     def test_template_alone_is_not_filled_in(self):
         progress.decision_problem(self.stage, self.tmp)

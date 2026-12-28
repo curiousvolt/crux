@@ -287,11 +287,15 @@ def solution_for(slug, folder):
 
 # ---------- testing and recording ----------
 
-DECISION_HEADINGS = ["Chosen", "Rejected", "Why", "When I would change my mind"]
+DECISION_HEADINGS = ["Floor", "Chosen", "Rejected", "Why", "When I would change my mind"]
 DECISION_TEMPLATE = """# Decision: {title}
 
-Fill in every section. The check only confirms that each section has text, and that "Why" has a number.
+Fill in every section. The check only confirms that each section has text, and that "Why" and "Floor" have a number.
 It does not check that your choice is the right one.
+
+## Floor
+
+<!-- The least this job could cost, computed from the material costs in the lesson. Show the arithmetic. -->
 
 ## Chosen
 
@@ -320,7 +324,7 @@ def decision_problem(stage, solution_dir):
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(DECISION_TEMPLATE.format(title=stage["title"]), encoding="utf-8")
-        return (f"This stage needs a decision record. I made the template at {rel}. Fill in its four sections "
+        return (f"This stage needs a decision record. I made the template at {rel}. Fill in its five sections "
                 "and test again. (The check only confirms the sections are filled in. It does not judge your choice.)")
     sections, current = {}, None
     for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
@@ -331,12 +335,14 @@ def decision_problem(stage, solution_dir):
             sections[current].append(line)
     missing = []
     for heading in DECISION_HEADINGS:
-        body = re.sub(r"<!--.*?-->", "", "\n".join(sections.get(heading, [])), flags=re.S).strip()
-        if len(body) < 20 or (heading == "Why" and not re.search(r"\d", body)):
+        # "## Why" and "## Why, with a number I measured" are the same section: the key word before any comma counts
+        lines = [b for name, body_lines in sections.items() if name.split(",")[0].strip() == heading for b in body_lines]
+        body = re.sub(r"<!--.*?-->", "", "\n".join(lines), flags=re.S).strip()
+        if len(body) < 20 or (heading in ("Why", "Floor") and not re.search(r"\d", body)):
             missing.append(heading)
     if missing:
         return (f"Your decision record {rel} is not filled in yet: {', '.join('## ' + h for h in missing)}. "
-                "Each section needs text, and ## Why needs the numbers you measured. (This check only confirms the "
+                "Each section needs text. ## Floor and ## Why need numbers: the floor you computed, and the numbers you measured. (This check only confirms the "
                 "sections are filled in. It does not judge your choice.)")
     return None
 

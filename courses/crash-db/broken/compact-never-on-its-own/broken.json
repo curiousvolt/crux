@@ -1,0 +1,4 @@
+{
+  "fails_stage": "compact",
+  "why": "Never compacts on its own, so the files grow far past the limit of 4 times the live data plus 4096 bytes."
+}
