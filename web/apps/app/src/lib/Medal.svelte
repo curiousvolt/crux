@@ -9,6 +9,6 @@
 
 <span class="poster" class:is-earned={earned} class:is-empty={empty} style:width={width ? `${width}px` : undefined} aria-hidden="true">
   <span class="poster-art">
-    <Texture {slug} progress={empty ? 1 : progress} width={480} height={300} />
+    <Texture {slug} progress={empty ? 1 : progress} width={480} height={300} animated={!empty} />
   </span>
 </span>

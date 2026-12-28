@@ -37,7 +37,7 @@ const chevron = `<svg width="12" height="12" viewBox="0 0 12 12" fill="none" str
           {courses.filter((c) => c.track === track).sort((a, b) => levels.indexOf(a.level) - levels.indexOf(b.level)).map((c) => (
             <li>
               <a class="croow" href={`/courses/${c.slug}`} data-find={find(c)} data-language={c.language} data-difficulty={c.level}>
-                <span class="croow__pic" set:html={textureSvg({ slug: c.slug, width: 120, height: 120 })} />
+                <span class="croow__pic" data-anim={c.slug} set:html={textureSvg({ slug: c.slug, width: 120, height: 120 })} />
                 <div><h3>{c.title}</h3><p>{c.summary}</p><span class="croow__cmeta">{c.language} · {c.level} · <span data-course={c.slug}>{c.stages_total} stages</span></span></div>
                 <span class="croow__meta croow__hide">{c.language}</span>
                 <span class="croow__meta croow__hide">{c.level}</span>

@@ -20,3 +20,8 @@ export function textureSvg(options?: TextureOptions): string;
 
 /** Colour set for a course slug. */
 export function textureSet(slug: string): TextureSet;
+
+/** Grid for a box: cell pitch and offsets (used by animate.js). */
+export function textureGrid(options?: { width?: number; height?: number; pitch?: number }): { z: number; nx: number; ny: number; ox: number; oy: number };
+/** Pattern function for a slug (or the 404 variant): (u, v, i, j) -> strength 0..1. */
+export function texturePattern(slug?: string, variant?: "404"): (u: number, v: number, i: number, j: number) => number;

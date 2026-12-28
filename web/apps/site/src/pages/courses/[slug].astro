@@ -35,7 +35,7 @@ const facts: [string, string][] = [
         {facts.map(([k, v]) => <div><dt>{k}</dt><dd>{v}</dd></div>)}
       </dl>
     </div>
-    <div class="course-hero__pic" aria-hidden="true" set:html={textureSvg({ slug: course.slug, width: 640, height: 560 })} />
+    <div class="course-hero__pic" data-anim={course.slug} aria-hidden="true" set:html={textureSvg({ slug: course.slug, width: 640, height: 560 })} />
   </section>
 
   <section class="wrap sec">

@@ -67,7 +67,7 @@
       <p class="course-meta">{#each course.checked_against as t}<span>checked against {t}</span>{/each}{#if course.future}<a href={`#/c/${slug}/future`}>Future scope →</a>{/if}</p>
       <div class="quiet-toggle"><Enrol {slug} enrolled={course.enrolled} onchange={(v) => (course!.enrolled = v)} /></div>
     </div>
-    <div class="pic-wrap"><Texture slug={slug} progress={course.enrolled ? progress : undefined} width={600} height={460} label={course.title} /></div>
+    <div class="pic-wrap"><Texture slug={slug} progress={course.enrolled ? progress : undefined} width={600} height={460} label={course.title} animated={!!course.enrolled} /></div>
   </section>
 
   {#each groups as g}

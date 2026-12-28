@@ -148,14 +148,33 @@ function defaultPitch(width, height) {
  * @param {number} [opts.progress] passed/total, 0..1. Cells right of this are drawn idle and smaller.
  * @param {"404"} [opts.variant]  "404" draws the broken crash-db picture
  */
-export function textureSvg({ slug = "", width = 100, height = 100, pitch, progress, variant } = {}) {
-  const set = textureSet(slug);
+/** Grid for a box: cell pitch and offsets. Shared by the static SVG and the animation (animate.js). */
+export function textureGrid({ width = 100, height = 100, pitch } = {}) {
   const z = pitch ?? defaultPitch(width, height);
   const nx = Math.max(1, Math.floor(width / z));
   const ny = Math.max(1, Math.floor(height / z));
-  const ox = (width - nx * z) / 2;
-  const oy = (height - ny * z) / 2;
-  const pat = variant === "404" ? pattern404 : PATTERNS[set];
+  return { z, nx, ny, ox: (width - nx * z) / 2, oy: (height - ny * z) / 2 };
+}
+
+/** The pattern function for a slug (or the 404 variant): (u, v, i, j) -> strength 0..1. */
+export function texturePattern(slug = "", variant) {
+  return variant === "404" ? pattern404 : PATTERNS[textureSet(slug)];
+}
+
+/**
+ * Returns an SVG string for one course's dot picture.
+ * @param {object} opts
+ * @param {string} opts.slug      course slug (picks the colour set and, for other slugs, next-1/2/3)
+ * @param {number} opts.width     box width in px (sets the viewBox; the SVG itself is width 100%)
+ * @param {number} opts.height    box height in px
+ * @param {number} [opts.pitch]   grid pitch; default 10 (large), 8 (medium), 6 when the box is <=120px
+ * @param {number} [opts.progress] passed/total, 0..1. Cells right of this are drawn idle and smaller.
+ * @param {"404"} [opts.variant]  "404" draws the broken crash-db picture
+ */
+export function textureSvg({ slug = "", width = 100, height = 100, pitch, progress, variant } = {}) {
+  const set = textureSet(slug);
+  const { z, nx, ny, ox, oy } = textureGrid({ width, height, pitch });
+  const pat = texturePattern(slug, variant);
   const hasProgress = typeof progress === "number" && Number.isFinite(progress);
 
   const d = { 1: "", 2: "", 3: "", idle: "" };
@@ -186,9 +205,13 @@ export function textureSvg({ slug = "", width = 100, height = 100, pitch, progre
       return `<path fill="${fill}" d="${d[k]}"/>`;
     })
     .join("");
+  // data-* let animate.js rebuild the same picture on a canvas (same slug, grid and progress).
+  const attrs =
+    `data-slug="${String(slug).replace(/[^a-z0-9-]/gi, "")}" data-pitch="${z}"` +
+    (hasProgress ? ` data-progress="${progress}"` : "") + (variant ? ` data-variant="${variant}"` : "");
 
   return (
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${fmt(width)} ${fmt(height)}" ` +
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${fmt(width)} ${fmt(height)}" ${attrs} ` +
     `width="100%" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">${paths}</svg>`
   );
 }

@@ -54,7 +54,7 @@
         <p>{c.stages_passed} of {c.stages_total} stages built</p>
         <a class="btn btn-primary" href={"#/c/" + c.slug}>Continue <span class="arrow" aria-hidden="true">→</span></a>
       </div>
-      <div class="pic-wrap"><Texture slug={c.slug} progress={share(c)} width={480} height={300} label={c.title} /></div>
+      <div class="pic-wrap"><Texture slug={c.slug} progress={share(c)} width={480} height={300} label={c.title} animated={share(c) > 0} /></div>
     </section>
   {/each}
 

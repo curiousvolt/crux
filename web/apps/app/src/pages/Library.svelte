@@ -52,7 +52,7 @@
         </div>
       {/if}
     </div>
-    <div class="hero-pic"><Texture slug={cur.course.slug} progress={cur.course.enrolled ? passedOf(cur.course) : undefined} width={600} height={460} label={cur.course.title} /></div>
+    <div class="hero-pic"><Texture slug={cur.course.slug} progress={cur.course.enrolled ? passedOf(cur.course) : undefined} width={600} height={460} label={cur.course.title} animated={!!cur.course.enrolled} /></div>
   </section>
 {/if}
 
@@ -74,7 +74,7 @@
         {#each newest as c (c.slug)}
           <li>
             <a class="course-row" href={"#/c/" + c.slug}>
-              <Texture slug={c.slug} progress={c.enrolled ? passedOf(c) : undefined} width={120} height={120} />
+              <Texture slug={c.slug} progress={c.enrolled ? passedOf(c) : undefined} width={120} height={120} animated={!!c.enrolled} />
               <div><h3>{c.title}</h3><p>{c.summary}</p></div>
               <span class="meta lang-col">{c.language}</span>
               <span class="meta">{c.level}</span>
