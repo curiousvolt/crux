@@ -40,151 +40,72 @@ const here = (p: string) => (clean === p || clean.startsWith(p + "/") ? "page" :
     <a href="/guide" aria-current={here("/guide")}>Guide</a>
     <a href="/note" aria-current={here("/note")}>Maker's note</a>
   </nav>
-  <canvas class="menu__arms" aria-hidden="true"></canvas>
+  <canvas class="menu__range" aria-hidden="true"></canvas>
 </div>
 <script>
-  // Two previews of the dot L, chosen with ?menu=a (default) or ?menu=b. Both are built from the site's dots:
-  // A: the logo mark turned to sit bottom-left (an L hugging the left and bottom edges, six-dot arms).
-  // B: the logo mark itself, large, at the bottom, built from dots.
-  // Canvas time is real time since the menu opened. The canvas runs only while open. Reduced motion: static.
-  const Z = 9;        // dot pitch in px: one dot size everywhere
-  const DOT = Z * 0.42;
+  // A simple mountain range made of the site's dots. Columns rise from the bottom, left to right (about 1 s), then stay still.
+  // The canvas draws only while the menu is opening. Reduced motion: drawn at once.
+  const Z = 9;               // dot pitch in px
+  const DOT = Z * 0.42;      // one dot size
   const TAU = Math.PI * 2;
+  const RISE_S = 0.65;       // columns start rising from 0 to 0.65 s (left to right), each takes 0.35 s
   const menu = document.getElementById("site-menu") as HTMLElement;
   const open = document.querySelector("[data-menu-open]") as HTMLButtonElement;
-  const canvas = menu.querySelector(".menu__arms") as HTMLCanvasElement;
+  const canvas = menu.querySelector(".menu__range") as HTMLCanvasElement;
   const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
   const reduce = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const variant = () => (new URLSearchParams(location.search).get("menu") === "b" ? "b" : "a");
   const clamp = (x: number) => Math.max(0, Math.min(1, x));
-  const hash = (x: number, y: number) => { let h = (x * 374761393 + y * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
-  const easeOutBack = (x: number) => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); };
   const easeOutCubic = (x: number) => 1 - Math.pow(1 - x, 3);
-  const bounce = (x: number) => {
-    const n1 = 7.5625, d1 = 2.75;
-    if (x < 1 / d1) return n1 * x * x;
-    if (x < 2 / d1) { x -= 1.5 / d1; return n1 * x * x + 0.75; }
-    if (x < 2.5 / d1) { x -= 2.25 / d1; return n1 * x * x + 0.9375; }
-    x -= 2.625 / d1; return n1 * x * x + 0.984375;
-  };
 
-  // The logo mark's outline (logo.svg, 96-unit frame, scaled): corner at the top-left, vertical arm x 0..T,
-  // horizontal arm y 0..T, outer top-left radius R, inner fillet F at (T, T).
-  function inMark(x: number, y: number, Wm: number, Hm: number, T: number, R: number, F: number) {
-    if (x < 0 || y < 0 || x > Wm || y > Hm) return false;
-    if (x > T && y > T) return x < T + F && y < T + F && Math.hypot(x - (T + F), y - (T + F)) >= F;
-    if (x < R && y < R && Math.hypot(x - R, y - R) > R) return false;
-    return true;
-  }
+  // Ridge height as a share of the screen height, across the screen (u = 0 left, 1 right): three peaks, straight slopes, a low base.
+  const PEAKS: [number, number][] = [[0.2, 0.26], [0.55, 0.34], [0.88, 0.24]];
+  const BASE = 0.08, SLOPE = 1.1;
+  const ridge = (u: number) => PEAKS.reduce((h, [c, p]) => Math.max(h, p - SLOPE * Math.abs(u - c)), BASE);
 
-  type Dot = { x: number; y: number; sx: number; sy: number; s: number; d: number; amber: boolean; ph: number };
-  let dots: Dot[] = [];
-  let W = 0, H = 0, kind = "a", t0 = 0, raf = 0;
-  let markCenter = { x: 0, y: 0 };
+  let W = 0, H = 0, screenH = 0, t0 = 0, raf = 0;
+  let cols: { x: number; top: number; delay: number }[] = [];
 
   function build() {
-    W = canvas.clientWidth; H = canvas.clientHeight;
+    W = canvas.clientWidth; H = canvas.clientHeight; screenH = window.innerHeight;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    kind = variant();
-    dots = [];
-    if (kind === "a") {
-      const T = 6 * Z, S = 3 * T, R = (28 / 96) * S, F = (8 / 96) * S;
-      const Hm = 0.4 * window.innerHeight; // vertical arm: 40% of the screen
-      const pathLen = Hm + W;
-      for (let i = 0; i * Z < W; i++) {
-        for (let j = 0; j * Z < H; j++) {
-          const px = (i + 0.5) * Z, dy = (j + 0.5) * Z; // dy: distance up from the bottom edge
-          if (!inMark(px, dy, W, Hm, T, R, F)) continue;
-          const s = px < T ? (Hm - dy) : Hm + px; // path: down the vertical arm, then across the bottom arm
-          dots.push({ x: px, y: H - dy, sx: 0, sy: 0, s: s / pathLen, d: 0, amber: false, ph: 0 });
-        }
-      }
-      const ax = (78 / 96) * S, ay = (78 / 96) * S, ar = (18 / 96) * S;
-      for (let i = 0; i * Z < W; i++) for (let j = 0; j * Z < H; j++) {
-        const px = (i + 0.5) * Z, dy = (j + 0.5) * Z;
-        if (Math.hypot(px - ax, dy - ay) <= ar) dots.push({ x: px, y: H - dy, sx: 0, sy: 0, s: 1, d: 0, amber: true, ph: 0 });
-      }
-    } else {
-      const S = Math.round(0.65 * W);
-      const left = Math.round((W - S) * 0.3), top = H - S;
-      const T = (32 / 96) * S, R = (28 / 96) * S, F = (8 / 96) * S, ar = (18 / 96) * S;
-      markCenter = { x: left + S / 2, y: top + S / 2 };
-      for (let i = 0; i * Z < S; i++) for (let j = 0; j * Z < S; j++) {
-        const lx = (i + 0.5) * Z, ly = (j + 0.5) * Z;
-        const amber = Math.hypot(lx - (78 / 96) * S, ly - (78 / 96) * S) <= ar;
-        if (!amber && !inMark(lx, ly, S, S, T, R, F)) continue;
-        const r0 = hash(i, j);
-        dots.push({
-          x: left + lx, y: top + ly,
-          sx: W * hash(i * 3 + 1, j * 5 + 2), sy: H * (0.1 + 0.9 * hash(i * 7 + 3, j * 11 + 1)),
-          s: 0, d: amber ? 1.0 : r0 * 0.2, amber, ph: r0 * TAU,
-        });
-      }
+    cols = [];
+    for (let i = 0; i * Z < W; i++) {
+      const x = (i + 0.5) * Z, u = x / W;
+      cols.push({ x, top: ridge(u) * screenH, delay: RISE_S * u });
     }
   }
 
-  function draw(t: number, final: boolean) {
+  function draw(t: number) {
     ctx.clearRect(0, 0, W, H);
-    const cs = getComputedStyle(document.documentElement);
-    const ink = cs.getPropertyValue("--c-ink").trim();
-    const amberC = cs.getPropertyValue("--c-you").trim();
-    if (kind === "a") {
-      for (const d of dots) {
-        if (d.amber) {
-          // the amber dot drops into the elbow with a small bounce
-          const u = clamp((t - 1.15) / 0.5);
-          if (u <= 0 && !final) continue;
-          const y = final ? d.y : d.y - 70 * (1 - bounce(u));
-          ctx.globalAlpha = 1;
-          ctx.fillStyle = amberC; ctx.beginPath(); ctx.arc(d.x, y, DOT, 0, TAU); ctx.fill();
-          continue;
-        }
-        const u = final ? 1 : clamp((t - d.s * 1.1) / 0.18);
-        if (u <= 0) continue;
-        // after the draw-in: a slow light pulse travels along the L
-        let alpha = 1;
-        if (!final && t > 1.65) {
-          const q = (((t - 1.65) / 2.6) % 1 + 1) % 1;
-          alpha = 0.85 + 0.15 * Math.exp(-Math.pow((d.s - q) / 0.07, 2));
-        }
-        ctx.globalAlpha = alpha;
-        ctx.fillStyle = ink;
-        ctx.beginPath(); ctx.arc(d.x, d.y, DOT * (final ? 1 : easeOutBack(u)), 0, TAU); ctx.fill();
-      }
-      ctx.globalAlpha = 1;
-    } else {
-      // gentle breathing starts once the mark has formed
-      const breathe = final ? 1 : 1 + 0.012 * Math.sin(Math.max(0, t - 1.5) * TAU / 3.2) * clamp((t - 1.5) / 0.3);
-      for (const d of dots) {
-        const u = final ? 1 : clamp((t - d.d) / (d.amber ? 0.45 : 1.0));
-        if (u <= 0) continue;
-        const e = easeOutCubic(u);
-        let x = d.sx + (d.x - d.sx) * e, y = d.sy + (d.y - d.sy) * e;
-        x = markCenter.x + (x - markCenter.x) * breathe;
-        y = markCenter.y + (y - markCenter.y) * breathe;
-        ctx.fillStyle = d.amber ? amberC : ink;
-        ctx.beginPath(); ctx.arc(x, y, DOT, 0, TAU); ctx.fill();
+    ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--c-ink").trim();
+    ctx.beginPath();
+    for (const c of cols) {
+      const reveal = c.top * easeOutCubic(clamp((t - c.delay) / 0.35));
+      for (let dy = Z / 2; dy <= reveal; dy += Z) {
+        const y = H - dy;
+        ctx.moveTo(c.x + DOT, y);
+        ctx.arc(c.x, y, DOT, 0, TAU);
       }
     }
+    ctx.fill();
   }
 
   function loop(now: number) {
-    draw((now - t0) / 1000, false);
-    raf = requestAnimationFrame(loop);
+    const t = (now - t0) / 1000;
+    draw(t);
+    raf = t < RISE_S + 0.35 ? requestAnimationFrame(loop) : 0;
   }
 
   function start() {
     cancelAnimationFrame(raf);
     build();
-    if (reduce()) { draw(0, true); return; }
+    if (reduce()) { draw(Infinity); return; }
     t0 = performance.now();
-    draw(0, false);
+    draw(0);
     raf = requestAnimationFrame(loop);
   }
-
-  function stop() { cancelAnimationFrame(raf); raf = 0; }
 
   function set(on: boolean) {
     document.documentElement.style.overflow = on ? "hidden" : "";
@@ -198,7 +119,7 @@ const here = (p: string) => (clean === p || clean.startsWith(p + "/") ? "page" :
       (menu.querySelector(".menu__close") as HTMLElement).focus();
     } else {
       menu.classList.remove("is-open");
-      stop();
+      cancelAnimationFrame(raf); raf = 0;
       setTimeout(() => { menu.hidden = true; }, reduce() ? 0 : 230);
       open.focus();
     }
