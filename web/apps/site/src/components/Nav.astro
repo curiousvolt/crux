@@ -41,104 +41,155 @@ const here = (p: string) => (clean === p || clean.startsWith(p + "/") ? "page" :
     <a href="/note" aria-current={here("/note")}>Maker's note</a>
   </nav>
   <canvas class="menu__arms" aria-hidden="true"></canvas>
-  <div class="menu__tools">
-    <a class="menu__tool" href={REPO} rel="noopener" aria-label="GitHub" title="GitHub">
-      <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
-    </a>
-    <button class="menu__tool" type="button" data-theme-toggle aria-label="Switch between dark and light" title="Dark or light">
-      <svg class="theme-ico theme-ico--moon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M13.2 9.9A5.6 5.6 0 0 1 6.1 2.8a5.6 5.6 0 1 0 7.1 7.1z"/></svg>
-      <svg class="theme-ico theme-ico--sun" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="2.8"/><path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.5 3.5l1.1 1.1M11.4 11.4l1.1 1.1M3.5 12.5l1.1-1.1M11.4 4.6l1.1-1.1"/></svg>
-    </button>
-  </div>
 </div>
 <script>
-  import { textureGrid, textureSet } from "@crux/design/texture.js";
-  // The L is drawn with the site's dots: same grid, radii and banding as textureSvg(). Its corner sits bottom-left.
-  // Dots draw in from the corner (staggered by distance) over 900 ms, then a calm shimmer. The canvas runs only while open.
+  // Two previews of the dot L, chosen with ?menu=a (default) or ?menu=b. Both are built from the site's dots:
+  // A: the logo mark turned to sit bottom-left (an L hugging the left and bottom edges, six-dot arms).
+  // B: the logo mark itself, large, at the bottom, built from dots.
+  // Canvas time is real time since the menu opened. The canvas runs only while open. Reduced motion: static.
+  const Z = 9;        // dot pitch in px: one dot size everywhere
+  const DOT = Z * 0.42;
   const TAU = Math.PI * 2;
-  const ARM_B = 110, ARM_FRAC = 0.27, DRAW_MS = 900, FRAME_MS = 1000 / 24;
   const menu = document.getElementById("site-menu") as HTMLElement;
   const open = document.querySelector("[data-menu-open]") as HTMLButtonElement;
   const canvas = menu.querySelector(".menu__arms") as HTMLCanvasElement;
   const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
-  const SET = textureSet("menu");
   const reduce = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const variant = () => (new URLSearchParams(location.search).get("menu") === "b" ? "b" : "a");
   const clamp = (x: number) => Math.max(0, Math.min(1, x));
   const hash = (x: number, y: number) => { let h = (x * 374761393 + y * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
-  type Dot = { cx: number; cy: number; r: number; key: string; t: number; ph: number; amber: boolean };
-  let cells: Dot[] = [];
-  let cw = 0, ch = 0, raf = 0, t0 = 0, last = 0, lastP = 1, closeTimer = 0;
+  const easeOutBack = (x: number) => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); };
+  const easeOutCubic = (x: number) => 1 - Math.pow(1 - x, 3);
+  const bounce = (x: number) => {
+    const n1 = 7.5625, d1 = 2.75;
+    if (x < 1 / d1) return n1 * x * x;
+    if (x < 2 / d1) { x -= 1.5 / d1; return n1 * x * x + 0.75; }
+    if (x < 2.5 / d1) { x -= 2.25 / d1; return n1 * x * x + 0.9375; }
+    x -= 2.625 / d1; return n1 * x * x + 0.984375;
+  };
+
+  // The logo mark's outline (logo.svg, 96-unit frame, scaled): corner at the top-left, vertical arm x 0..T,
+  // horizontal arm y 0..T, outer top-left radius R, inner fillet F at (T, T).
+  function inMark(x: number, y: number, Wm: number, Hm: number, T: number, R: number, F: number) {
+    if (x < 0 || y < 0 || x > Wm || y > Hm) return false;
+    if (x > T && y > T) return x < T + F && y < T + F && Math.hypot(x - (T + F), y - (T + F)) >= F;
+    if (x < R && y < R && Math.hypot(x - R, y - R) > R) return false;
+    return true;
+  }
+
+  type Dot = { x: number; y: number; sx: number; sy: number; s: number; d: number; amber: boolean; ph: number };
+  let dots: Dot[] = [];
+  let W = 0, H = 0, kind = "a", t0 = 0, raf = 0;
+  let markCenter = { x: 0, y: 0 };
 
   function build() {
-    cw = canvas.clientWidth; ch = canvas.clientHeight;
+    W = canvas.clientWidth; H = canvas.clientHeight;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
-    canvas.width = Math.round(cw * dpr); canvas.height = Math.round(ch * dpr);
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const g = textureGrid({ width: cw, height: ch });
-    const armW = ARM_FRAC * cw, armTop = ch - ARM_B;
-    const maxD = Math.hypot(cw, ch);
-    const E = { x: armW + 44, y: armTop - 22 }; // amber cluster: the logo's dot, in the empty corner of the L
-    cells = [];
-    for (let j = 0; j < g.ny; j++) {
-      for (let i = 0; i < g.nx; i++) {
-        const cx = g.ox + (i + 0.5) * g.z, cy = g.oy + (j + 0.5) * g.z;
-        const r0 = hash(i, j);
-        const inV = cx < armW, inB = cy > armTop;
-        if (inV || inB) {
-          const edge = cx < g.z * 1.5 || cy > ch - g.z * 1.5 ? 1 : 0;
-          const s = r0 < 0.2 ? 0 : clamp(0.35 + 0.55 * r0 * (0.5 + 0.5 * edge));
-          if (s > 0.05) cells.push({ cx, cy, r: g.z * 0.47 * (0.28 + 0.72 * s), key: s < 0.42 ? "1" : s < 0.78 ? "2" : "3", t: Math.hypot(cx, ch - cy) / maxD, ph: r0 * TAU, amber: false });
+    kind = variant();
+    dots = [];
+    if (kind === "a") {
+      const T = 6 * Z, S = 3 * T, R = (28 / 96) * S, F = (8 / 96) * S;
+      const Hm = 0.4 * window.innerHeight; // vertical arm: 40% of the screen
+      const pathLen = Hm + W;
+      for (let i = 0; i * Z < W; i++) {
+        for (let j = 0; j * Z < H; j++) {
+          const px = (i + 0.5) * Z, dy = (j + 0.5) * Z; // dy: distance up from the bottom edge
+          if (!inMark(px, dy, W, Hm, T, R, F)) continue;
+          const s = px < T ? (Hm - dy) : Hm + px; // path: down the vertical arm, then across the bottom arm
+          dots.push({ x: px, y: H - dy, sx: 0, sy: 0, s: s / pathLen, d: 0, amber: false, ph: 0 });
         }
-        if (Math.hypot(cx - E.x, cy - E.y) < g.z * 2.4) cells.push({ cx, cy, r: g.z * 0.5, key: "amber", t: 0.6, ph: r0 * TAU, amber: true });
+      }
+      const ax = (78 / 96) * S, ay = (78 / 96) * S, ar = (18 / 96) * S;
+      for (let i = 0; i * Z < W; i++) for (let j = 0; j * Z < H; j++) {
+        const px = (i + 0.5) * Z, dy = (j + 0.5) * Z;
+        if (Math.hypot(px - ax, dy - ay) <= ar) dots.push({ x: px, y: H - dy, sx: 0, sy: 0, s: 1, d: 0, amber: true, ph: 0 });
+      }
+    } else {
+      const S = Math.round(0.65 * W);
+      const left = Math.round((W - S) * 0.3), top = H - S;
+      const T = (32 / 96) * S, R = (28 / 96) * S, F = (8 / 96) * S, ar = (18 / 96) * S;
+      markCenter = { x: left + S / 2, y: top + S / 2 };
+      for (let i = 0; i * Z < S; i++) for (let j = 0; j * Z < S; j++) {
+        const lx = (i + 0.5) * Z, ly = (j + 0.5) * Z;
+        const amber = Math.hypot(lx - (78 / 96) * S, ly - (78 / 96) * S) <= ar;
+        if (!amber && !inMark(lx, ly, S, S, T, R, F)) continue;
+        const r0 = hash(i, j);
+        dots.push({
+          x: left + lx, y: top + ly,
+          sx: W * hash(i * 3 + 1, j * 5 + 2), sy: H * (0.1 + 0.9 * hash(i * 7 + 3, j * 11 + 1)),
+          s: 0, d: amber ? 1.0 : r0 * 0.2, amber, ph: r0 * TAU,
+        });
       }
     }
   }
 
-  function colours() {
+  function draw(t: number, final: boolean) {
+    ctx.clearRect(0, 0, W, H);
     const cs = getComputedStyle(document.documentElement);
-    const v = (n: string) => cs.getPropertyValue(n).trim();
-    return { "1": v("--c-tex-" + SET + "-1"), "2": v("--c-tex-" + SET + "-2"), "3": v("--c-tex-" + SET + "-3"), amber: v("--c-you") } as Record<string, string>;
-  }
-
-  function draw(p: number, now: number) {
-    lastP = p;
-    ctx.clearRect(0, 0, cw, ch);
-    const c = colours();
-    const shimmer = p >= 1 && !reduce();
-    for (const d of cells) {
-      const a = d.amber ? clamp((p - 0.6) / 0.3) : clamp((p - d.t * 0.85) / 0.15);
-      if (a <= 0) continue;
-      const e = a * a * (3 - 2 * a);
-      let r = d.r * (0.3 + 0.7 * e);
-      if (shimmer) r *= 1 + 0.05 * Math.sin((now / 3600) * TAU + d.ph);
-      ctx.fillStyle = d.amber ? c.amber : c[d.key];
-      ctx.beginPath(); ctx.arc(d.cx, d.cy, r, 0, TAU); ctx.fill();
+    const ink = cs.getPropertyValue("--c-ink").trim();
+    const amberC = cs.getPropertyValue("--c-you").trim();
+    if (kind === "a") {
+      for (const d of dots) {
+        if (d.amber) {
+          // the amber dot drops into the elbow with a small bounce
+          const u = clamp((t - 1.15) / 0.5);
+          if (u <= 0 && !final) continue;
+          const y = final ? d.y : d.y - 70 * (1 - bounce(u));
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = amberC; ctx.beginPath(); ctx.arc(d.x, y, DOT, 0, TAU); ctx.fill();
+          continue;
+        }
+        const u = final ? 1 : clamp((t - d.s * 1.1) / 0.18);
+        if (u <= 0) continue;
+        // after the draw-in: a slow light pulse travels along the L
+        let alpha = 1;
+        if (!final && t > 1.65) {
+          const q = (((t - 1.65) / 2.6) % 1 + 1) % 1;
+          alpha = 0.85 + 0.15 * Math.exp(-Math.pow((d.s - q) / 0.07, 2));
+        }
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = ink;
+        ctx.beginPath(); ctx.arc(d.x, d.y, DOT * (final ? 1 : easeOutBack(u)), 0, TAU); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    } else {
+      // gentle breathing starts once the mark has formed
+      const breathe = final ? 1 : 1 + 0.012 * Math.sin(Math.max(0, t - 1.5) * TAU / 3.2) * clamp((t - 1.5) / 0.3);
+      for (const d of dots) {
+        const u = final ? 1 : clamp((t - d.d) / (d.amber ? 0.45 : 1.0));
+        if (u <= 0) continue;
+        const e = easeOutCubic(u);
+        let x = d.sx + (d.x - d.sx) * e, y = d.sy + (d.y - d.sy) * e;
+        x = markCenter.x + (x - markCenter.x) * breathe;
+        y = markCenter.y + (y - markCenter.y) * breathe;
+        ctx.fillStyle = d.amber ? amberC : ink;
+        ctx.beginPath(); ctx.arc(x, y, DOT, 0, TAU); ctx.fill();
+      }
     }
   }
 
   function loop(now: number) {
+    draw((now - t0) / 1000, false);
     raf = requestAnimationFrame(loop);
-    if (now - last < FRAME_MS) return;
-    last = now;
-    const x = clamp((now - t0) / DRAW_MS);
-    draw(1 - Math.pow(1 - x, 2), now);
   }
 
   function start() {
     cancelAnimationFrame(raf);
     build();
-    if (reduce()) { draw(1, 0); return; }
-    t0 = performance.now(); last = 0;
+    if (reduce()) { draw(0, true); return; }
+    t0 = performance.now();
+    draw(0, false);
     raf = requestAnimationFrame(loop);
   }
 
   function stop() { cancelAnimationFrame(raf); raf = 0; }
 
   function set(on: boolean) {
-    clearTimeout(closeTimer);
-    open.setAttribute("aria-expanded", String(on));
     document.documentElement.style.overflow = on ? "hidden" : "";
     document.querySelectorAll(".skip, .nav, main, .footer").forEach((el) => { (el as HTMLElement).inert = on; });
+    open.setAttribute("aria-expanded", String(on));
     if (on) {
       menu.hidden = false;
       void menu.offsetWidth;
@@ -148,14 +199,13 @@ const here = (p: string) => (clean === p || clean.startsWith(p + "/") ? "page" :
     } else {
       menu.classList.remove("is-open");
       stop();
-      closeTimer = window.setTimeout(() => { menu.hidden = true; }, reduce() ? 0 : 230);
+      setTimeout(() => { menu.hidden = true; }, reduce() ? 0 : 230);
       open.focus();
     }
   }
 
   open.addEventListener("click", () => set(true));
   menu.addEventListener("click", (e) => { if ((e.target as Element).closest("[data-menu-close]")) set(false); });
-  menu.querySelector("[data-theme-toggle]")?.addEventListener("click", () => setTimeout(() => { if (reduce()) draw(1, 0); else draw(lastP, performance.now()); }, 0));
   window.addEventListener("resize", () => { if (!menu.hidden) start(); });
   document.addEventListener("keydown", (e) => {
     if (menu.hidden) return;
