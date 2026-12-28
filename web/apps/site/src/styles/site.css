@@ -679,3 +679,6 @@ body { font-size: 14px; line-height: 22px; }
 
 /* ===== HOME PICTURE UNDER "One stage in": keep the whole picture in view (the svg was cropped on phones, hiding the coloured left edge) ===== */
 .stage-pic { height: auto; aspect-ratio: 640 / 420; }
+
+/* The middle column is empty when the text links are hidden: pin the icons to the right edge. */
+.nav-in > .nav-end { grid-column: -2; }
