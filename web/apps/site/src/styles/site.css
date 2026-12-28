@@ -676,3 +676,6 @@ body { font-size: 14px; line-height: 22px; }
 @media (max-width: 640px) {
   .nav-links, .nav-end .open-app { display: none; }
 }
+
+/* ===== HOME PICTURE UNDER "One stage in": keep the whole picture in view (the svg was cropped on phones, hiding the coloured left edge) ===== */
+.stage-pic { height: auto; aspect-ratio: 640 / 420; }

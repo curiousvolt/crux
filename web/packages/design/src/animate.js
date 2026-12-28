@@ -85,7 +85,7 @@ function keyOf(s) { return s < 0.42 ? 1 : s < 0.78 ? 2 : 3; }
  * animate(host, slug) -> stop()
  * host: an element that contains the svg from textureSvg(). slug: the course slug (picks the colours and the motion).
  */
-export function animate(host, slug) {
+export function animate(host, slug, options = {}) {
   const noop = () => {};
   if (!host || typeof window === "undefined") return noop;
   if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return noop;
@@ -99,6 +99,8 @@ export function animate(host, slug) {
   const { z, nx, ny, ox, oy } = textureGrid({ width: W, height: H, pitch });
   const pat = texturePattern(slug, variant);
   const effect = EFFECTS[slug] || EFFECTS.default;
+  // mode "fill": the picture starts neutral grey, colour sweeps in left to right, holds, sweeps out and rests (9 s loop)
+  const mode = options.mode || svg.dataset.animMode || "";
 
   // Resting strength of every grid cell, and each column's tallest cell (for agent-energy).
   const cells = [];
@@ -133,10 +135,54 @@ export function animate(host, slug) {
     colours = { 1: pick(1), 2: pick(2), 3: pick(3), idle: cs.getPropertyValue("--c-tex-idle").trim() || "#ccc" };
   };
 
+  // Fill mode: each dot blends between neutral and its colour; the wipe edge is soft and the dots slide in as they colour.
+  const LOOP = 9;
+  function drawFill(t) {
+    const p = t % LOOP;
+    const EDGE = 0.08;
+    const buckets = new Map();
+    const add = (fill, a, x, y, r) => {
+      const al = Math.round(clamp(a) * 10) / 10;
+      if (al <= 0.02) return;
+      const bk = `${fill}|${al}`;
+      let b = buckets.get(bk);
+      if (!b) { b = { fill, a: al, xs: [] }; buckets.set(bk, b); }
+      b.xs.push(x, y, r);
+    };
+    for (const c of cells) {
+      if (c.s <= 0.05) continue;
+      let w;
+      if (p < 3.5) { const front = p / 3.5; w = clamp(0.5 + (front - c.u) / EDGE); }
+      else if (p < 5.5) w = 1;
+      else if (p < 7.5) { const front = (p - 5.5) / 2; w = clamp(0.5 + (c.u - front) / EDGE); }
+      else w = 0;
+      const slide = w > 0 && w < 1 ? -0.8 * (1 - w) : 0; // converging: the edge dots slide in from the left
+      const r = z * 0.47 * (0.28 + 0.72 * c.s);
+      const y = oy + (c.j + 0.5) * z;
+      const xr = ox + (c.i + 0.5) * z;
+      add(colours.idle, 1 - w, xr, y, r);
+      add(colours[keyOf(c.s)], w, xr + slide * z, y, r);
+    }
+    for (const b of buckets.values()) {
+      ctx.globalAlpha = b.a;
+      ctx.fillStyle = b.fill;
+      ctx.beginPath();
+      for (let k = 0; k < b.xs.length; k += 3) {
+        const x = b.xs[k], y = b.xs[k + 1], r = b.xs[k + 2];
+        ctx.moveTo(x + r, y);
+        ctx.arc(x, y, r, 0, TAU);
+      }
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
   function draw(now) {
     if (now - colourAt > 1000) { readColours(); colourAt = now; }
     const t = (now - t0) / 1000;
     ctx.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    if (mode === "fill") { drawFill(t); return; }
     // bucket dots by colour and alpha so each bucket is one fill
     const buckets = new Map();
     for (const c of cells) {
@@ -157,7 +203,6 @@ export function animate(host, slug) {
       if (!b) { b = { key, a, xs: [] }; buckets.set(bk, b); }
       b.xs.push(x, y, r);
     }
-    ctx.clearRect(0, 0, W, H);
     for (const b of buckets.values()) {
       ctx.globalAlpha = b.a;
       ctx.fillStyle = colours[b.key];
