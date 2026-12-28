@@ -109,7 +109,7 @@ The test compiles your `main.cpp` and runs `llm.exe split` on 19 fixed texts, su
 
 ## How real engines do it
 
-Real pre-tokenizers are written as regular expressions, because the rule is short to state and easy to change. GPT-style splitters differ in small ways: GPT-4 groups digits in threes, while Qwen cuts single digits, and the same text then gets different tokens. A model only works well with the splitter it was trained with, so the choice is fixed by the model, not by the engine.
+Real pre-tokenizers are written as regular expressions, because the rule is short to state and easy to change. GPT-style splitters differ in small ways: GPT-4 groups digits in threes, while Qwen cuts single digits, and the same text then gets different tokens. A different splitter gives different tokens for the same text, and the model was trained on one specific splitter, so the choice comes from the model, not from the engine.
 
 ## Explain it back
 

@@ -87,7 +87,7 @@ A failure message shows the position, the text before it, and the exact and your
 
 ## How real engines do it
 
-Most models tie the input and output tables, as Qwen3-0.6B does. That saves about 155 million weights, which is a large part of a small model, and it means a token's output score is the dot product of the same vector that was used to read it. Larger models often keep two separate tables. That costs more memory but lets the input and output sides learn different things.
+Most models tie the input and output tables, as Qwen3-0.6B does. That saves about 155 million weights, which is a large part of a small model, and it means a token's output score is the dot product of the same vector that was used to read it.
 
 ## Explain it back
 

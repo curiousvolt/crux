@@ -113,7 +113,7 @@ This test does not check that the batched model is correct. The stage 9, 10 and 
 
 ## How real engines do it
 
-Most engines batch the prompt and decode one token at a time, as this course does. Servers that handle many users at once go further: they mix tokens of different requests in one batch, which is called continuous batching. The trade-off is throughput against latency: a bigger batch gives more tokens per second overall, but each user waits for the whole batch step, so a single user sees a slower reply.
+This course batches the prompt and decodes one token at a time. Servers that handle many users at once go further: Orca (OSDI 2022) schedules one model iteration at a time, so requests can join and leave a running batch. The trade-off is throughput against latency: a bigger batch gives more tokens per second overall, but each user waits for the whole batch step, so a single user sees a slower reply.
 
 ## Explain it back
 

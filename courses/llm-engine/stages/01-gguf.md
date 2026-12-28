@@ -142,7 +142,7 @@ A compile error is a normal failure; warnings are not. Then it runs `llm.exe inf
 
 ## How real engines do it
 
-llama.cpp reads the same header and key-value list first, so it knows the size and place of every tensor before it reads any weight. By default it maps the whole file into memory with `mmap`, so the operating system loads weight pages only when they are used, and the pages stay shared with the file cache. The price is that the file must stay in place while the model is loaded. A read into a buffer is simpler and does not depend on the file, but it copies 639 MB and waits for the copy to finish first.
+llama.cpp reads the same header and key-value list first, so it knows the size and place of every tensor before it reads any weight. By default it maps the whole file into memory with `mmap`, so the operating system loads weight pages only when they are used, and the pages stay shared with the file cache. A read into a buffer is simpler and does not depend on the file, but it copies 639 MB and waits for the copy to finish first.
 
 ## Explain it back
 

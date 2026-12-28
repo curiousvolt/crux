@@ -105,7 +105,7 @@ A failure names the function and the case, and shows your numbers. A crash (an i
 
 ## How real engines do it
 
-Real engines compute these same kernels, but with extra care for speed. llama.cpp also rounds the input to 8 bits per block, as you do. The trade-off is that a fused kernel is harder to read and to test one piece at a time, which is why the course tests each kernel alone.
+Real engines compute these same kernels, but with extra care for speed. llama.cpp also rounds the input to 8 bits per block for its quantized weight types, as you do. The trade-off is that a fused kernel is harder to read and to test one piece at a time, which is why the course tests each kernel alone.
 
 ## Explain it back
 

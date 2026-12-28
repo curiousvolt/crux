@@ -97,7 +97,7 @@ Last, it gives your `detokenize` 40 random ids plus 151644, 151645 and 151667, a
 
 ## How real engines do it
 
-Most modern LLM tokenizers are byte-level BPE, the same idea as here, but they differ in their pre-tokenizer rules and special tokens. SentencePiece, used by some other model families, treats the text as a stream of characters and marks spaces with a special symbol instead of a byte-to-character table. The trade-off is that a bigger vocabulary gives shorter token sequences, which means less work per text, but a bigger embedding table to read and store.
+Byte-level BPE, the same idea as here, is used by GPT-2 style tokenizers. Tokenizers differ in their pre-tokenizer rules and special tokens. SentencePiece, used by some other model families, treats the text as a stream of characters and marks spaces with a special symbol instead of a byte-to-character table. The trade-off is that a bigger vocabulary gives shorter token sequences, which means less work per text, but a bigger embedding table to read and store.
 
 ## Explain it back
 

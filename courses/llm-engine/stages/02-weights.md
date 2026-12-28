@@ -132,7 +132,7 @@ A wrong value shows the expected and your text. Too few or too many lines are fa
 
 ## How real engines do it
 
-llama.cpp uses the same 34-byte Q8_0 block: a half-float scale followed by 32 signed bytes. Real code reads the scale with the same half-float rules you just wrote. Smaller formats, such as 4-bit blocks, halve the memory read again, but each weight is rounded more coarsely. That trade-off between memory traffic and accuracy is what the later stages measure.
+The Q8_0 format in this model file uses the 34-byte block you read: a half-float scale followed by 32 signed bytes. Real code reads the scale with the same half-float rules you just wrote. Smaller formats, such as 4-bit blocks, roughly halve the memory read again, but each weight is rounded more coarsely. That trade-off between memory traffic and accuracy is what the later stages measure.
 
 ## Explain it back
 

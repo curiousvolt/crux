@@ -93,7 +93,7 @@ Details to decide carefully:
 
 ## How real engines do it
 
-Many chat tools use top-k or top-p, often with a temperature, and llama.cpp exposes the whole chain as options. Min-p is newer: it keeps the tokens whose probability is at least a fixed fraction of the best token's. Greedy decoding is repeatable but can loop on long texts. Sampling gives variety, and the seed is what makes a sampled run repeatable.
+Many chat tools use top-k or top-p, often with a temperature, and llama.cpp exposes the whole chain as options. Min-p is newer: it keeps the tokens whose probability is at least a fixed fraction of the best token's. Greedy decoding is repeatable. Sampling gives variety, and the seed is what makes a sampled run repeatable.
 
 ## Explain it back
 

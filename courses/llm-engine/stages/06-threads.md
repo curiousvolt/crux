@@ -84,7 +84,7 @@ The message always shows both times and the speed-up, for example `... ms with 1
 
 ## How real engines do it
 
-llama.cpp keeps its worker threads alive between operations, as your pool does. Waking sleeping threads takes time, so an engine can keep them waiting for work. The cost is that idle workers use CPU time, so a program that waits for user input can waste power. Engines that run on a server trade this off the other way, because a busy server benefits more from low latency than from idle power.
+llama.cpp keeps its worker threads alive between operations, as your pool does. Waking sleeping threads takes time, so an engine can keep them waiting for work. The cost is that idle workers use CPU time, so a program that waits for user input can waste power.
 
 ## Explain it back
 

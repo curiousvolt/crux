@@ -89,7 +89,7 @@ Finally, there is a timing rule for the cache. The test gives a prompt of about 
 
 ## How real engines do it
 
-llama.cpp keeps the key-value cache in 16-bit floats by default, which halves its memory. The cost is a small rounding change in every stored key and value, which is why two engines can pick different tokens at near ties. Many servers also split the cache into fixed-size blocks that are allocated as the text grows. This is the idea behind paged attention, and it avoids reserving the longest possible length for every request.
+llama.cpp keeps the key-value cache in 16-bit floats by default, which halves its memory. The cost is a small rounding change in every stored key and value, which is why two engines can pick different tokens at near ties. Some servers split the cache into fixed-size blocks, so memory is handed out in units instead of one long reservation per request. This is the idea behind paged attention (vLLM).
 
 ## Explain it back
 

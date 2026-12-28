@@ -119,7 +119,7 @@ The reference solution gets 0.01 to 0.03 for the layers. A bug usually gives 0.3
 
 ## How real engines do it
 
-Real engines run the same operations, but they often fuse small ones, for example the SiLU and the multiply, so that the intermediate vectors are never written to memory. Fusing saves memory traffic, which is the limit for decoding, but makes the code harder to read and to test one step at a time. Most engines also keep the attention and feed-forward weights in the quantized form you use, so that the memory read per token stays small.
+Real engines run the same operations, but they often fuse small ones, for example the SiLU and the multiply, so that the intermediate vectors are never written to memory. Fusing saves memory traffic, which is the limit for decoding, but makes the code harder to read and to test one step at a time. The Q8_0 model file you read keeps these weights quantized too, so the memory read per token stays small.
 
 ## Explain it back
 

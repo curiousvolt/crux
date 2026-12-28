@@ -115,7 +115,7 @@ Every output value must be within an absolute error of `2e-4`. The output array 
 
 ## How real engines do it
 
-Real engines store the same cache and read it the same way, but they change how the attention is computed. FlashAttention computes the softmax in blocks and never writes the full row of scores to memory, using an online softmax that keeps a running maximum and sum. The trade-off is more arithmetic per block in exchange for far fewer memory reads, which matters most for long prompts. Grouped-query attention also reduces the cache itself, because it stores one key and one value per key-value head rather than per query head.
+Real engines store the same cache and read it the same way, but they change how the attention is computed. FlashAttention works on blocks of the attention and does not store the attention matrix in the forward pass. Its paper's point is fewer reads and writes to GPU memory (HBM), which matters most for long prompts. Grouped-query attention also reduces the cache itself, because it stores one key and one value per key-value head rather than per query head.
 
 ## Explain it back
 

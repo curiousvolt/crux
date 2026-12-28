@@ -178,7 +178,7 @@
           "where": "Read the README sections on the RegexTokenizer and on special tokens (register_special_tokens, allowed_special): why special tokens are looked for first and why they need care."
         }
       ],
-      "hint": "Does `printf 'Hello, world!' | llm.exe tokenize MODEL` print 9707 11 1879 0? Is token 1879 the bytes of ` world`, with the space? Does `printf '<|im_start|>' | llm.exe tokenize MODEL` print the single id 151644? When you merge, do you pick the pair with the lowest rank, not the first pair you find? Does `detokenize` give the text back?",
+      "hint": "What ids does your tokenizer give for `Hello, world!`, and what text does each id stand for? Does a token that starts with a space hold the space as a byte? Does a special token in the text become one id, not several? When you merge, do you pick the pair with the lowest rank? Does `detokenize` give the text back?",
       "solution_files": [
         "tokenizer.hpp"
       ]
@@ -218,7 +218,7 @@
           "where": "Read quantize_row_q8_0_ref (about line 273): per block of 32, amax / 127 as the scale and rounded values. That is the 8-bit rounding of x that matvec may use and the test allows for."
         }
       ],
-      "hint": "Does softmax of [1, 2, 3] give about 0.0900, 0.2447 and 0.6652? What happens to your softmax for inputs near 1000: do you subtract the largest value first? Does rmsnorm of [3, 4] with weights [1, 1] and eps 0 give about 0.8485 and 1.1314? Does rope with head_dim 4, theta 10000 and position 1 on [1, 0, 0, 0] give about [0.5403, 0, 0.8415, 0]? Is silu(1) about 0.7311?",
+      "hint": "Do your softmax outputs add up to 1 and grow with the input? Does your softmax still work for inputs near 1000, and do you subtract the largest value first? Does rmsnorm follow the formula with `eps` in the denominator? Does your rope rotate each pair by the angle `pos` times `theta` to the power of `-2k / head_dim`? Is your silu the formula `x / (1 + e^-x)`?",
       "solution_files": [
         "kernels.hpp"
       ]
@@ -299,7 +299,7 @@
           "where": "Read the opening definition: once the arithmetic is fast, the speed at which weights stream from memory is the limit."
         }
       ],
-      "hint": "Does the sign trick give the right dot product for w = [-3, 5, 0, 2] and x = [10, -4, 7, 6], which is -38? Is the 8-bit rounding of `x` done once per call, before the row loop? Do you use the unaligned load? Does the largest pair sum stay below 32 767? Is one matvec call several times faster after the change?",
+      "hint": "Check the sign trick by hand on a four-element example: does each product come out with the right sign? Is the 8-bit rounding of `x` done once per call, before the row loop? Do you use the unaligned load? Can the largest pair sum overflow a 16-bit number? Is one matvec call several times faster after the change?",
       "solution_files": [
         "kernels.hpp"
       ],
@@ -340,7 +340,7 @@
           "where": "Class Qwen3Attention: the same attention with num_key_value_heads, written in PyTorch. Compare its shapes with your cache layout."
         }
       ],
-      "hint": "For one position, does the output equal that position's value vector? With q = (1, 0), k0 = (1, 0), k1 = (0, 1), v0 = (10, 0) and v1 = (0, 10), is the output about (6.70, 3.30)? Do you divide the scores by the square root of head_dim? Is your key-value head `h / (n_head / n_kv_head)`, and does your cache index use `kv_dim` as the row length? Does your output overwrite the old values?",
+      "hint": "Hand-check one position with two keys and two values: do the weights follow the softmax of the scaled scores? Do you divide the scores by the square root of head_dim? Is your key-value head `h / (n_head / n_kv_head)`, and does your cache index use `kv_dim` as the row length? Does your output overwrite the old values?",
       "solution_files": [
         "kernels.hpp"
       ]
@@ -420,7 +420,7 @@
           "where": "The abstract: a few activations are far larger than all the others, stay almost constant across inputs and concentrate attention on their tokens. This is the huge number you see in the first token's hidden state."
         }
       ],
-      "hint": "Do you apply the final RMSNorm with `output_norm.weight` before the output matrix? Is the output matrix the embedding table, with one row per token? Does the last line of `The capital of France is` start with 12095, with a logit near 17.4 to 17.5? Does line 2 start with 315? Do you sort by logit and break ties by the smaller id?",
+      "hint": "Do you apply the final RMSNorm with `output_norm.weight` before the output matrix? Is the output matrix the embedding table, with one row per token? Does the top token of your last line match the top token the test expects? Do you sort by logit and break ties by the smaller id?",
       "solution_files": [
         "model.hpp",
         "main.cpp"
@@ -497,7 +497,7 @@
           "where": "sample_mult (draw a coin in [0, 1) and return the first token where the running total passes it) and sample_topp (top-p sampling in C)."
         }
       ],
-      "hint": "Do you filter in the order top-k, top-p, min-p, and only then apply the temperature? Do top-p and min-p use probabilities at temperature 1, renormalised over the tokens still left? Does `--temp 0` take the plain argmax path? Does a different seed change the text at a high temperature, and the same seed keep it the same?",
+      "hint": "Do you filter in the order top-k, top-p, min-p, and only then apply the temperature? Do top-p and min-p use probabilities at temperature 1, renormalised over the tokens still left? Hand-check the filters on four logits: which tokens survive each one, and do the kept probabilities add up to 1? Does `--temp 0` take the plain argmax path? Does a different seed change the text at a high temperature, and the same seed keep it the same?",
       "solution_files": [
         "model.hpp",
         "main.cpp"
@@ -538,7 +538,7 @@
           "where": "The abstract and the post-training part: a single model with a thinking mode and a non-thinking mode, which is why an empty think block selects the quick mode."
         }
       ],
-      "hint": "What is the exact text of one turn, and where does `<|im_end|>\\n` go? Does `Hi` as the first message print `prefill 13`? Does `What is 2+2?` as the second message print `prefill 21`? Is the stop token fed to the model before the next turn, and does a reply cut off by the length limit keep its last token in the cache? Are special tokens tokenized as single ids?",
+      "hint": "What is the exact text of one turn, and where does `<|im_end|>` go after the reply? How many tokens does the template give for a first message of `Hi`? Is the stop token fed to the model before the next turn? Does a reply cut off by the length limit keep its last token in the cache? Are special tokens tokenized as single ids?",
       "solution_files": [
         "main.cpp"
       ]
