@@ -115,6 +115,23 @@ const imageUrl = new URL(image ?? ogFor(courseSlug), SITE).href;
         b.addEventListener("click", function () { var c = pre.querySelector("code"); copyTo(b, (c || pre).textContent.replace(/\n$/, "")); });
         sheet.insertBefore(b, pre);
       });
+      // Line numbers: a gutter beside every code sheet's pre (outside its scroll box, not selectable, not in the copied text).
+      document.querySelectorAll(".code-sheet").forEach(function (sheet) {
+        var pre = sheet.querySelector("pre");
+        if (!pre || sheet.querySelector(".code-gutter")) return;
+        var g = document.createElement("div"); g.className = "code-gutter"; g.setAttribute("aria-hidden", "true");
+        sheet.insertBefore(g, pre);
+        var sync = function () {
+          var n = Math.max(1, pre.textContent.replace(/\n$/, "").split("\n").length), nums = [];
+          for (var i = 1; i <= n; i++) nums.push(i);
+          g.textContent = nums.join("\n");
+          var cs = getComputedStyle(pre);
+          g.style.fontFamily = cs.fontFamily; g.style.fontSize = cs.fontSize; g.style.lineHeight = cs.lineHeight;
+          g.style.marginTop = cs.marginTop; g.style.paddingTop = cs.paddingTop;
+        };
+        sync();
+        window.addEventListener("resize", sync);
+      });
       // Blockquotes that start with "Common mistake" become the mistake callout.
       document.querySelectorAll(".prose blockquote").forEach(function (q) {
         if (/^\s*(Common mistake|Mistake)/i.test(q.textContent)) q.classList.add("callout--mistake");

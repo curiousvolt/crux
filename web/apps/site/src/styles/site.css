@@ -598,7 +598,7 @@ body { font-size: 14px; line-height: 22px; }
 }
 
 /* ===== CODE COPY BUTTON: its own column at the top right, so scrolled code never runs under it ===== */
-.prose .code-sheet { display: flex; flex-direction: row-reverse; align-items: flex-start; gap: 12px; padding: 8px 8px 8px 16px; }
+.prose .code-sheet { display: flex; flex-direction: row; align-items: flex-start; gap: 12px; padding: 8px 8px 8px 16px; }
 .prose .code-sheet .code-sheet__copy { position: static; flex: none; width: 32px; height: 32px; margin: 0; background: var(--c-bg); color: var(--c-ink); box-shadow: inset 0 0 0 1px var(--c-line); }
 .prose .code-sheet .code-sheet__copy:hover { background: var(--c-line); }
 .prose .code-sheet pre { flex: 1; min-width: 0; margin: 0; padding: 5px 0; }
@@ -639,3 +639,16 @@ body { font-size: 14px; line-height: 22px; }
 @media (max-width: 640px) { .course-hero .actions .share { margin-top: 12px; } }
 /* wide screens: a table that needs it may run a little past the text column, into the empty space beside it */
 @media (min-width: 961px) { .guide-cols > .prose > .table-scroll, .lesson-col > .prose > .table-scroll { width: max-content; min-width: 100%; max-width: 620px; } }
+
+/* ===== CODE LINE NUMBERS: a muted gutter outside the scrolling box; it does not scroll and is not copied ===== */
+.code-sheet { align-items: flex-start; }
+.code-sheet pre { flex: 1 1 0; min-width: 0; }
+.code-gutter { flex: none; margin-right: 16px; padding-right: 0; text-align: right; white-space: pre; color: var(--c-faint); user-select: none; -webkit-user-select: none; font-variant-numeric: tabular-nums; }
+.code-sheet.install .code-gutter { margin-top: 0 !important; }
+.code-sheet { flex-wrap: wrap; align-content: flex-start; }
+.code-sheet__head { flex: 0 0 100%; }
+/* Gutter first, code next, copy button last (its own column at the top right) */
+.code-sheet { display: flex; flex-wrap: wrap; align-items: flex-start; align-content: flex-start; }
+.code-sheet .code-gutter { order: -1; }
+.prose .code-sheet .code-sheet__copy { order: 2; }
+.code-sheet__head { order: -2; }
