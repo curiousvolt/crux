@@ -67,7 +67,7 @@
           "where": "Read the description: copying bytes into an integer variable is the safe way to read a number from a byte buffer."
         }
       ],
-      "hint": "Most failures come from three things: reading a u64 as signed (print it unsigned), using alignment 32 even when general.alignment says otherwise (read all keys before you work out where the data starts), and mishandling arrays, especially an array of arrays or of strings, so every later key is read from the wrong byte. Check by hand with `xxd -l 64` on the model: it must start with GGUF, then 03 00 00 00, then 0x136 (310 tensors) and 0x1c (28 keys), and the first key is the 20-byte string general.architecture with the value qwen3. Every absolute tensor offset you print must be the data start plus the stored offset, and the first one for the real model is 5951136, a multiple of 32.",
+      "hint": "Which bytes tell you the file version, the number of tensors and the number of keys? Where does the header end, and what does `general.alignment` say about where the tensor data starts? Can your reader print a 64-bit count without turning it negative?",
       "solution_files": [
         "gguf.hpp",
         "main.cpp"
@@ -103,7 +103,7 @@
           "where": "The model card of the file the course uses: it lists the Q8_0 file and what the model is."
         }
       ],
-      "hint": "The usual failures are subnormal half floats (exponent field 0 has no hidden leading 1, the value is fraction times 2^-24), the wrong row size for Q8_0 (a row of n values is n/32 blocks of 34 bytes, not n bytes), and printing with too few digits (use %.9g). Check by hand: the first Q8_0 block of token_embd.weight starts with bytes 9f 13 f6 ..., so the scale is 0x139F = 0.00093031 and the first weight is -10 times that, -0.0093031; `llm.exe row MODEL token_embd.weight 0` must start with -0.00930309296. Also check that half 0x0001 gives 5.96046448e-08 and 0x3C00 gives 1.",
+      "hint": "What do the sign, exponent and fraction bits of a half-precision number each mean? What value should exponent 0 give, and is there a hidden leading one there? Check your decoder on a few hand-picked bit patterns, then on a row of `token_embd.weight`.",
       "solution_files": [
         "gguf.hpp"
       ]
@@ -138,7 +138,7 @@
           "where": "Read 'Description', the code point to bytes table. You decode UTF-8 into code points to classify each character as letter, number or white space."
         }
       ],
-      "hint": "Most failures: trying the alternatives in the wrong order, treating the white-space rule `\\s+(?!\\S)` as 'all the white space' (it leaves the last character for the next piece unless the run ends the text), and working on bytes instead of code points. Check by hand: `printf 'a   b' | llm.exe split` must print 61, then 2020 (two spaces), then 2062 (space and b); and `printf 'x = 12345' | llm.exe split` must print x, ' =', a lone space and then five one-digit pieces.",
+      "hint": "What does your splitter do with a space before a word? Which alternative of the pattern should take that space, and which should take a space in front of a `(`? Check each rule on the table examples first, then on a text with digits and punctuation.",
       "solution_files": [
         "tokenizer.hpp"
       ]
@@ -178,7 +178,7 @@
           "where": "Read the README sections on the RegexTokenizer and on special tokens (register_special_tokens, allowed_special): why special tokens are looked for first and why they need care."
         }
       ],
-      "hint": "The usual failures: merging the first pair found instead of the pair with the lowest rank (position in the merges list), not mapping bytes through GPT-2's byte-to-character table before merging (a space must become the character U+0120), and not finding special tokens (type 3 and 4, such as <|im_start|>) in the text before cutting it into pieces. Check by hand: `printf 'Hello, world!' | llm.exe tokenize MODEL` must print 9707 11 1879 0, token 1879 must be the 6 bytes ' world' (leading space), and `printf '<|im_start|>' | llm.exe tokenize MODEL` must print the single id 151644. Then `echo 9707 11 1879 0 | llm.exe detokenize MODEL` must print the text back.",
+      "hint": "Does `printf 'Hello, world!' | llm.exe tokenize MODEL` print 9707 11 1879 0? Is token 1879 the bytes of ` world`, with the space? Does `printf '<|im_start|>' | llm.exe tokenize MODEL` print the single id 151644? When you merge, do you pick the pair with the lowest rank, not the first pair you find? Does `detokenize` give the text back?",
       "solution_files": [
         "tokenizer.hpp"
       ]
@@ -218,7 +218,7 @@
           "where": "Read quantize_row_q8_0_ref (about line 273): per block of 32, amax / 127 as the scale and rounded values. That is the 8-bit rounding of x that matvec may use and the test allows for."
         }
       ],
-      "hint": "Most failures: softmax without subtracting the maximum (NaN for inputs near 1000), rmsnorm that writes into out before it has summed all of x (breaks the out == x case), and RoPE with neighbouring pairs (2k, 2k+1) or a float angle instead of pairing k with k + head_dim/2 and a double angle. Check by hand: softmax of [1, 2, 3] is [0.0900, 0.2447, 0.6652]; rmsnorm of [3, 4] with weights [1, 1] and eps 0 is [0.8485, 1.1314]; rope with head_dim 4, theta 10000, pos 1 on [1, 0, 0, 0] gives [0.5403, 0, 0.8415, 0]; silu(1) is 0.7311.",
+      "hint": "Does softmax of [1, 2, 3] give about 0.0900, 0.2447 and 0.6652? What happens to your softmax for inputs near 1000: do you subtract the largest value first? Does rmsnorm of [3, 4] with weights [1, 1] and eps 0 give about 0.8485 and 1.1314? Does rope with head_dim 4, theta 10000 and position 1 on [1, 0, 0, 0] give about [0.5403, 0, 0.8415, 0]? Is silu(1) about 0.7311?",
       "solution_files": [
         "kernels.hpp"
       ]
@@ -258,7 +258,7 @@
           "where": "Read the opening definition: the rate at which data can be read from memory, which is what limits a program that streams 639 MB of weights per token."
         }
       ],
-      "hint": "The usual failures: threads that start but where the caller still does all the work (check that each worker really runs its own rows), a split that skips the last rows when rows is not divisible by the thread count (the last chunk must end at rows), and not waiting for every worker before matvec returns. A pool that is never stopped can also hang at exit. Check by hand: print the begin and end of each chunk for rows = 10 and 4 threads (they must cover 0 to 10 once), and compare the first 5 outputs of matvec with set_threads(1) and set_threads(4): they must be identical.",
+      "hint": "How do you split `rows` between `n` threads so that every row is done exactly once? Does the last range end at `rows` when `rows` is 10 and there are 4 threads? Do your threads write only their own rows of `out`? Does `matvec` wait for every worker before it returns? Does your program still exit when the pool is alive?",
       "solution_files": [
         "kernels.hpp"
       ],
@@ -299,7 +299,7 @@
           "where": "Read the opening definition: once the arithmetic is fast, the speed at which weights stream from memory is the limit."
         }
       ],
-      "hint": "The usual failures: rounding x to 8 bits inside the row loop (once per row) instead of once per matvec call, aligned loads (use _mm256_loadu_si256, blocks are 34 bytes apart), and feeding two signed vectors to _mm256_maddubs_epi16, which treats its first operand as unsigned (use sign_epi8(w, w) and sign_epi8(x, w)). Also keep x within -127..127 so a 16-bit pair sum cannot overflow. Check the trick by hand: w = [-3, 5, 0, 2], x = [10, -4, 7, 6] gives |w| = [3, 5, 0, 2] and signed x = [-10, -4, 0, 6], pair sums -50 and 12, total -38, equal to -30 - 20 + 0 + 12. Time one matvec call before and after rounding x once: the call should get several times faster.",
+      "hint": "Does the sign trick give the right dot product for w = [-3, 5, 0, 2] and x = [10, -4, 7, 6], which is -38? Is the 8-bit rounding of `x` done once per call, before the row loop? Do you use the unaligned load? Does the largest pair sum stay below 32 767? Is one matvec call several times faster after the change?",
       "solution_files": [
         "kernels.hpp"
       ],
@@ -340,7 +340,7 @@
           "where": "Class Qwen3Attention: the same attention with num_key_value_heads, written in PyTorch. Compare its shapes with your cache layout."
         }
       ],
-      "hint": "Most failures are one of three things: forgetting the 1/sqrt(head_dim) scale, using the wrong key-value head (it is h / (n_head / n_kv_head), not h % n_kv_head), and indexing the cache with head_dim instead of kv_dim as the row length (element d of kv head g at position t is k_cache[t * kv_dim + g * head_dim + d]). Overflow without subtracting the maximum in softmax fails the large-score case, and the test pre-fills out with 12345, so write the result, do not add to it. By hand: with q=(1,0), k0=(1,0), k1=(0,1), v0=(10,0), v1=(0,10), head_dim 2, the output must be about (6.70, 3.30); with a single position the output must equal that position's value vector exactly.",
+      "hint": "For one position, does the output equal that position's value vector? With q = (1, 0), k0 = (1, 0), k1 = (0, 1), v0 = (10, 0) and v1 = (0, 10), is the output about (6.70, 3.30)? Do you divide the scores by the square root of head_dim? Is your key-value head `h / (n_head / n_kv_head)`, and does your cache index use `kv_dim` as the row length? Does your output overwrite the old values?",
       "solution_files": [
         "kernels.hpp"
       ]
@@ -380,7 +380,7 @@
           "where": "forward(): a complete, short C version of the same layer loop (rmsnorm, q k v, rope, attention, residual, SwiGLU feed-forward, residual). It lacks the per-head norm of Qwen3, so spot that difference."
         }
       ],
-      "hint": "Three mistakes cause most failures: (1) rotary pairing, where element k pairs with element k + 64 for a 128-wide head, not k + 1, and the first prompt token is position 0; (2) Qwen3's per-head RMSNorm on q and k with the 128-number weights, applied before the rotation and not on v; (3) not adding to the residual, or continuing with the normed vector instead of the un-normed x. GGUF dims are [columns, rows], so attn_q.weight has 2048 rows of 1024. By hand: `hidden MODEL 0` with one id must print the same numbers as `llm.exe row MODEL token_embd.weight ID`; with one token the attention output of head h must equal the value vector of kv head h / 2; and if L=1 already fails, the bug is inside one layer, not in the loop over layers.",
+      "hint": "Is the rotary pairing `k` with `k + head_dim/2`, and does the first token sit at position 0? Are q and k normalised per head, before the rotation, and is v left alone? Do you add to the residual, and do you continue with the un-normed `x`? Does `hidden MODEL 0` with one id print the same numbers as `row` on `token_embd.weight`? If L = 1 fails, is the bug inside one layer?",
       "solution_files": [
         "model.hpp"
       ]
@@ -420,7 +420,7 @@
           "where": "The abstract: a few activations are far larger than all the others, stay almost constant across inputs and concentrate attention on their tokens. This is the huge number you see in the first token's hidden state."
         }
       ],
-      "hint": "Most failures: forgetting the final RMSNorm with output_norm.weight before the output matrix; printing only the last position (the command prints one line per input position); and sorting wrongly (highest logit first, equal logits smaller id first, format `id logit` with %.4f). The output matrix is token_embd.weight itself, 151936 rows of 1024, so each logit is one row dotted with the normed hidden state. Check by hand: for the ids `785 6722 315 9625 374` (The capital of France is) the last line must start with `12095` (' Paris') with a logit near 17.5, and line 2 must start with 315 (' of'). The first position has odd logits (best around 7 instead of 17 to 19): that is normal.",
+      "hint": "Do you apply the final RMSNorm with `output_norm.weight` before the output matrix? Is the output matrix the embedding table, with one row per token? Does the last line of `The capital of France is` start with 12095, with a logit near 17.4 to 17.5? Does line 2 start with 315? Do you sort by logit and break ties by the smaller id?",
       "solution_files": [
         "model.hpp",
         "main.cpp"
@@ -456,7 +456,7 @@
           "where": "The abstract: maximising likelihood (greedy-style decoding) gives bland and repetitive text. This is why stage 12 adds sampling."
         }
       ],
-      "hint": "The mistakes behind most failures: using position 0 (or the wrong position) for the new token's rotary embedding, instead of the number of tokens already in the cache; running the whole text again for every new token, which passes the output checks and fails the 6 times timing rule; and counting or printing the stop token (151645 or 151643). Rotate keys once and store them rotated. By hand: for `The capital of France is` with N=12 the output must be `12095 13 576 6722 315 15344 374 21718 13 576 6722 315` (' Paris. The capital of Italy is Rome. The capital of'). A cache bug shows as your own `logits` over prompt plus output giving a different top token than your generate printed.",
+      "hint": "Which position does the new token's rotary embedding use: 0, or the number of tokens already in the cache? Does your output agree with your own `logits` run over the whole text? Do you rotate the cached keys again at each step? Is the stop token printed or counted? Does your timing show that 25 tokens cost less than six times one token?",
       "solution_files": [
         "model.hpp",
         "main.cpp"
@@ -497,7 +497,7 @@
           "where": "sample_mult (draw a coin in [0, 1) and return the first token where the running total passes it) and sample_topp (top-p sampling in C)."
         }
       ],
-      "hint": "Failures usually come from the order or the probabilities used: apply top-k, then top-p, then min-p, each on probabilities at temperature 1 computed over the tokens still in the list (renormalise after every filter), and only at the end compute the final probabilities at TEMP over the survivors. Sort by logit highest first, equal logits smaller id first. Top-p keeps the token that makes the total reach p (so a tiny p still keeps one token), and the pick is the first token where the running total exceeds U. By hand: logits `1 0 3 2` with `0.5 0 0.8 0.0 0.9` must give `2 0.880797`, `3 0.119203`, `pick 3`. Create the random generator once from the seed, and keep --temp 0 on the plain argmax path.",
+      "hint": "Do you filter in the order top-k, top-p, min-p, and only then apply the temperature? Do top-p and min-p use probabilities at temperature 1, renormalised over the tokens still left? Does `--temp 0` take the plain argmax path? Does a different seed change the text at a high temperature, and the same seed keep it the same?",
       "solution_files": [
         "model.hpp",
         "main.cpp"
@@ -538,7 +538,7 @@
           "where": "The abstract and the post-training part: a single model with a thinking mode and a non-thinking mode, which is why an empty think block selects the quick mode."
         }
       ],
-      "hint": "Usual failures: the exact turn text (`<|im_start|>user\\nMSG<|im_end|>\\n<|im_start|>assistant\\n<think>\\n\\n</think>\\n\\n`, with `<|im_end|>\\n` in front from the second turn on, never the first); tokenizing the special tokens as plain text; and running the whole conversation again each turn, which prints a prefill that is too large. The stop token is not fed to the model, so the next turn must supply it. If a reply ends at the length limit, its last token still has to be in the cache. By hand: the message `Hi` as the first turn must print `prefill 13` (12 frame tokens plus 1), and `What is 2+2?` as the second message prints `prefill 21`.",
+      "hint": "What is the exact text of one turn, and where does `<|im_end|>\\n` go? Does `Hi` as the first message print `prefill 13`? Does `What is 2+2?` as the second message print `prefill 21`? Is the stop token fed to the model before the next turn, and does a reply cut off by the length limit keep its last token in the cache? Are special tokens tokenized as single ids?",
       "solution_files": [
         "main.cpp"
       ]
@@ -578,7 +578,7 @@
           "where": "The /completion option cache_prompt and the notes on batch size: how a real engine processes a prompt in batches."
         }
       ],
-      "hint": "Most failures: a 'batched' matmul that still loops token by token over the whole weight matrix (so every weight is read once per token and prefill stays near decode speed, about 0.13 of llama.cpp); computing logits for every prompt token instead of only the last (the output matrix is about a quarter of the work); and timing the file load. Inside the batch, token j is at position pos + j, the keys and values of all tokens must be in the cache before attention, and token j sees only positions up to pos + j. Check by hand: after changing forward, run the stage 9, 10 and 11 tests again, because stage 14's test does not check correctness; and compare `prefill_tok_s` with `decode_tok_s` from your bench: if prefill is not at least about 2 times faster than decode, the batching is not working. Use CRUX_SKIP_TIMING=1 while developing, and time on a quiet machine.",
+      "hint": "Is your prefill at least 1.5 times as fast as your own decode? Does your prefill run the whole prompt as one batch, so that each weight row is read once for many tokens? Do you compute logits only for the last token? Does your four-token kernel give the same numbers as your single-token code? Does your timing include only the forward calls, not the file load?",
       "solution_files": [
         "kernels.hpp",
         "model.hpp"

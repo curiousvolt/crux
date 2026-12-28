@@ -96,6 +96,10 @@ The test gives your command several calls files and compares all five lines with
 - Crashing on an empty file or a blank last line.
 - Printing `calls` as a decimal. Use the whole count.
 
+## How real systems do it
+
+Teams often sum token counts in logs and then apply a formula, which is the trap in this stage. The Anthropic write-up on its multi-agent research system reports that agents use about 4 times the tokens of chat and multi-agent systems about 15 times, so the per-task total is the number that drives cost. The paper in this course also reports that building the look-back term from task totals silently drives its fitted eKV toward zero, which is the same mistake.
+
 ## Explain it back
 
-Task A is one call with a prompt of 1000 tokens and a completion of 1000 tokens. Task B is ten calls, each with a prompt of 1000 and a completion of 100. Both write 1000 tokens in total. Work out the reads of each. Which is larger, and which part of the formula explains the gap?
+Task A is one call with a prompt of 1000 tokens and a completion of 1000 tokens. Task B is ten calls, each with a prompt of 1000 and a completion of 100. Both write 1000 tokens in total. Work out the reads of each. Which is larger, and which part of the formula explains the gap? A dashboard that sums a day's tokens before applying the formula would make the same mistake. Which number would it get wrong?

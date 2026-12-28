@@ -31,17 +31,7 @@ Either is accepted. When plain Huffman already fits in MAX, you may simply retur
 
 ### Package-merge on a small case
 
-Here is the method on the counts above, A 1, B 1, C 2, D 4, E 8 with MAX 3. You make one row for each bit of MAX, so three rows.
-
-1. Row one is the symbols sorted by count: A1, B1, C2, D4, E8.
-2. Join neighbours in pairs: AB costs 2, CD costs 6. E has no partner, so drop it from the pairs.
-3. Row two is the symbols again, with those pairs sorted in: A1, B1, C2, AB2, D4, CD6, E8.
-4. Join neighbours again: AB costs 2, C with AB costs 4, D with CD costs 10. E is left over.
-5. Row three is the symbols with the new pairs sorted in: A1, B1, C2, AB2, D4, CAB4, E8, DCD10.
-6. Take the first 2 x 5 - 2 = 8 items of the last row (twice the number of symbols, minus 2). Here that is all of them.
-7. The length of a symbol is how many times it appears in what you took. A is in A, AB and CAB, so 3. D is in D and twice in DCD, so 3. E appears once, so 1.
-
-The result is 3, 3, 3, 3, 1. Try MAX 4 on paper with the same counts. You should get the plain Huffman lengths 4, 4, 3, 2, 1.
+Take the counts 1, 1, 2, 4, 8 (symbols A to E) with MAX 3. Plain Huffman gives lengths 4, 4, 3, 2, 1, which is too long. Package-merge builds rows of items, one row per allowed bit, and pairs neighbours to make bigger items. Work the example on paper. At the end, count how often each symbol appears in the cheapest items you took. You should get lengths 3, 3, 3, 3, 1, which add up to exactly 1 and cost 32 bits in total. Plain Huffman costs 30 bits, but it breaks the limit, so the cap costs 2 bits.
 
 ## Your task
 
@@ -85,6 +75,10 @@ The test gives many count sets and checks four things: every symbol appears once
 - Treating a single symbol like the others. It needs length 1, not 0.
 - Printing symbols in the order of count, not by symbol number.
 
+## How real tools do it
+
+DEFLATE caps code lengths at 15 bits, and the small code for the code lengths at 7 bits, so the decoder can use fixed-size tables and the header can store each length in a few bits. zlib does not solve the cap exactly. Its gen_bitlen function in trees.c moves overflowing lengths back under the cap and then repairs the sum, which is faster than package-merge but may not give the cheapest code. The trade-off is a little compression against simpler, quicker code.
+
 ## Explain it back
 
-Why can capping a length at MAX make the code invalid, even though every length is within the limit? What does a decoder do when the sum is below 1?
+Why can capping a length at MAX make the code invalid, even though every length is within the limit? What does a decoder do when the sum is below 1? Why would zlib accept a slightly costlier code in exchange for a faster repair?

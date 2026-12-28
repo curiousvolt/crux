@@ -6,7 +6,7 @@ The single easiest way to make a fake fortune in a backtest is **look-ahead bias
 
 ### Decision time vs. fill time
 
-Imagine you check the market at 4:00 PM on Tuesday when the bar closes, see a signal, and submit a buy order. Tuesday is over. Your order cannot travel back in time to fill at Tuesday's close or Tuesday's open. It waits until the next available trading bar — Wednesday morning — and fills at that bar's **open** price.
+Imagine you check the market at 4:00 PM on Tuesday when the bar closes, see a signal, and submit a buy order. Tuesday is over. Your order cannot travel back in time to fill at Tuesday's close or Tuesday's open. It waits until the next available trading bar, Wednesday morning, and fills at that bar's **open** price.
 
 What if Tuesday is actually Friday? Then there are no bars on Saturday or Sunday. You must not add one calendar day blindly (`date + timedelta(days=1)`). You move forward **one row in the sorted bars table**, which lands on Monday (or Tuesday after a holiday).
 
@@ -99,6 +99,10 @@ The test runs your program on the worked example (including a weekend gap and a 
 - Sorting fills with bare `.sort()` on `(fill_date, side, quantity, price)`, which breaks tie order whenever `sell` appears before `buy`.
 - Netting or deduplicating multiple orders placed on the same date instead of emitting one fill per order.
 - Crashing with `IndexError` when an order sits on the last bar instead of skipping it.
+
+## How real systems do it
+
+Event-driven engines such as backtrader handle one bar at a time and only let an order fill on a later bar, which is the rule this stage uses. Vectorised research code, which works on whole columns at once, is faster to write but makes it easy to trade on the same close that generated the signal. Professional systems add queue position, partial fills and latency models, which a daily bar cannot show, so filling at the next open is already a simplification. The trade-off is research speed against timing realism, and filling on a later bar is the cheapest way to rule out look-ahead.
 
 ## Explain it back
 

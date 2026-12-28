@@ -56,7 +56,7 @@ Worked example. The file `a` (one byte, 97):
 - The end of block 256 has a 7 bit code, all zeros.
 - 3 + 8 + 7 = 18 bits, which fill three bytes.
 
-The file is `4b 04 00` (hex). Check the first byte: the first five bits written after the header begin `1 0 0 1 0`, so the byte's bits from lowest are `1 1 0 1 0 0 1 0`, which is `01001011`, or `4b`. The empty file gives `03 00`. The file `abcabcabc` gives `4b 4c 4a 86 20 00`.
+The file is `4b 04 00` (hex). Check the first byte: the first five bits written after the header begin `1 0 0 1 0`, so the byte's bits from lowest are `1 1 0 1 0 0 1 0`, which is `01001011`, or `4b`. The empty file gives `03 00`. Do the same kind of check for `abcabcabc` with zlib.
 
 Check any output by hand:
 
@@ -87,6 +87,10 @@ The test runs your command on 19 inputs and lets zlib decode each result. The st
 - Splitting 258 as 257 plus one byte, or forgetting that 258 needs code 285.
 - Not padding the last byte.
 
+## How real tools do it
+
+Fixed codes need no table in the file, so they are cheap for tiny or oddly shaped input. zlib uses a fixed block whenever it is smaller than the dynamic choice, and it can be forced with the Z_FIXED strategy, which the tests use as a size reference. Many real streams mix stored, fixed and dynamic blocks, so a decoder must accept all three. The trade-off is simple code against a size that is only as good as the guess built into the table.
+
 ## Explain it back
 
-Why is the Huffman code reversed when written, while the extra bits are not? Why do length 258 and length 257 use different codes even though they are one apart?
+Why is the Huffman code reversed when written, while the extra bits are not? Why do length 258 and length 257 use different codes even though they are one apart? When would a fixed block beat a dynamic block in real data?

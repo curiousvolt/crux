@@ -79,6 +79,10 @@ The test counts the bytes itself and works out the smallest total cost possible.
 - Crashing when two counts are equal because the heap tries to compare things that cannot be compared.
 - Printing in the order of the heap or of the counts instead of byte order.
 
+## How real tools do it
+
+zlib builds its Huffman trees in trees.c with the same idea: it repeatedly joins the two least frequent nodes. Huffman's method gives the lowest total cost of any prefix code for the same counts, so a real encoder gets the smallest output it can for that block. zlib also uses these lengths to choose between a stored, a fixed and a dynamic block, so the total cost is a number that real tools compare, not just a homework answer.
+
 ## Explain it back
 
-Why must a byte that appears very often get a code no longer than a byte that appears rarely? Use the total cost in your answer.
+Why must a byte that appears very often get a code no longer than a byte that appears rarely? Use the total cost in your answer. Why does zlib compare the cost of three block types, and what would a tie between two of them change?

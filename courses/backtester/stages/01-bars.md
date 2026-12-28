@@ -11,7 +11,7 @@ Each row summarizes trading over one day with six fields: `date`, `open`, `high`
 - `open` is the first traded price of the day.
 - `close` is the last traded price of the day.
 - `high` is the highest traded price of the day, so it cannot be lower than `open`, `close`, or `low`.
-- `low` is the lowest traded price of the day, so it cannot be higher than `open` or `close` (and since `high >= low`, both bounds are satisfied).
+- `low` is the lowest traded price of the day, so it cannot be higher than `open` or `close`. Note that `high >= low` alone does not give you this: you must check `open` and `close` against both bounds separately.
 - `volume` is how many shares or units traded, so it must be a non-negative whole number (`0` is allowed for a quiet day).
 - Prices must be strictly positive (`> 0`) and finite (no `NaN`, `inf`, or `-inf`).
 
@@ -60,24 +60,26 @@ Given this input CSV:
 
 ```
 date,open,high,low,close,volume
-2024-01-03,102,105.5,101,104.25,2000
-2024-01-02,100,101,99,100.5,1000
-2024-01-02,100,98,99,100,1000
-2023-02-29,100,102,99,101,500
-2024-01-02,100.1,102,99.5,101.75,1500
+2024-03-04,50,52.5,49,51.25,800
+2024-03-01,48,49,47.5,48.5,700
+2024-03-01,48,47,47.5,47.5,700
+2024-02-30,50,51,49,50,100
+2024-03-01,48.2,49.5,47.8,49.1,650
+2024-03-02,49,50,48,0,300
 ```
 
-- Row 1 (`2024-01-03`) is valid.
-- Row 2 (`2024-01-02`) is valid.
-- Row 3 (`2024-01-02`) is dropped because `high` (98) is below `max(100, 100, 99)`. It does not erase row 2.
-- Row 4 (`2023-02-29`) is dropped because 2023 is not a leap year.
-- Row 5 (`2024-01-02`) is valid and replaces row 2.
+- Row 1 (`2024-03-04`) is valid.
+- Row 2 (`2024-03-01`) is valid for now.
+- Row 3 (`2024-03-01`) is dropped because `high` (47) is below `max(48, 47.5, 47.5)`. It does not erase row 2.
+- Row 4 (`2024-02-30`) is dropped because February never has a 30th day, even in a leap year.
+- Row 5 (`2024-03-01`) is valid and replaces row 2.
+- Row 6 (`2024-03-02`) is dropped because `close` is `0`, and prices must be greater than `0`.
 
 Output sorted by date:
 
 ```
-2024-01-02 100.10 102.00 99.50 101.75 1500
-2024-01-03 102.00 105.50 101.00 104.25 2000
+2024-03-01 48.20 49.50 47.80 49.10 650
+2024-03-04 50.00 52.50 49.00 51.25 800
 ```
 
 ## How it is tested
@@ -94,6 +96,10 @@ The test runs your program on a header-only CSV, an all-invalid CSV, a valid lea
 - Using `float()` for `volume` instead of `int()`, which accidentally accepts values like `10.5` or `100.0`.
 - Calling `date.fromisoformat()` without checking the `YYYY-MM-DD` format first.
 
+## How real systems do it
+
+Real data pipelines keep the raw vendor file untouched and write a cleaned copy next to it, so every result can be traced back to its input. They also count or log the rows they drop, because a sudden jump in dropped rows usually means the feed changed format. Vendors revise bars after the fact, so serious research systems store which version of a bar was known on each day. This stage only handles the simple case of one file with the latest values.
+
 ## Explain it back
 
-In your own words: why does `nan <= 0` fail to catch `NaN` prices in Python, and why must you wait until all checks pass before updating the dictionary entry for a date?
+In your own words: why does `nan <= 0` fail to catch `NaN` prices in Python, and why must you wait until all checks pass before updating the dictionary entry for a date? Why would a team keep the raw file next to the cleaned one?

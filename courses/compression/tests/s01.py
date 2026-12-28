@@ -201,6 +201,10 @@ def check(ctx, label, data):
     counts = Counter(data)
     want = [f"{b} {counts[b]}" for b in sorted(counts)]
     lines, _ = parse_lines(res, ran, r"\d+ \d+", "byte count")
+    total = sum(int(line.split(" ")[1]) for line in lines)
+    if total != len(data):
+        raise Fail(f"`{ran}` counts {total} bytes in all, but the file has {len(data)} ({label}). "
+                   f"Every byte must be counted exactly once.", str(len(data)), str(total))
     if lines != want:
         extra = ""
         if len(data) <= 40:

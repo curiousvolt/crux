@@ -38,7 +38,7 @@ Qwen3 can write a long chain of thought in `<think> ... </think>` before it answ
 <|im_start|>user\nMSG<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n
 ```
 
-Here `\n` is a real newline. As ids, with `MSG = Hi`, that is `151644 872 198 9707 151645 198 151644 77091 198 151667 271 151668 271`: 13 tokens. Twelve of them are the fixed frame and one is the message. A longer message adds more.
+Here `\n` is a real newline. As ids, with `MSG = Hi`, that is `151644 872 198 13048 151645 198 151644 77091 198 151667 271 151668 271`: 13 tokens. Twelve of them are the fixed frame and one is the message. A longer message adds more.
 
 ### Keep the conversation in the cache
 
@@ -97,6 +97,12 @@ Because the history is your own, a wrong turn format fails by differing from lla
 - **Windows line endings** in the stdin lines: remove `\r` before building the text.
 - **Buffering.** If output is only written at exit, interactive use looks dead. Flush after every turn.
 
+## How real engines do it
+
+Real chat servers keep the cache for a conversation and reuse the part of it that matches a new request, so a follow-up message does not pay for the whole history again. Server software such as llama.cpp's server can reuse the part of an earlier cache that matches. The trade-off is memory: every stored conversation keeps its cache until it is removed, and the template used to build the text must match exactly, or the cached part is useless.
+
 ## Explain it back
 
 What does the text of one chat turn look like, and what does the empty think block do? Why does the second turn begin with `<|im_end|>`? Why is the number after `prefill` smaller than the length of the conversation, and what is it for the first message `Hi`? In what way does your history differ from Qwen's official chat template, and why can you not simply do what the template does?
+
+Why does a chat server need the chat template to be byte-identical from one request to the next? What would happen to the cache if the template changed?

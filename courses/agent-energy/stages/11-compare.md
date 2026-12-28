@@ -94,6 +94,10 @@ The test gives your command several plans and compares each printed line with th
 - Using the stage 3 rate `eP` instead of the cache rates.
 - Dividing `times` by the wrong design instead of the cheapest.
 
+## How real systems do it
+
+Teams compare designs on energy and quality together, because a design that is cheap but often wrong can cost more per correct answer. The Anthropic write-up says multi-agent systems use about 15 times the tokens of chat and pay off only on high-value tasks. The paper also reports that a single-rate accounting rule can misprice energy by about 20 times under serial serving, and by about 1.4 times when decode is priced at batch 64 rates, so a single rate is not a safe shortcut.
+
 ## Explain it back
 
 Your ranking says which design uses the least energy. What question does a ranking by energy alone leave unanswered? Write down one thing you would need to know before you chose a design from this list.

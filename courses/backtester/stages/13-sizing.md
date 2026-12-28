@@ -138,12 +138,16 @@ The test checks every printed line and both summary lines within an absolute tol
 ## Common mistakes
 
 - Forgetting to subtract `COST / 10000 * turnover` from `net`.
-- Using `o[t + 1] / o[t] - 1` (peeking at `o[t]` after bar `t` has closed) instead of `o[t + 2] / o[t + 1] - 1`.
+- Using `o[t + 1] / o[t] - 1` instead of `o[t + 2] / o[t + 1] - 1`. The first version earns the move from `o[t]` to `o[t + 1]`, which happens before your order can fill at `o[t + 1]`, so it books profit the strategy could never have captured.
 - Defining turnover as `abs(weight)` instead of `abs(weight - previous_weight)`, which charges trading costs even when holding an unchanged position.
 - Dividing `COST` by `100` instead of `10000` (confusing percent with basis points).
 - Computing `total_return` as `sum(net)` instead of compounding `prod(1 + net) - 1`.
 - Rejecting valid `SIGNALS` lines whose date is one of the last two bars in `BARS`.
 
+## How real systems do it
+
+Real portfolios turn signals into weights and then scale them, for example with a volatility target, so a volatile asset gets a smaller weight. Turnover is often penalised directly, or a no-trade band keeps a position fixed unless the target moves by a set amount, which cuts costs. Costs are charged on the change in weight, which is why jittery signals are expensive even when they are right on average. The trade-off is that bands and penalties reduce trading costs but can also delay good trades.
+
 ## Explain it back
 
-In your own words: why does rebalancing on `weight[t]` use `o[t + 2] / o[t + 1] - 1` instead of `o[t + 1] / o[t] - 1`, and why does high-turnover signal jitter erode profitability even when raw accuracy looks slightly above 50 percent?
+In your own words: why does rebalancing on `weight[t]` use `o[t + 2] / o[t + 1] - 1` instead of `o[t + 1] / o[t] - 1`, and why does high-turnover signal jitter erode profitability even when raw accuracy looks slightly above 50 percent? Why can a signal that is right on average still lose money once turnover costs are charged on each change of weight?

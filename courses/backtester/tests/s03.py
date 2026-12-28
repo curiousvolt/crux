@@ -76,13 +76,13 @@ def check(ctx, index, label, bars, orders):
         first_got = lines[0].split()
         first_want = want[0].split()
         if first_got[0] == first_want[0] and first_got[3] == close_by_date.get(first_got[0]):
-            hint = " The price matches the fill bar's CLOSE instead of its OPEN."
+            hint = " The fill price equals the fill bar's close, not the value expected for that bar."
         elif first_got[0] != first_want[0] and first_got[3] == close_by_date.get(first_got[0]):
-            hint = " Look-ahead bias: orders must fill on the NEXT bar's open, not the same bar's close."
+            hint = " A fill happened on the same bar that decided the order (look-ahead)."
         elif first_got[0] != first_want[0] and first_got[3] == open_by_date.get(first_got[0]):
-            hint = " Orders decided at close cannot fill on the same bar; use the NEXT bar's open."
+            hint = " An order was filled on the bar where it was decided."
     elif not want and lines:
-        hint = " An order on the last bar (or an empty ORDERS file) must never produce a fill."
+        hint = " A fill appeared for an order that has no later bar to fill on."
 
     raise Fail(
         f"`{ran}` printed the wrong fills for {label}.{hint}",
@@ -113,9 +113,9 @@ def run(ctx):
     rng = ctx.rng
 
     worked_bars = [
-        ("2024-01-05", 100.00, 103.00, 99.00, 102.00, 1000),
-        ("2024-01-08", 103.50, 106.00, 102.00, 105.00, 1200),
-        ("2024-01-09", 104.00, 107.00, 103.00, 106.00, 900),
+        ("2024-01-05", 105.00, 108.00, 104.00, 107.00, 1000),
+        ("2024-01-08", 108.50, 111.00, 107.00, 110.00, 1200),
+        ("2024-01-09", 109.00, 112.00, 108.00, 111.00, 900),
     ]
     worked_orders = [
         ("2024-01-08", "buy", 10),
@@ -172,7 +172,7 @@ def run(ctx):
     rng.shuffle(rand_orders)
 
     cases = [
-        ("the worked example with a weekend gap, tie, and last-bar order", worked_bars, worked_orders),
+        ("a small example (not the stage text) with a weekend gap, tie, and last-bar order", worked_bars, worked_orders),
         ("an empty ORDERS file (should print nothing)", worked_bars, []),
         ("a single-bar BARS file where every order is on the last bar", single_bar, single_bar_orders),
         ("a holiday gap, first-bar and second-to-last orders, and multiple last-bar orders", holiday_bars, holiday_orders),

@@ -81,6 +81,10 @@ The test runs your command on several rate and record files and compares both li
 - Mean of the errors instead of the median.
 - Using the sum of E instead of the mean of E in the bottom of r2.
 
+## How real systems do it
+
+A fit scored only on the records it was fitted to always looks better than it is, so careful teams keep some tasks aside and score the law on them. Median error and r2 answer different questions: the median says how far a typical prediction misses, while r2 compares the law with the simplest guess, the average energy. A law can have a small median error and still miss badly on a few tasks, so good reports show both numbers.
+
 ## Explain it back
 
-A law has a median error of 2 percent but an r2 of 0.5. How can both be true? What does each number tell you that the other does not?
+A law has a median error of 2 percent but an r2 of 0.5. How can both be true? What does each number tell you that the other does not? Why should a score be checked on tasks that the rates were not fitted to?

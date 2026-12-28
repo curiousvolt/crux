@@ -68,7 +68,7 @@
           "where": "Read the opening section to see what open, high, low, and close represent inside a single trading bar and why high must bracket the other prices from above and low from below."
         }
       ],
-      "hint": "Parse each row after the header with `csv.reader` and ignore any row whose length is not 6. Validate every field into local variables before touching your dictionary of accepted bars:\n\n1. Check the date matches `YYYY-MM-DD` (four digits, hyphen, two digits, hyphen, two digits) and passes `datetime.date.fromisoformat(date_str)`.\n2. Parse open, high, low, close with `float()`, check `math.isfinite(x)` and `x > 0` for each.\n3. Parse volume with `int()` (so decimals like `12.5` or `100.0` are rejected) and check `volume >= 0`.\n4. Check `high >= max(open_p, close_p, low_p)` and `low_p <= min(open_p, close_p)`.\n\nOnly after all four checks pass, store `bars[date_str] = (open_p, high_p, low_p, close_p, volume)`. That way an invalid later duplicate never overwrites an earlier valid bar, while a valid later duplicate replaces it. Finally, loop over `sorted(bars)` and print each price with `:.2f`.",
+      "hint": "Which four groups of checks does each row need to pass before it may enter your dictionary? Does the date have the exact `YYYY-MM-DD` shape and also exist on the calendar? Does each price parse as a finite number above zero? Would `float()` accept `12.5` as a volume, and what parser rejects it? Does `high` sit at or above `open`, `close` and `low`, and does `low` sit at or below `open` and `close`? Why must you wait until all four groups pass before you write anything, given that a later duplicate might be bad? When the bars are printed, in which order should the date keys be sorted, and how many decimals does each price need?",
       "solution_files": [
         "bars.py"
       ]
@@ -108,7 +108,7 @@
           "where": "Check fixed-point formatting (:.6f) so every output number has exactly six digits after the decimal point."
         }
       ],
-      "hint": "Read the non-empty lines as floats `equities`. Build simple period returns:\n\n```python\nreturns = [(equities[i] - equities[i - 1]) / equities[i - 1] for i in range(1, len(equities))]\n```\n\nCompute `total_return = equities[-1] / equities[0] - 1.0`. Compute `mean = statistics.mean(returns)` and `std = statistics.stdev(returns)` (this uses `ddof=1`). If `std < 1e-12`, set `volatility = 0.0` and `sharpe = 0.0`; otherwise multiply `std` by `math.sqrt(252)` for `volatility` and `(mean / std)` by `math.sqrt(252)` for `sharpe`.\n\nFor `max_drawdown`, track `peak = equities[0]` and `max_dd = 0.0`. For each value `e`, update `peak = max(peak, e)`, compute `(peak - e) / peak`, and update `max_dd = max(max_dd, dd)`. Print all four lines with `:.6f`.",
+      "hint": "Start with the list of equity values. What is a simple period return, and how many returns does a list of n values give you? Which version of the standard deviation does the task ask for, and what does the `ddof` setting change? How do you annualise a daily standard deviation, and how do you annualise a Sharpe ratio built from the mean and the standard deviation? What should happen to volatility and Sharpe when the returns are almost constant? For max drawdown, what is the running peak, and is the drop measured in money or as a fraction of that peak?",
       "solution_files": [
         "metrics.py"
       ]
@@ -148,7 +148,7 @@
           "where": "Review using enumerate to keep track of each bar's position (so you can look up bar i + 1) and each order's line position in ORDERS."
         }
       ],
-      "hint": "Load the bars as a list of `(date, open_price)` sorted by date, and build a dictionary mapping each date to its index in that list: `bar_index = {date: i for i, (date, _) in enumerate(bars)}`.\n\nRead non-empty lines from `ORDERS` with `enumerate`. For each `(order_idx, line)`, split into `date, side, qty_str`. Look up `i = bar_index[date]`. If `i + 1 >= len(bars)`, the order was placed on the last bar, so skip it. Otherwise the fill happens on `fill_date, fill_price = bars[i + 1]` and you append `(fill_date, order_idx, side, int(qty_str), fill_price)`.\n\nSort the fills by `(fill_date, order_idx)` — never by the whole tuple including `side` or `qty`, or ties will reorder alphabetically. Print each fill as `fill_date side qty price` with `price` formatted to 2 decimals.",
+      "hint": "Before anything else, how do you find the index of a bar from its date, and what should happen when an order is placed on the last bar? Which price does an order fill at, the open or the close of the bar that decided it? If two fills share a date, what decides the order they are printed in, and why must the sort key stop at the order's line number rather than include the side or quantity? What is a fill's quantity, and how do you print the price?",
       "solution_files": [
         "event_loop.py"
       ]
@@ -188,7 +188,7 @@
           "where": "Review fixed-point formatting (:.2f) for printing cash and equity with exactly two decimals while keeping position as an integer."
         }
       ],
-      "hint": "Load `(date, close)` from `BARS` sorted by `date`, and reuse your stage 3 fill simulator to get `(fill_date, side, qty, fill_price)` in order. Group those fills by `fill_date` with `defaultdict(list)`.\n\nStart with `position = 0` and `cash = float(starting_cash)`. For each `(date, close)` in sorted bar order:\n\n1. Apply every fill on that date: for `buy`, do `position += qty` and `cash -= qty * fill_price`; for `sell`, do `position -= qty` and `cash += qty * fill_price`.\n2. After the bar's fills, compute `equity = cash + position * close` (never `open`, and never `abs(position)`).\n3. Print `f\"{date} {position} {cash:.2f} {equity:.2f}\"`.\n\nBars with no fills still print a line, and negative cash or position values are allowed.",
+      "hint": "Which fills does each bar receive, and how would you group them so each bar can see its own fills? Starting from zero position and the starting cash, what does a buy do to the position and to the cash, and what does a sell do? When you mark the portfolio to market, which price do you use, and what should the equity be for a short position? What should a bar with no fills still print?",
       "solution_files": [
         "portfolio.py"
       ]
@@ -228,7 +228,7 @@
           "where": "Check :.4f for fill prices and :.2f for commissions, final_cash, and final_equity."
         }
       ],
-      "hint": "Compute `impact = (spread_bps / 2.0 + slippage_bps) / 10000.0` and `comm_rate = commission_bps / 10000.0`. Reuse your stage 3 fills `(fill_date, side, qty, open_p)` in fill order.\n\nFor each fill:\n\n- On a `buy`: `fill_price = open_p * (1.0 + impact)`, `commission = qty * fill_price * comm_rate`, `position += qty`, `cash -= qty * fill_price + commission`.\n- On a `sell`: `fill_price = open_p * (1.0 - impact)`, `commission = qty * fill_price * comm_rate`, `position -= qty`, `cash += qty * fill_price - commission`.\n\nKeep the unrounded values in `cash` and print each fill as `date side qty price commission` with price `:.4f` and commission `:.2f`. After the loop, compute `final_equity = cash + position * last_close` (using the last sorted bar's `close`) and print `final_cash` and `final_equity` with `:.2f`.",
+      "hint": "How do you turn a basis point figure into a fraction? Think about the spread: how much of the spread does one side of a trade pay, and how does slippage add to that? On a sell, does the price go up or down after the costs? How is commission charged: on the traded value after the price moves, or on the raw open? At the end, which close do you use to value the open position, and should you round the cash while you still compute with it?",
       "solution_files": [
         "costs.py"
       ]
@@ -268,7 +268,7 @@
           "where": "Optional reading on grouping an order's side, type, target price, and remaining quantity cleanly."
         }
       ],
-      "hint": "Group orders by their decision date in a `defaultdict(list)`, preserving file line order. Sort `BARS` by date ascending and start with `active = []`.\n\nOn each bar `(date, open, high, low, close, volume)`:\n\n1. Compute `remaining_cap = (volume * percent) // 100` using integer arithmetic.\n2. Walk through `active` in order. Check `open` before `low`/`high`:\n   - `market`: `open`\n   - `buy limit L`: `open` if `open <= L`, else `L` if `low <= L`\n   - `sell limit L`: `open` if `open >= L`, else `L` if `high >= L`\n   - `buy stop S`: `open` if `open >= S`, else `S` if `high >= S`\n   - `sell stop S`: `open` if `open <= S`, else `S` if `low <= S`\n3. If it triggers and `remaining_cap > 0`, fill `fill_qty = min(order.remaining, remaining_cap)`, subtract `fill_qty` from both `remaining_cap` and `order.remaining`, and print `date side fill_qty price` (`:.2f`).\n4. Keep every order with `order.remaining > 0` in `active` with its original type and target price.\n5. Only **after** processing the bar, extend `active` with the orders decided on `date`.\n\nBecause new orders are appended at the close of each bar in file order, `active` stays sorted by `(decision_date, file_line)` automatically.",
+      "hint": "How is the volume cap for each bar computed, and what kind of division should you use so that a 29 percent cap on 100 units is 29 and not 28.99? Within one bar, which orders are checked first, and what does an order decided on that bar have to wait for? For each order type, what price does it fill at when the bar opens past its level, and what price when the bar only touches its level? A partial fill leaves what behind, and when can that remainder fill again? Why must the cap be shared between all orders on the same bar?",
       "solution_files": [
         "orders.py"
       ]
@@ -308,7 +308,7 @@
           "where": "Verify :.2f formatting for fill price, commission, final_cash, and final_equity."
         }
       ],
-      "hint": "Combine your stage 6 order book (without a volume cap) and your stage 5 commission and cash accounting.\n\nSort `BARS` by date ascending, group `ORDERS` by decision date preserving file line order, and start with `position = 0`, `cash = float(starting_cash)`, `comm_rate = float(commission_bps) / 10000.0`, and `active = []`.\n\nOn each bar `(date, open, high, low, close, volume)`:\n\n1. Walk through `active` in order and check `trigger_price(order, open, high, low)`.\n2. If it does not trigger, keep it in `next_active`.\n3. If it triggers, fill the full `qty = order[\"remaining\"]` at `fill_price`, compute `commission = qty * fill_price * comm_rate`, update `position` and `cash` (subtracting `commission` on **both** buys and sells), and record `(date, side, qty, fill_price, commission)`.\n4. Set `active = next_active`, then **after** processing the bar extend `active` with `orders_by_date.get(date, ())`.\n\nAfter the last bar, compute `final_equity = cash + position * last_close`. Keep full precision internally and print every price, commission, `final_cash`, and `final_equity` with `:.2f`.",
+      "hint": "Which parts of stage 6 and stage 5 can you reuse here, and what changes now that there is no volume cap? When an order triggers, what quantity fills and at what price? How is commission charged on a buy and on a sell, and does the cash change on both sides? Which orders are eligible on a bar: only the ones decided on earlier bars? At the end, how do you value the open position, and at which close?",
       "solution_files": [
         "backtest.py"
       ]
@@ -348,7 +348,7 @@
           "where": "Read the opening section on quantifying price dispersion from the standard deviation of historical returns."
         }
       ],
-      "hint": "Load `bars` sorted by date ascending and extract `closes = [b[4] for b in bars]`. Precompute 1-bar simple returns aligned with bar index `t`:\n\n```python\nreturns = [None] + [closes[i] / closes[i - 1] - 1.0 for i in range(1, len(closes))]\n```\n\nLoop `for t in range(10, len(bars)):` (if `len(bars) < 11`, this prints nothing):\n\n- `ret1 = returns[t]`\n- `mom5 = closes[t] / closes[t - 5] - 1.0`\n- `vol10 = statistics.stdev(returns[t - 9 : t + 1])` (10 values, `ddof=1`)\n- `sma10 = statistics.fmean(closes[t - 9 : t + 1])` (10 values)\n- `sma_gap = closes[t] / sma10 - 1.0`\n\nClamp values with `abs(x) < 1e-12` to `0.0` so you never print `-0.000000`, and format all four numbers with `:.6f`.",
+      "hint": "Which bars can produce a row, and how many earlier bars does each row need? How do you compute a one-bar return, and what does the first bar of the series give you? Which standard deviation (sample or population) does the vol10 column need, and over which ten returns, measured how? For the simple moving average gap, which closes belong to the window at bar t? What should a column print for a number that rounds to a tiny negative value?",
       "solution_files": [
         "features.py"
       ]
@@ -388,7 +388,7 @@
           "where": "Confirm :.6f fixed-point formatting for ret while printing up as integer 0 or 1."
         }
       ],
-      "hint": "Parse `horizon = int(args[1])` (requiring `horizon >= 1`) and load `bars` sorted by date ascending. Loop `for t in range(len(bars) - horizon):` (when `len(bars) <= horizon`, this prints nothing):\n\n```python\nentry_open = bars[t + 1][1]\nexit_bar = bars[t + horizon]\nret = exit_bar[4] / entry_open - 1.0\nup = 1 if ret > 0.0 else 0\n```\n\nPrint `bars[t][0]`, `exit_bar[0]`, `ret` formatted with `:.6f` (clamping `abs(ret) < 1e-12` to `0.0`), and `up`.",
+      "hint": "How many rows can you label from a series of n bars with horizon H? For bar t, which price is the entry: the close of bar t or the open of the next bar? Which bar is the exit, t plus H or some other bar? What is the return of that trade, and when is the label `up`? What should a zero return give for `up`? How do you keep the output format exact?",
       "solution_files": [
         "labels.py"
       ]
@@ -428,7 +428,7 @@
           "where": "Use min(s + TEST, n - H) - 1 to clamp the last test fold to the final labelled sample index n - 1 - H."
         }
       ],
-      "hint": "Let `n = len(bars)` and `n_samples = n - horizon`. Loop `k = 0, 1, 2, ...` with `s = train_size + k * test_size` while `s <= n - 1 - horizon`:\n\n```python\ntest_end = min(s + test_size, n_samples) - 1\nmax_train = s - horizon - gap\nif max_train >= 0:\n    train_start = max(0, max_train - train_size + 1)\n    print(k, bars[train_start][0], bars[max_train][0], bars[s][0], bars[test_end][0])\nk += 1\n```\n\nNotice `k += 1` runs whether or not `max_train >= 0`, so skipped folds keep their fold number `k`. Always use bar indices, never calendar days.",
+      "hint": "Let s be the first test bar of a fold. What is the last training bar you may use, once you count the horizon and the gap? Should the training window grow with each fold or stay a fixed length? What happens to a fold number when a fold has no eligible training bars: do you renumber the folds that follow? Why is every index a bar index rather than a calendar day?",
       "solution_files": [
         "splits.py"
       ]
@@ -468,7 +468,7 @@
           "where": "Review reading numeric feature rows from TRAIN and TEST CSV files with newline=\"\"."
         }
       ],
-      "hint": "Center both `X` and `y` using the **training** means (`x_mean`, `y_mean`) so the intercept drops out cleanly and stays unpenalised:\n\n1. Form `A = Xc^T Xc` (`k x k`) and `rhs = Xc^T yc` (`k`-vector), where `Xc = X - x_mean` and `yc = y - y_mean`.\n2. Add `alpha` to the diagonal entries `A[i][i]` only.\n3. Solve `A b = rhs` (using Gaussian elimination with partial pivoting, NumPy, or scikit-learn).\n4. Recover `b0 = y_mean - sum(x_mean[j] * b[j] for j in range(k))`.\n5. For each row `x` in `TEST`, print `b0 + sum(b[j] * x[j] for j in range(k))` formatted with `:.6f` (clamping `abs(pred) < 1e-12` to `0.0`).",
+      "hint": "What is the closed-form ridge solution, and which terms does the penalty touch? Why does centering the inputs and the target with training means remove the intercept from the penalty? After you solve for the slope vector, how do you recover the intercept from the means? Which of your steps should be numerically stable, and what do you do if a prediction is extremely close to zero?",
       "solution_files": [
         "ridge.py"
       ]
@@ -508,7 +508,7 @@
           "where": "Read why deep trees memorize coin-flip noise in-sample while failing on held-out data."
         }
       ],
-      "hint": "Split `TRAIN` indices into 5 contiguous blocks in order (using `divmod(n, 5)` so every row appears in exactly one validation block). For each block, fit a decision tree on the other 4 blocks and count correct predictions on the held-out block. Print `signal yes` iff `correct / n > 0.55`, otherwise `signal no`.\n\nFor a fast pure-Python CART tree that handles `abs(f1) < 0.5` reliably without overfitting tails:\n\n- Use `max_depth = 8` and `min_samples_leaf = 15`.\n- At each node, sort `(xs[i][feat], ys[i])` once per feature and scan left to right, evaluating candidate midpoints only at spaced steps `step = max(min_leaf, n // 16)` when `v_cur != v_next`.\n- Minimize `(o_l * (n_l - o_l)) / n_l + (o_r * (n_r - o_r)) / n_r`.\n\nFinally, fit a fresh tree on **all** `TRAIN` rows and print `0` or `1` for each `TEST` row.",
+      "hint": "How do you split the training rows into five contiguous blocks so that every row is held out exactly once? Why does a contiguous block matter for time series, compared with random folds? For a tree, what does each split try to make purer, and how do Gini impurity and the weighted count of misclassified rows relate? What do `max_depth` and `min_samples_leaf` do, and why might a minimum leaf size keep a tree from chasing noise? How does the final prediction for a leaf get decided?",
       "solution_files": [
         "classify.py"
       ]
@@ -548,7 +548,7 @@
           "where": "Review loading date and open prices cleanly by header name."
         }
       ],
-      "hint": "Load `bars` sorted by date ascending and store `SIGNALS` in a dict mapping `date -> p`. Start with `prev_weight = 0.0`, `equity = 1.0`, `total_turnover = 0.0`, and `cost_rate = cost_bps / 10000.0`.\n\nLoop `for t in range(len(bars) - 2):`:\n\n- `weight = max(-1.0, min(1.0, 2.0 * p - 1.0)) * max_pos` if `date` is in `signals`, else `0.0`.\n- `turnover = abs(weight - prev_weight)` and set `prev_weight = weight`.\n- `fwd_ret = bars[t + 2][1] / bars[t + 1][1] - 1.0` (open to open).\n- `net = weight * fwd_ret - cost_rate * turnover`.\n- Update `equity *= 1.0 + net` and `total_turnover += turnover`.\n- Print `date`, `weight`, `turnover`, `net` with `:.6f` (clamping `abs(x) < 1e-12` to `0.0`).\n\nAfter the loop, print `total_return {equity - 1.0:.6f}` and `total_turnover {total_turnover:.6f}`.",
+      "hint": "How is a probability turned into a target weight, and what range should the weight stay in? When you move from yesterday's weight to today's, how much do you trade, and how is that turnover measured? Which price earns the return for a decision made on bar t, and which two bars define that move? How do costs in basis points enter the net return? How do you compound equity from net returns?",
       "solution_files": [
         "sizing.py"
       ]
@@ -562,6 +562,11 @@
       "test": "tests/s14.py",
       "command": "python main.py dsr RETURNS",
       "reading": [
+        {
+          "title": "Bailey and Lopez de Prado: The Deflated Sharpe Ratio (2014, PDF)",
+          "url": "https://www.davidhbailey.com/dhbpapers/deflated-sharpe.pdf",
+          "where": "Read Section 2 for the expected maximum Sharpe ratio (equation 1) and the DSR definition (equation 2); the Euler-Mascheroni constant and the use of skewness and raw kurtosis are explained there."
+        },
         {
           "title": "Wikipedia: Sharpe ratio",
           "url": "https://en.wikipedia.org/wiki/Sharpe_ratio",
@@ -588,7 +593,7 @@
           "where": "Distinguish raw kurtosis (m4 / m2^2, equal to 3 for a normal distribution) from excess kurtosis (minus 3)."
         }
       ],
-      "hint": "Use `norm = statistics.NormalDist()` and `EULER_GAMMA = 0.5772156649015329`.\n\n1. For each trial row of length `T`, compute non-annualised `SR = mean / std` with `ddof=1` (`var = sum((x - mean)**2) / (T - 1)`).\n2. Find `best_idx` using strict `>` so exact ties keep the first 0-based index.\n3. Compute sample variance `V` of all `N` Sharpe ratios with `ddof=1` (`sum((sr - sr_mean)**2) / (N - 1)`).\n4. Compute `SR0 = math.sqrt(V) * ((1 - g) * norm.inv_cdf(1 - 1 / N) + g * norm.inv_cdf(1 - 1 / (N * math.e)))`.\n5. For `trials[best_idx]`, compute population central moments `m2`, `m3`, `m4` (dividing by `T`, not `T - 1`), `skew = m3 / m2**1.5`, and raw `kurt = m4 / m2**2`.\n6. Compute `dsr = norm.cdf((best_sr - SR0) * math.sqrt(T - 1) / math.sqrt(1 - skew * best_sr + (kurt - 1) / 4 * best_sr**2))`.\n\nPrint `trials`, `best`, `sharpe`, `threshold`, and `dsr` (numbers with `:.6f`, clamping `-0.000000` to `0.000000`).",
+      "hint": "What do the Sharpe ratios of the trials look like, and how is one Sharpe ratio measured? Which trial is the best, and how do ties get broken? Why does the spread of the trial Sharpe ratios matter for the threshold? Which constant from the Euler-Mascheroni family appears in the expected maximum, and what does it multiply? For the best trial, which higher moments of its returns enter the formula, and should kurtosis be the raw value or the excess value? How does the sample length enter the z score?",
       "solution_files": [
         "dsr.py"
       ]
@@ -602,6 +607,11 @@
       "test": "tests/s15.py",
       "command": "python main.py pipeline BARS HOLDOUT COST TRAIN TEST ALPHA ALPHA [ALPHA ...]",
       "reading": [
+        {
+          "title": "Bailey, Borwein, Lopez de Prado and Zhu: The Probability of Backtest Overfitting (2015, PDF)",
+          "url": "https://www.davidhbailey.com/dhbpapers/backtest-prob.pdf",
+          "where": "Read the introduction and the section on the hold-out method to see why one hold-out split is a weak test for backtest overfitting."
+        },
         {
           "title": "Wikipedia: Training, validation, and test data sets",
           "url": "https://en.wikipedia.org/wiki/Training,_validation,_and_test_data_sets",
@@ -628,7 +638,7 @@
           "where": "Check passing tz=datetime.timezone.utc so millisecond UTC timestamps convert cleanly to YYYY-MM-DD dates regardless of local timezone."
         }
       ],
-      "hint": "Load `bars` sorted ascending with your stage 1/6 loader. Compute stage 8 features `feat_by_t` for `t >= 10` (unscaled) and stage 9 labels `label_by_t` with `H = 1` (`c[t+1] / o[t+1] - 1`).\n\nSplit decision indices strictly:\n\n- `dev_bars = [t for t in range(10, n - 2) if bars[t + 2][0] < holdout]`\n- `holdout_bars = [t for t in range(10, n - 2) if bars[t][0] >= holdout]`\n\nFor each `ALPHA` (keeping the original command-line string `raw_alpha` for printing):\n\n1. Walk forward over `dev_bars`: `block = dev_bars[TRAIN + k * TEST : TRAIN + (k + 1) * TEST]` while non-empty. With `s = block[0]`, take `train_idx = [i for i in dev_bars if i + 1 <= s][-TRAIN:]` (skip the block if empty). Fit stage 11 ridge on `train_idx` and predict `block`.\n2. Simulate binary weights `w = 1.0 if pred > 0 else 0.0` starting with `prev = 0.0` at the first predicted bar: `net = w * (o[t+2] / o[t+1] - 1) - (COST / 10000) * abs(w - prev)`.\n3. Compute period Sharpe `mean / std` (`ddof=1`, `0.0` if `std == 0`).\n\nPick `best_idx` using strict `>` (first on a tie) and call stage 14's `compute_dsr` on all alphas' development net series.\n\nFinally, train **one** ridge model with the chosen `ALPHA` on `[i for i in dev_bars if i + 1 <= holdout_bars[0]][-TRAIN:]`, predict all `holdout_bars`, and simulate with `prev = 0.0` and `COST`. Print `alpha`, `chosen`, `dsr`, `test_bars`, `test_return` (compounded), and `test_turnover` with 6 decimals (clamping `-0.000000` to `0.000000`).",
+      "hint": "Which bars belong to the development period, and which to the holdout? Why must the holdout bars never influence the choice of alpha? How does each walk-forward block get its training window, and how far ahead of the block must the training labels end? How do you turn predictions into weights, and what cost applies when the weight changes? Which alpha has the highest development Sharpe, and which deflated Sharpe ratio do you compute from all the development series? After you pick one alpha, how do you train a final model and report the holdout results?",
       "solution_files": [
         "pipeline.py"
       ]

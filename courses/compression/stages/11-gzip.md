@@ -58,15 +58,7 @@ python main.py gunzip IN OUT
 
 `gzip` writes header, your stage 9 stream, trailer. `gunzip` reads any single member file.
 
-Worked example, from the 9 byte file `abcabcabc`. One valid gzip file is these 36 bytes, in hex:
-
-```
-1f8b 0800 0000 0000 00ff
-25c2 310d 0000 0083 30ad 1bfe 3d70 d074 a702
-1848 2d46 0900 0000
-```
-
-Row 1 is the header. Row 2 is the DEFLATE data. Your own row 2 can differ. Row 3 is the trailer: CRC32 `0x462d4818` low byte first, then the size 9 as `09 00 00 00`. The empty file gives a 10 byte header, a DEFLATE stream and the trailer `00 00 00 00 00 00 00 00`.
+Check your output on `abcabcabc`, a 9 byte file. Its trailer must be `18 48 2d 46 09 00 00 00`: the CRC32 with its low byte first, then the size 9 as `09 00 00 00`. The empty file gives a 10 byte header, a DEFLATE stream and the trailer `00 00 00 00 00 00 00 00`.
 
 ### A sensible order
 
@@ -106,6 +98,10 @@ For `gunzip`, it builds members with each optional field alone and together, inc
 - Writing the compressed size in the trailer.
 - Not setting all bits at the start of the CRC, or not flipping them at the end.
 
+## How real tools do it
+
+gzip and Python's gzip module write the same kind of file you build here: a small header, a DEFLATE stream, and a trailer with CRC-32 and size. The CRC-32 catches accidental damage such as a flipped bit or a cut file. It does not stop someone who edits the file on purpose, because anyone can compute a new CRC; tools that need that protection use a cryptographic hash or a signature. The size lets a reader check the length of the output it produced.
+
 ## Explain it back
 
-Why is the CRC32 taken over the original data and not the compressed bytes? What is gained by also storing the size?
+Why is the CRC32 taken over the original data and not the compressed bytes? What is gained by also storing the size? Why does gzip's CRC not protect against someone who edits the file on purpose?

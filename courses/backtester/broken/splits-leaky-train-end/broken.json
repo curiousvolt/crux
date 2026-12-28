@@ -1,0 +1,1 @@
+{"fails_stage": "walk-forward", "why": "Lets the last training sample end one bar too late, so the label window overlaps the test window"}

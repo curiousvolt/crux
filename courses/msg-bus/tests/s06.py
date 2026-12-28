@@ -71,6 +71,10 @@ static void body(std::uint64_t seed) {
     using namespace bus;
     std::mt19937_64 rng(seed);
     (void)rng;
+
+    h::begin("layout: the published counter and each subscriber's counter have a 64-byte cache line of their own", 10);
+    h::expect(alignof(Broadcast<int, 4>) >= 64, "alignof(bus::Broadcast<int, 4>) (the counters are aligned to 64 bytes)", ">= 64", h::S(alignof(Broadcast<int, 4>)));
+    h::end_check();
     h::g_always_yield = true;
 
     h::begin("single thread: Broadcast<int, 8> with 3 subscribers; try_publish says no when the slowest is 8 messages behind");

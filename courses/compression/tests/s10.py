@@ -231,7 +231,7 @@ def make_table(lengths):
 
 
 FIXED_LIT_LENS = [8] * 144 + [9] * 112 + [7] * 24 + [8] * 8
-FIXED_TABLES = (make_table(FIXED_LIT_LENS), make_table([5] * 30))
+FIXED_TABLES = (make_table(FIXED_LIT_LENS), make_table([5] * 32))
 
 
 class _Bits:

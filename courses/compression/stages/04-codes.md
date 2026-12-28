@@ -79,6 +79,10 @@ The test writes length lists and compares each printed line with the codes of th
 - Using the wrong starting point for the next length. A common slip is not shifting, or shifting once too often. Test with the RFC example, where a length-2 code is followed by length-3 codes.
 - Crashing when the symbol numbers have gaps, or when the input is a single line.
 
+## How real tools do it
+
+Canonical codes are how real formats avoid storing a table of codes. DEFLATE sends only the code lengths, and the decoder rebuilds the same codes with the rule in RFC 1951 section 3.2.2. JPEG's Huffman tables use the same idea, sending counts of codes per length and then the symbols. The price is that the encoder and decoder must follow the rule exactly, so the format is fixed in detail.
+
 ## Explain it back
 
-Why can a compressed file store only the lengths and not the codes themselves? What must the encoder and decoder both do for this to work?
+Why can a compressed file store only the lengths and not the codes themselves? What must the encoder and decoder both do for this to work? What does a format gain by fixing the rule, and what does it lose if a later version wants a different one?

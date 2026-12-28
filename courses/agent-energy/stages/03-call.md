@@ -28,7 +28,7 @@ The sample file `data/coeffs.json` holds the paper's main fit:
 {"eP": 0.016, "eC": 5.375, "eKV": 1.7e-5}
 ```
 
-Look at the sizes. Writing one token costs about 336 times as much as reading one. The reason is that reading happens in one big parallel step, while writing is one slow step per token, and the card draws power for the whole time. A single look back is very small, but there can be a very large number of them. For P = 2000 and C = 400, K is about 880,000.
+Look at the sizes. Writing one token costs about 336 times as much as reading one. The reason is that reading the prompt happens in a few big parallel steps, while writing needs one step per token. Each of those steps has to read the model's weights from memory, and that read costs time and energy. A prompt shares one weight read across all of its tokens, so it costs much less per token. A single look back is very small, but there can be a very large number of them. For P = 2000 and C = 400, K is about 880,000.
 
 ### Limits
 
@@ -86,6 +86,10 @@ The test runs your command with several rate files and several values of P and C
 - Printing the lines in another order.
 - Printing a total that is not the sum of the three printed parts.
 - Converting P and C to decimals in a way that breaks very large values. Whole numbers are fine in Python.
+
+## How real systems do it
+
+The paper's serving engine, SGLang, reuses the cached work for any prompt prefix it has seen before, so a repeated prompt costs far less to read. The rates were fitted to that setup, and a server without prefix caching shows a different ratio: the paper measures about 115 to 120 times at uncached batch size 1, against about 335 times with the cache. A set of fitted rates therefore describes one engine, one model and one batch regime, and it is only as good as the setup it came from.
 
 ## Explain it back
 

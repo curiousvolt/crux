@@ -140,6 +140,12 @@ A compile error is a normal failure; warnings are not. Then it runs `llm.exe inf
 - Printing the tensor's offset from the file instead of the absolute one.
 - Reversing the dimensions. Print them in file order.
 
+## How real engines do it
+
+llama.cpp reads the same header and key-value list first, so it knows the size and place of every tensor before it reads any weight. By default it maps the whole file into memory with `mmap`, so the operating system loads weight pages only when they are used, and the pages stay shared with the file cache. The price is that the file must stay in place while the model is loaded. A read into a buffer is simpler and does not depend on the file, but it copies 639 MB and waits for the copy to finish first.
+
 ## Explain it back
 
 Why can a reader not jump straight to the thousandth key without reading the ones before it? What are the data section's start position and the alignment, and why must you read all keys before you know the start? In `tensor blk.0.attn_q.weight q8_0 1024 2048 174608544`, which number is the row length and what is `174608544`? Why does a `u64` need an unsigned printing function?
+
+Which would you choose for a chat program that runs for hours: mapping the file or reading it into a buffer? What does each choice cost in memory and at startup?

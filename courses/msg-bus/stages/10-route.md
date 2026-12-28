@@ -2,31 +2,30 @@
 
 The broker from stage 9 accepts frames and throws them away. Now it does its job: when a client sends a `P` frame (publish) on a topic, the broker sends an `M` frame (message) to every client that subscribed to that topic. This is the same fan-out as the `Bus` of stage 7, now across processes.
 
-## The idea
+## The problem
 
-The broker needs two pieces of memory.
+The broker needs two pieces of memory, and each answers a different question:
 
-- For each client: the set of topics it subscribed to.
-- For each topic: the list of clients subscribed to it.
+- For each client: the set of topics it subscribed to. A client that subscribes twice must not get each message twice, and a client that unsubscribes must stop getting them.
+- For each topic: the clients subscribed to it. Publishing needs this: find the topic and visit its clients.
 
-Both are needed. Publishing uses the second one: find the topic, visit its clients. Closing a client uses the first: for each topic the client had, take the client out of that topic's list. If you forget this, the broker later sends to a socket that no longer exists, or to memory that was freed.
+Both are needed. When a client closes, you must remove it from every topic it had. If you forget, the broker later sends to a socket that no longer exists, or to memory that was freed.
 
-A small design: each client is an object held by `std::unique_ptr`, so its address never changes. The topic lists hold raw pointers to them, in a `std::unordered_map<std::string, std::vector<Client*>>`. A `std::unordered_set<std::string>` per client tells you if it already subscribed.
+## Invariants to keep
 
-The handling of each frame, now with effect:
+- A client object must keep the same address while the broker holds pointers to it. How can you guarantee that?
+- The two structures must always agree. When one changes, what else must change with it?
+- While you walk the subscribers of a topic to add a frame, can you safely remove a client from that list? What should you do with a client that has died during the walk?
+- Messages from one publisher must reach each subscriber in the order the broker received them. A single-threaded broker that appends to each client's output in the order it handles frames gives you this. Why, and what would break it?
 
-- `S topic`: if the client is not yet subscribed to the topic, add it to both structures. A second `S` for the same topic changes nothing. The client must not get each message twice.
-- `U topic`: remove it from both. An `U` for a topic it was not subscribed to is harmless.
-- `P topic 0 payload`: build one `M` frame with the same topic, a zero byte and the same payload, using the layout of stage 9 (4-byte little-endian length, kind `M`, topic, 0, payload). Build it once. Append a copy to the output buffer of each subscribed client. That includes the sender, if it subscribed to the topic. A publish to a topic with no subscribers is dropped.
+## Behaviour of each frame
+
+- `S topic`: if the client is not yet subscribed to the topic, add it to both structures. A second `S` for the same topic changes nothing.
+- `U topic`: remove it from both. A `U` for a topic it was not subscribed to is harmless.
+- `P topic 0 payload`: build one `M` frame with the same topic, a zero byte and the same payload. Use the layout of stage 9: a 4-byte little-endian length, kind `M`, the topic, a zero byte, the payload. The length counts everything after the first four bytes. Give a copy to each subscribed client. That includes the sender, if it subscribed to the topic. A publish to a topic with no subscribers is dropped.
 - A client that closes (`recv` returns 0 or an error) is removed everywhere, and its socket is closed.
 
-**Order.** Messages from one publisher reach each subscriber in the order the broker received them from that publisher. Since the broker handles one frame at a time and appends to the output buffers in that order, this comes for free. Messages from two different publishers may be interleaved in any order.
-
-**Sending.** Each client gets an **outbox**, which is a `std::string` of bytes waiting to go out, plus a count of how many were already sent. After routing, try to send the outbox with `send`. On a non-blocking socket `send` may take only part of the bytes, or none (`WSAEWOULDBLOCK`). The rest stays in the outbox for the next try. When the outbox is empty, reset it. A message with a 64 KiB payload is bigger than what a socket may take in one call, so you need this even when every client is healthy. Stage 11 builds on exactly this outbox, so write it carefully now.
-
-One more danger: while you walk the subscribers of a topic to append the frame, do not remove a client from that list. Mark a client as dead and remove dead clients after the loop.
-
-For scale, here are two measurements of a finished broker on this machine, made with a small test client. First, one publisher sent 300,000 messages with 64 payload bytes in batches to one subscriber. It took 0.09 seconds, about 3.2 million messages per second through the broker. Second, a client sent one message to the broker and waited for it to come straight back to itself (a round trip over loopback TCP, with `TCP_NODELAY` set). The median was 101 microseconds, p99 was 181 microseconds and the maximum was 787 microseconds. That is about 500 times the 200 ns median of a round trip between two threads of one program (stage 12). Crossing a process boundary through the kernel costs far more than touching shared memory. `TCP_NODELAY` is a socket option that stops the operating system from holding back small writes to merge them. Your numbers will differ.
+**Outbox.** Each client needs an outbox: bytes waiting to go out, plus a count of how many were already sent. On a non-blocking socket `send` may take only part of the bytes, or none (`WSAEWOULDBLOCK`). Nothing may be lost, so the rest must stay for the next pass. A 64 KiB payload may not fit in what the socket accepts in one call, so you need this even when every client is healthy. Stage 11 builds on the outbox, so write it carefully now.
 
 ## Your task
 
@@ -46,17 +45,25 @@ The test compiles `main.cpp` in your folder (and only that file; put other code 
 g++ -std=c++20 -O2 -pthread -static -Wall -I <your folder> main.cpp -o .build/bus.exe -lws2_32
 ```
 
-It starts the broker, waits for `READY` and connects several clients. They subscribe, unsubscribe, publish and read, and the test compares the `M` frames it receives with what it expects, including order, duplicate subscriptions, the sender hearing itself, and clients that quit in the middle. Tests of earlier stages run again first, so keep stage 9 working. 
+It starts the broker, waits for `READY` and connects several clients. They subscribe, unsubscribe, publish and read, and the test compares the `M` frames it receives with what it expects, including order, duplicate subscriptions, the sender hearing itself, and clients that quit in the middle. Tests of earlier stages run again first, so keep stage 9 working.
+
+## Check it by hand
+
+Run a small client that subscribes to a topic twice and publishes once. It must receive exactly one `M` frame, including when it is the publisher. If a client sees nothing, check what happens to an outbox that was only partly sent. If the broker crashes after a client quits, look for a closed client that is still in a topic list.
 
 ## Common mistakes
 
 - Sending only to others. The sender must get its own message if it is subscribed.
-- Adding a client to the topic list twice on a repeated `S`.
+- Adding a client to a topic list twice on a repeated `S`.
 - Leaving a closed client in a topic list, then sending to freed memory.
 - Removing a client from a list while looping over it.
-- Building the `M` frame in a different layout from `P`: the body must be `topic`, a zero byte, `payload`.
+- Building the `M` frame in a different layout from `P`.
 - Calling `send` once and forgetting the bytes it did not take.
+
+## How real systems do it
+
+NATS routes by subject and matches wildcard subscriptions (`*` and `>`), so it looks up a subject against patterns, not a single exact key. This course uses exact topic names and a plain map, which is enough for the protocol but not for wildcards. Real brokers also keep one outbox per connection, like this stage, because a slow connection must not stop the others. The trade-off is that a flat map is simple and fast for exact names, but matching patterns needs a tree-shaped index, and that index costs more work per publish.
 
 ## Explain it back
 
-Why does the broker keep topics for each client and clients for each topic? What stops a client getting a message twice? Why does the order of messages from one publisher survive in a single-threaded broker?
+Why does the broker keep topics for each client and clients for each topic? What stops a client getting a message twice? Why does the order of messages from one publisher survive in a single-threaded broker? If NATS-style wildcards were added, what would the topic lookup have to do for each publish?

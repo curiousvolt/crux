@@ -1,0 +1,1 @@
+{"fails_stage": "deflated-sharpe", "why": "Reports the upper tail of the test statistic, so a strategy with a clear edge gets a low DSR"}

@@ -57,7 +57,7 @@ ERR not a valid command here
 
 Look at the details. Inside a transaction `SET` answers `OK`, and `GET` already sees the new value, 70, but that is only what the person inside the transaction sees. After `ROLLBACK`, the old value is back. A `COMMIT` with no open transaction is an error, and so is a second `BEGIN` while one is open.
 
-How do you make a commit atomic on disk? You already have the tool. In stage 3 you learned that a record is either whole and correct or it is dropped. So: **write a whole transaction as one record**. Keep the plan in memory while the transaction is open. At `COMMIT`, write one record that holds all the changes, with one checksum over all of it, then sync, then answer `OK`. If the program stops before the record is fully on the disk, the checksum fails at the next start and the whole record is dropped. If it is on the disk, all of it is. Here is the real log that session left behind, from a finished version (yours may look different):
+How do you make a commit atomic on disk? You already have the tool. In stage 3 you learned that a record is either whole and correct or it is dropped. So one way is to **write a whole transaction as one record**: keep the plan in memory while the transaction is open, and at `COMMIT` write one record that holds all the changes, with one checksum over all of it, then sync, then answer `OK`. If the program stops before the record is fully on the disk, the checksum fails at the next start and the whole record is dropped. If it is on the disk, all of it is. Here is the real log that session left behind, from a finished version (yours may look different):
 
 ```
 1250c282 [["balance_a","100"]]
@@ -80,15 +80,15 @@ This also shows why one sync for a whole transaction is cheaper than a sync for 
 
 ## Your task
 
-1. `BEGIN` starts a transaction and answers `OK`. While one is open, `SET` and `DEL` answer `OK` and are kept in memory only. Nothing is written to the log.
+1. `BEGIN` starts a transaction and answers `OK`. While one is open, `SET` and `DEL` answer `OK` and their changes are kept in memory only. Nothing is written to the log.
 2. `GET` inside a transaction sees the transaction's own changes first, then the stored data. A key deleted inside the transaction answers `NONE`.
-3. `COMMIT` writes all the changes as one record (in the order they were made, the last change to a key winning), syncs, applies them to the live data, and answers `OK`. A transaction with no changes may answer `OK` and write nothing.
+3. `COMMIT` makes all the changes of the transaction final: they are written to the log in a way that a crash can not split, they are synced, they become visible to `GET`, and the answer is `OK`. The last change to a key wins. A transaction with no changes may answer `OK` and write nothing.
 4. `ROLLBACK` drops the planned changes and answers `OK`.
 5. `BEGIN` inside a transaction, and `COMMIT` or `ROLLBACK` with none open, answer `ERR` and change nothing. The open transaction, if any, stays open.
 6. If the input ends while a transaction is open, the transaction is dropped. Exit code 0 as always.
 7. After any kill, power cut or damage of `wal.log`, a transaction is entirely there or entirely absent.
 
-The log must still follow stage 3 and 4: checksums, a cut-off of the damaged tail, a sync before `OK`.
+The log must still follow stages 3 and 4: checksums, a cut of the damaged tail, a sync before `OK`.
 
 ## How it is tested
 
@@ -103,6 +103,10 @@ The test commits transactions of different sizes and kills your program at diffe
 - Answering `OK` to a second `BEGIN`.
 - Forgetting that a plain `SET` outside a transaction still has to be logged and synced at once.
 
+## How real systems do it
+
+A database transaction gives you atomicity, consistency, isolation and durability, which together are called ACID. SQLite's documentation says that `synchronous=FULL` in WAL mode is ACID, so the same promise you are building here is the one SQLite makes. Real databases also let other readers see only committed data while a transaction is open, which this stage does not do. Keeping changes hidden until commit is cheap in a single-user program and much harder once many clients write at once.
+
 ## Explain it back
 
-Why does a single record give you all-or-nothing without any extra machinery? What would break if the commit were two records written one after the other?
+Why does a single record give you all-or-nothing without any extra machinery? What would break if the commit were two records written one after the other? Why must other readers not see a transaction's changes before it commits, and what would a real database risk if they could?

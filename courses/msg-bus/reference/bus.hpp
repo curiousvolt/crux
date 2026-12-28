@@ -232,7 +232,7 @@ public:
 
 private:
     // One cell per cache line: producers filling neighbouring cells would otherwise fight over a line
-    // (measured: about 1.6 times faster with 4 producers).
+    // (measured: about 1.7 times faster with 4 producers).
     struct alignas(kCacheLine) Cell {
         std::atomic<std::size_t> turn;
         T value;

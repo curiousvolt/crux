@@ -34,7 +34,7 @@ How does the leader know what to send to each follower? It keeps two numbers for
 
 Every `append_request` carries the entries from `next` to the end of the leader's log, with `prev_index = next - 1` and `prev_term` the term of that entry (0 if it is 0). If a follower answers `ok` false for a message of the leader's term, the guess was too optimistic. The leader lowers `next` for that follower by one and sends again **at once**. It repeats until the follower accepts. This is how a leader finds the point where a follower's log and its own part ways. When a follower answers `ok` true, the leader sets `match` to the reported value (never lower than before) and `next` to `match + 1`.
 
-Now the follower side, with its second rule. A follower's log may contain entries from an old leader that never reached a majority. The new leader's log wins. The follower must remove its entries only where they **conflict**: where an entry at some index has a different term from the entry the leader sends for that index. It removes that entry and everything after it, then adds the leader's entries. If an entry at that index already has the same term, it is the same entry, and the follower keeps it and everything after it. This matters because messages can be late or repeated. A late copy of an old, shorter message must never remove entries that match.
+Now the follower side. A follower's log may contain entries from an old leader that never reached a majority. The new leader's log wins. The follower must remove its entries only where they **conflict**: where an entry at some index has a different term from the entry the leader sends for that index. It removes that entry and everything after it, then adds the leader's entries. If an entry at that index already has the same term, it is the same entry, and the follower keeps it and everything after it. This matters because messages can be late or repeated. A late copy of an old, shorter message must never remove entries that match.
 
 A real case. A follower holds entries 1 and 2, both from term 1. A refusal first, for a message that starts after entry 5, which the follower does not have:
 
@@ -53,19 +53,19 @@ OUT {"type": "send", "to": 2, "body": {"kind": "append_reply", "term": 2, "ok": 
 
 Leader side:
 
-1. On `client` while leader: add `{"term": YOURTERM, "command": {client, seq, op, key, value}}` to the end of your log. Then send an `append_request` to every other member at once, built as above. Do not reply to the client yet. When not the leader, reply `ok` false with `"leader"` set to the known leader id or `null`.
-2. On election, set `next` to `last_index + 1` and `match` to 0 for every other member.
+1. A client line sent to the leader adds an entry, with the current term and the copied fields, to the end of its log. The leader then sends append_requests to every other member at once. It does not reply to the client yet. A member that is not the leader replies `ok` false, with `"leader"` set to the known leader id or `null`.
+2. When a leader is elected, every other member starts with `next` equal to the leader's `last_index + 1`, and `match` equal to 0.
 3. Heartbeats (at least every 3 ticks) now carry the entries from `next` too, not only empty lists.
-4. On `append_reply` with `ok` false and your own term: lower `next` for that member by one (never below 1) and send again at once. On `ok` true: update `match` and `next` as above. Ignore replies of other terms apart from the higher-term rule of stage 8.
+4. A failed `append_reply` of the leader's own term lowers `next` for that member and sends again at once, but never below 1. A successful one updates `match` and `next`, as above. Replies of other terms are ignored, apart from the higher-term rule of stage 8.
 
-Follower side, on `append_request` of a valid term (stage 9 rules still apply):
+Follower side, for an `append_request` of a valid term (the stage 9 rules still apply):
 
-1. If your log has no entry at `prev_index`, or its term differs from `prev_term`, answer `ok` false, `match` 0.
-2. Otherwise go through the entries one by one, at index `prev_index + 1`, `+ 2` and so on. If your log has an entry at that index with a different term, remove it and everything after it. Then add every entry you do not have. Do not touch matching entries or anything after them.
-3. Answer `ok` true with `match` equal to `prev_index + len(entries)`.
-4. `status` shows `last_index` as the number of entries in your log, for every role.
+1. If the log has no entry at `prev_index`, or its term there differs from `prev_term`, the answer is `ok` false, `match` 0.
+2. Otherwise the entries are checked one by one, starting at index `prev_index + 1`. An entry that conflicts is removed together with everything after it. Entries that are missing are added. Matching entries, and anything after them, are not touched.
+3. The answer is `ok` true with `match` equal to `prev_index + len(entries)`.
+4. `status` shows `last_index` as the number of entries in the log, for every role.
 
-The log is never shrunk in this course, except for removing conflicting entries. (Real Raft cuts old entries with snapshots. Here, we do not.) The members of a cluster cannot change either.
+The log is never shrunk in this course, except for removing conflicting entries. The members of a cluster cannot change either.
 
 ## How it is tested
 
@@ -80,6 +80,10 @@ The test makes a leader take requests and checks the `append_request` lines you 
 - Letting `next` fall to 0 or below.
 - Taking `prev_term` from the wrong index. It is the term of entry `prev_index` (0 for entry 0).
 
+## How real systems do it
+
+Stepping back one entry per round trip is simple but slow when a follower is far behind, because each refusal costs a network round trip. The Raft paper describes a faster way: the follower sends back the term of the conflicting entry and the first index of that term, so the leader can skip whole runs of entries at once. The trade-off is more fields in each reply in exchange for fewer rounds to catch up. Real systems use some form of this to bring a new or lagging member up to date quickly.
+
 ## Explain it back
 
-Why must a follower check `prev_index` and `prev_term` before it stores anything? Why is it safe to remove a follower's entries on a conflict, but not safe on a late message that matches?
+Why must a follower check `prev_index` and `prev_term` before it stores anything? Why is it safe to remove a follower's entries on a conflict, but not safe on a late message that matches? How much time does a follower that is far behind need with one-step backoff, and what would a conflict hint change?

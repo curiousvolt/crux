@@ -43,7 +43,7 @@ python main.py huff-decode IN OUT
 
 `huff-encode` reads any file `IN` and writes the compressed form to `OUT`. `huff-decode` reads a file made by `huff-encode` and writes the original bytes to `OUT`. You design the layout. Reuse your earlier code by calling the functions you already wrote. You can keep everything in `main.py`, or split it into more files in the same folder and import them.
 
-A worked example for `aaabbc`. The lengths are a = 1, b = 2, c = 2. By the stage 4 rules the codes are a = `0`, b = `10`, c = `11`. The data bits for a a a b b c are `000` `10` `10` `11`, which is `000101011`, 9 bits. Packed with the first bit in the lowest place, the first 8 bits `00010101` become the byte 168, and the last bit `1` becomes the byte 1. So the data part is the two bytes 168 and 1. The header goes in front of them. Work this out yourself before you run your program, then compare your encoded file with what you expected.
+A worked example for `aaabbc`. The lengths are a = 1, b = 2, c = 2. By the stage 4 rules the codes are a = `0`, b = `10`, c = `11`. The data bits for a a a b b c are `000` `10` `10` `11`, which is `000101011`, 9 bits. Packed with the first bit in the lowest place, the first 8 bits `00010101` become the byte 168, and the last bit `1` becomes the byte 1. Work out the two data bytes yourself, put the header in front of them, and compare with your encoded file.
 
 Edge cases:
 
@@ -67,6 +67,10 @@ For each of 14 files the test first runs `huff-encode` and checks the size of th
 - Reading the file in text mode.
 - Using the dictionary or tree directly as text in the header, which blows the size limit.
 
+## How real tools do it
+
+A real format must store enough to rebuild the codes, and the size of that storage matters most for small files. zlib checks, for each block, whether the stored, fixed or dynamic layout is the smallest, so a tiny input is never made bigger than it needs to be. Your fixed header of 260 bytes is simple, but it is a poor deal for small inputs. DEFLATE solves this by sending the code lengths in a compressed form, which stage 9 builds.
+
 ## Explain it back
 
-What does the decoder need to know that it cannot work out from the packed bits alone, and where in your file did you put it?
+What does the decoder need to know that it cannot work out from the packed bits alone, and where in your file did you put it? How would your header change if the file were only 20 bytes long?

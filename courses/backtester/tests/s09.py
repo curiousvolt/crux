@@ -74,7 +74,7 @@ def check(ctx, index, label, bars, horizon):
         if got_d != want_d or got_ex != want_ex:
             hint = ""
             if got_d == want_d and t + horizon - 1 >= 0 and got_ex == bars[t + horizon - 1][0]:
-                hint = " Exit bar must be t+H (not t+H-1)."
+                hint = " The exit bar does not match the holding horizon."
             raise Fail(
                 f"`{ran}` printed wrong dates on line {line_no} for {label}: "
                 f"expected `{want_d} {want_ex}`, got `{got_d} {got_ex}`.{hint}",
@@ -87,9 +87,9 @@ def check(ctx, index, label, bars, horizon):
             close_entry_ret = bars[t + horizon][4] / bars[t][4] - 1.0
             off_exit_ret = bars[t + horizon - 1][4] / bars[t + 1][1] - 1.0
             if abs(got_ret - close_entry_ret) <= TOL:
-                hint = " Entry must be next bar's OPEN o[t+1], not decision bar's close c[t]."
+                hint = " The entry price does not match the fill rule for the decision bar."
             elif abs(got_ret - off_exit_ret) <= TOL:
-                hint = " Exit must be c[t+H], not c[t+H-1]."
+                hint = " The exit price does not match the expected exit bar."
             raise Fail(
                 f"`{ran}` printed ret {got_ret:.6f} on line {line_no} ({got_d}) for {label}, "
                 f"expected {want_ret:.6f}.{hint}",
@@ -100,12 +100,30 @@ def check(ctx, index, label, bars, horizon):
         if got_up != want_up:
             hint = ""
             if want_ret == 0.0 and got_up == 1:
-                hint = " Zero return must have up=0 (up is 1 if ret > 0 else 0)."
+                hint = " A zero return is labelled as up."
             raise Fail(
                 f"`{ran}` printed up={got_up} on line {line_no} ({got_d}) for {label}, "
                 f"expected up={want_up} (ret={want_ret:.6f}).{hint}",
                 cut_lines(want_lines),
                 cut_lines(lines),
+            )
+
+    # Invariant: a label must depend only on bars up to its own exit. Labelling a shorter prefix of the
+    # same bars must print exactly the first rows of the full output, because those labels are unchanged.
+    cut = horizon + 1
+    if len(bars) - cut > horizon + 1:
+        prefix_path = ctx.write(f"bars_prefix_{index}.csv", format_bars_csv(bars[:-cut]).encode("utf-8"))
+        prefix_lines = ctx.run("labels", prefix_path, str(horizon), about=f"{label} (shorter prefix)").lines()
+        if prefix_lines != lines[: len(prefix_lines)] or len(prefix_lines) > len(lines):
+            first_diff = next(
+                (i for i, (a, b) in enumerate(zip(prefix_lines, lines)) if a != b),
+                min(len(prefix_lines), len(lines)),
+            )
+            raise Fail(
+                f"`labels` gives different labels for {label} depending on how many bars follow: "
+                f"row {first_diff + 1} changes when the last {cut} bars are removed.",
+                f"row {first_diff + 1} the same as in the full run",
+                cut_lines(prefix_lines),
             )
 
 
@@ -132,7 +150,7 @@ def run(ctx):
     worked_bars = [
         ("2024-01-02", 100.00, 103.00, 99.00, 101.00, 1000),
         ("2024-01-03", 100.00, 106.00, 99.00, 104.00, 1000),
-        ("2024-01-04", 105.00, 108.00, 104.00, 105.00, 1000),
+        ("2024-01-04", 105.00, 108.00, 104.00, 106.00, 1000),
         ("2024-01-05", 104.00, 107.00, 100.00, 105.00, 1000),
         ("2024-01-08", 106.00, 106.00, 98.00, 98.80, 1000),
     ]

@@ -1,6 +1,6 @@
 ## What you are building
 
-Before a model can predict future returns, it needs input features computed from past prices. The easiest way to ruin a backtest is to let a feature peek even one bar ahead — through a centered moving average, a full-series standard deviation, or a shifted return column. In this stage you compute four strictly **causal** (past-only) rolling features from price bars and verify that deleting future bars never changes earlier rows.
+Before a model can predict future returns, it needs input features computed from past prices. The easiest way to ruin a backtest is to let a feature peek even one bar ahead, through a centered moving average, a full-series standard deviation, or a shifted return column. In this stage you compute four strictly **causal** (past-only) rolling features from price bars and verify that deleting future bars never changes earlier rows.
 
 ## The idea
 
@@ -29,7 +29,7 @@ For every bar `t >= 10`, compute:
 
 Notice why the first output bar is `t = 10` (the 11th bar): `ret1[t - 9]` at `t = 10` is `ret1[1] = c[1] / c[0] - 1`, which needs bar `0`. If `BARS` has fewer than 11 bars, no bar has 10 trailing returns, so print nothing.
 
-You can write this using only the Python standard library (`statistics.stdev` and `statistics.fmean`), or use NumPy or pandas if you prefer — just make sure every rolling window is trailing and no call looks into the future.
+You can write this using only the Python standard library (`statistics.stdev` and `statistics.fmean`), or use NumPy or pandas if you prefer, just make sure every rolling window is trailing and no call looks into the future.
 
 ## Your task
 
@@ -91,6 +91,10 @@ The test checks exact dates, exact line counts, exact 6-decimal formatting (with
 - Using 9 bars (`t - 8 .. t`) or 11 bars (`t - 10 .. t`) instead of the exact 10 bars `t - 9 .. t` (note `returns[t - 9 : t + 1]` in Python slicing).
 - Starting output at `t = 9` (the 10th bar), where only 9 prior returns exist.
 - Printing `-0.000000` for `vol10` or zero-change bars.
+
+## How real systems do it
+
+Production feature pipelines are built so that each row uses only the data that was known at its time, often with as-of joins that take the latest value before a timestamp. The truncation test in this stage applies the same rule: a feature at bar t must not change when later bars are removed. Pandas rolling windows are trailing by default, which matches this rule, while a centred window or a full-sample mean silently breaks it. The trade-off is that point-in-time correctness costs extra storage and care, and most feature leaks come from one careless window.
 
 ## Explain it back
 

@@ -24,10 +24,7 @@ You do not need the transformer paper to write these. Each kernel is a short for
 
 The numbers in a layer can grow large or tiny. **RMSNorm** (root mean square normalisation) rescales a vector so that its typical size is 1, then multiplies each element by a learned weight:
 
-```
-scale = 1 / sqrt( (x[0]^2 + x[1]^2 + ... + x[n-1]^2) / n + eps )
-out[k] = x[k] * scale * w[k]
-```
+The scale is 1 divided by the square root of (the mean of the squares of the values of `x`, plus `eps`). Each output is `out[k] = x[k] * scale * w[k]`.
 
 `eps` is a tiny number (the model uses `1e-6`) that keeps you from dividing by zero. Worked example with `x = [3, 4]`, `w = [1, 1]` and `eps = 0`: the mean of the squares is `(9 + 16) / 2 = 12.5`, its square root is `3.5355`, so the result is `[0.8485, 1.1314]`. The function is allowed to be called with `out == x` (in place), so compute `scale` completely before you write anything. The paper is "Root Mean Square Layer Normalization" (Zhang and Sennrich); you do not need to read it to write this.
 
@@ -45,15 +42,7 @@ The trap is size. `exp(1000)` is infinity in a `float`, and infinity divided by 
 
 The model must know where in the text each token is. **Rotary embedding** (RoPE, from the RoFormer paper) does this by *rotating* pairs of numbers inside the query and key vectors by an angle that depends on the position `pos`.
 
-A vector of `head_dim` numbers (128 in this model) is treated as `head_dim / 2` pairs. In the layout Qwen uses (called **NeoX** pairing), element `k` is paired with element `k + head_dim/2`, not with its neighbour `k + 1`. For each `k` from 0 to `head_dim/2 - 1`:
-
-```
-freq  = theta ^ ( -2k / head_dim )          // theta is 1,000,000 in this model
-angle = pos * freq
-a = x[k];  b = x[k + head_dim/2]
-x[k]              = a * cos(angle) - b * sin(angle)
-x[k + head_dim/2] = a * sin(angle) + b * cos(angle)
-```
+A vector of `head_dim` numbers (128 in this model) is treated as `head_dim / 2` pairs. In the layout Qwen uses (called NeoX pairing), element `k` is paired with element `k + head_dim/2`, not with its neighbour. For each `k` from 0 to `head_dim/2 - 1`, the angle is `pos` times `theta` to the power of `(-2k / head_dim)`. Compute the angle, and the cosine and sine, in `double`. Then rotate the pair `(a, b)` = `(x[k], x[k + head_dim/2])` by that angle.
 
 This is the usual rotation of a point `(a, b)` by `angle`. Pair 0 turns fastest (`freq = 1`), the last pair turns very slowly. Small example: `head_dim = 4`, `theta = 10000`, `pos = 1`. The pairs are `(x[0], x[2])` with `freq = 1`, and `(x[1], x[3])` with `freq = 0.01`. Take `x = [1, 0, 0, 0]`: pair 0 is `(1, 0)`, rotated by 1 radian, which gives `(cos 1, sin 1) = (0.5403, 0.8415)`. The result is `[0.5403, 0, 0.8415, 0]`. At `pos = 0` the angle is 0 and nothing changes.
 
@@ -61,23 +50,13 @@ Use `double` for the angle (`pos * freq`) and for `cos` and `sin`: with `pos` of
 
 ### The matrix-vector product, and Q8_0
 
-`matvec` computes `out[r] = sum over c of W[r][c] * x[c]`, for `r` in `0..rows-1`. `W` is stored as Q8_0 blocks (stage 2): row `r` is `cols / 32` blocks starting at `w + r * (cols / 32)`. Weight `c` of row `r` is `d * qs[i]` for block `b = c / 32`, `i = c % 32`. So a block's contribution to the sum is
-
-```
-d * ( qs[0]*x[b*32+0] + qs[1]*x[b*32+1] + ... + qs[31]*x[b*32+31] )
-```
+`matvec` computes `out[r] = sum over c of W[r][c] * x[c]`, for `r` in `0..rows-1`. `W` is stored as Q8_0 blocks (stage 2): row `r` is `cols / 32` blocks starting at `w + r * (cols / 32)`. Weight `c` of row `r` is `d * qs[i]` for block `b = c / 32`, `i = c % 32`. So a block's contribution is the block's scale `d` times the sum, over the 32 values of the block, of each `qs[i]` times `x[b*32 + i]`.
 
 You multiply the scale only once per block, outside the sum of 32 products. That is the plain float version, and it is correct.
 
 Now the part that makes it fast later. llama.cpp does not multiply `x` as floats. It first rounds `x` to 8 bits too, block by block:
 
-```
-amax = largest |x[i]| in the block of 32
-d_x  = amax / 127
-q[i] = round( x[i] / d_x )          // an integer from -127 to 127
-```
-
-and then multiplies integers: `d_w * d_x * (qs_w[0]*q[0] + ... + qs_w[31]*q[31])`. Integer multiplication is much cheaper, and in stage 7 the processor does 32 of them in one instruction. The price is rounding: each `x[i]` is wrong by at most `d_x / 2 = amax / 254`.
+Each block of 32 values of `x` gets its own scale `d_x = amax / 127`, where `amax` is the largest absolute value in that block. Each value becomes the nearest integer `q[i]` to `x[i] / d_x`, which lies between -127 and 127. Then the row multiplies integers, `d_w * d_x * (qs_w[0]*q[0] + ... + qs_w[31]*q[31])`, and then multiplies integers: `d_w * d_x * (qs_w[0]*q[0] + ... + qs_w[31]*q[31])`. Integer multiplication is much cheaper, and in stage 7 the processor does 32 of them in one instruction. The price is rounding: each `x[i]` is wrong by at most `d_x / 2 = amax / 254`.
 
 The test allows for it. For each row, the allowed error is
 
@@ -107,7 +86,7 @@ The test builds a small program that includes `llm.hpp` and calls your functions
 - `half_to_float`: 11 chosen bit patterns (including `0x0001`, `0x03FF`, `0x0400`, `0x7C00`, `0xFC00`) and 20 random ones. The result must equal the exact value.
 - `silu`: 9 inputs from `-100` to `20`, error at most `1e-6 + 1e-5 * |value|`.
 - `rmsnorm`: sizes 8, 1024, 128 and 64, with different input sizes and `eps`, each twice (separate output, and `out == x`). The error is at most `1e-4` times the largest output.
-- `softmax`: sizes 1 to 300, including numbers around 1000 and around -1000. Error at most `1e-6` for each element.
+- `softmax`: sizes 1, 5, 16 and 300, including numbers between 990 and 1010 and between -1010 and -990. Error at most `1e-6` for each element.
 - `rope`: head dimensions 8, 128 and 64, positions 0 to 4000, `theta` 10000 or 1e6. Error at most `2e-3` per element.
 - `matvec`: shapes 1x32, 3x64, 17x256, 64x1024 and 5x3072, with random scales (including 0 and a negative one) and random inputs of different sizes. The error limit is the formula above.
 
@@ -124,6 +103,12 @@ A failure names the function and the case, and shows your numbers. A crash (an i
 - In `matvec`, using the raw 16 bits of `d` as a number instead of converting it with `half_to_float`, or applying one block's scale to another block.
 - Stepping through the blocks of a row with the wrong stride: row `r` starts at `w + r * (cols / 32)`.
 
+## How real engines do it
+
+Real engines compute these same kernels, but with extra care for speed. llama.cpp also rounds the input to 8 bits per block, as you do. The trade-off is that a fused kernel is harder to read and to test one piece at a time, which is why the course tests each kernel alone.
+
 ## Explain it back
 
 Why does softmax give the same answer when you subtract the maximum, and why does the first version break on large numbers? Which element is paired with element 5 in a 128-wide RoPE, and why does position 0 leave the vector unchanged? In `matvec`, why does the scale `d` go outside the sum of 32 products? How much can rounding `x` to 8 bits change one term, and where in the test's formula does that appear?
+
+Why does softmax subtract the largest value first, and why does that not change the answer? Which step in this stage would you fuse with another step if you cared most about speed?

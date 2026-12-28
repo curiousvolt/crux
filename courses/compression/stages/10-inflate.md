@@ -31,7 +31,7 @@ Fixed blocks use the lengths from stage 7, with one detail: build the fixed dist
 
 ### Decoding Huffman codes
 
-Build the code from lengths exactly as in stage 4. To decode, read one bit at a time and put each new bit at the **bottom** of the code so far, so the first bit read ends up as the highest bit. After each bit, check whether a code of that length equals what you have. The first match is the symbol. A dictionary keyed by length and value, or counts per length, both work. This is fast enough: 100 KB decodes in well under a second.
+Build the code from lengths exactly as in stage 4. To decode, read one bit at a time and put each new bit at the **bottom** of the code so far, so the first bit read ends up as the highest bit. How will you know when the bits read so far form a complete code, and what should happen if none ever does? A correct decoder handles 100 KB in well under a second.
 
 Other things to look up in RFC 1951 and in `puff.c`, a short readable decoder by the author of zlib, listed under Reading:
 
@@ -81,6 +81,10 @@ Four groups. Tiny streams built by hand: a stored block, an empty fixed block, a
 - Reading Huffman bits in the wrong order.
 - Ignoring that code length repeat 16 uses the previous length.
 
+## How real tools do it
+
+Real decoders such as zlib's inflate read Huffman codes with lookup tables, so they decode several bits at a time instead of one. They check every field, because the input may come from anywhere: a bad length or distance must stop the decoder, not crash it or read past the end of the buffer. Decoding one bit at a time, as in this stage, is slower but easy to check against the rules. Decoders that run on untrusted data are a common target for attack, which is why the error checks matter more than speed here.
+
 ## Explain it back
 
-Why must an overlapping copy be done one byte at a time? What does your program do when the data ends in the middle of a Huffman code?
+Why must an overlapping copy be done one byte at a time? What does your program do when the data ends in the middle of a Huffman code? Why would a fast decoder need more error checks than a slow one?

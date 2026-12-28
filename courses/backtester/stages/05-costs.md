@@ -135,6 +135,10 @@ The test checks the worked example, an empty `ORDERS` file, zero costs, each cos
 - Rounding `fill_price` to 4 decimals or `commission` to 2 decimals before updating `cash`.
 - Dividing basis points by `100` (percent) instead of `10000` (basis points).
 
+## How real systems do it
+
+Desks split trading cost into the bid-ask spread (a buyer pays about half of it), slippage (the price moving while the order works) and commission or fees. Market impact grows with order size, so large orders are often priced with a square-root impact model, while fixed basis point costs are common in quick research. Cost assumptions are one of the biggest sources of error in backtests, because a strategy that trades often can lose its whole edge to a small change in cost. Execution teams compare their own fills with these assumptions and update them over time.
+
 ## Explain it back
 
 In your own words: why does a buy order divide the bid-ask spread by two, and why would multiplying by `1 + impact` on a sell order make a backtest lie?

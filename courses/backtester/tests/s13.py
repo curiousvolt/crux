@@ -105,7 +105,7 @@ def check(ctx, index, label, bars, signals_list, max_pos, cost_bps):
         if abs(gtr - wtr) > TOL:
             hint = ""
             if abs(gtr - abs(ww)) <= TOL:
-                hint = " Turnover must be abs(weight - previous_weight), not abs(weight)."
+                hint = " Turnover is charged on the full weight rather than on the change in weight."
             raise Fail(
                 f"`{ran}` printed turnover {gtr:.6f} on line {i} ({gd}) for {label}, "
                 f"expected {wtr:.6f}.{hint}",
@@ -118,9 +118,9 @@ def check(ctx, index, label, bars, signals_list, max_pos, cost_bps):
             no_cost_net = ww * (bars[t + 2][1] / bars[t + 1][1] - 1.0)
             same_bar_net = ww * (bars[t + 1][1] / bars[t][1] - 1.0) - (cost_bps / 10000.0) * wtr
             if cost_bps > 0 and abs(gnet - no_cost_net) <= TOL:
-                hint = " Did you forget to subtract COST/10000 * turnover?"
+                hint = " Net return equals gross return: no cost was deducted."
             elif abs(gnet - same_bar_net) <= TOL:
-                hint = " Return must be o[t+2]/o[t+1] - 1 (not o[t+1]/o[t] - 1)."
+                hint = " The return earned starts before the order could be filled."
             raise Fail(
                 f"`{ran}` printed net {gnet:.6f} on line {i} ({gd}) for {label}, "
                 f"expected {wnet:.6f}.{hint}",
@@ -143,7 +143,7 @@ def check(ctx, index, label, bars, signals_list, max_pos, cost_bps):
         hint = ""
         sum_ret = sum(r[3] for r in want_rows)
         if abs(got_ret - sum_ret) <= TOL:
-            hint = " total_return must be compounded: product of (1 + net) minus 1, not the sum of net."
+            hint = " total_return does not match the compounded product of the net returns."
         raise Fail(
             f"`{ran}` printed total_return {got_ret:.6f} for {label}, expected {want_ret:.6f}.{hint}",
             want_lines[-2],
@@ -177,9 +177,9 @@ def run(ctx):
 
     worked_bars = [
         ("2024-01-02", 100.00, 103.00, 99.00, 101.00, 1000),
-        ("2024-01-03", 100.00, 105.00, 99.00, 104.00, 1000),
+        ("2024-01-03", 101.00, 105.00, 99.00, 104.00, 1000),
         ("2024-01-04", 110.00, 112.00, 108.00, 109.00, 1000),
-        ("2024-01-05", 104.50, 107.00, 103.00, 105.00, 1000),
+        ("2024-01-05", 103.20, 107.00, 103.00, 105.00, 1000),
         ("2024-01-08", 106.59, 109.00, 104.00, 108.00, 1000),
     ]
     worked_signals = [
@@ -204,7 +204,7 @@ def run(ctx):
     rng.shuffle(rand_signals)
 
     cases = [
-        ("the worked example (5 bars, unsorted signals, missing bar, MAXPOS=0.8, COST=25)", worked_bars, worked_signals, 0.8, 25.0),
+        ("a small example (5 bars, unsorted signals, missing bar, MAXPOS=0.8, COST=25)", worked_bars, worked_signals, 0.8, 25.0),
         ("empty BARS (prints 0 total_return and 0 total_turnover)", [], [], 1.0, 10.0),
         ("too few bars (n=2, prints 0 totals)", worked_bars[:2], [("2024-01-02", 0.9)], 1.0, 10.0),
         ("empty SIGNALS file (stays flat)", worked_bars, [], 1.0, 15.0),

@@ -87,6 +87,10 @@ The test gives your command rates, tables, calls files and several batch sizes, 
 - Guessing a value for a batch size that is not in the table.
 - Dividing by zero for an empty calls file.
 
+## How real systems do it
+
+Production servers batch requests continuously, so the batch size changes from one step to the next, while this stage uses one fixed number. The paper reports that the decode cost per token falls sharply as the batch grows, and that aggregate decode throughput levels off near 2,000 tokens per second. Batching helps decode only. Prefill and the KV-context term do not share, so at large batch sizes more of the energy goes to reading prompts and looking back. A bigger batch saves energy per token, but each request may wait longer for its turn.
+
 ## Explain it back
 
 At B = 64 the context share is 16.6 percent, up from 1.5, although the context energy did not change. Explain how a part can grow its share without growing in joules.

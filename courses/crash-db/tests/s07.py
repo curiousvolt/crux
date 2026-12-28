@@ -38,6 +38,10 @@ def one_cluster(ctx, nid, ids, elections):
         if used < 10:
             p.bad(f"The member started an election after only {used} ticks. It must wait at least 10 ticks without "
                   "hearing a leader.", "no vote_request before tick 10", f"vote_request after {used} ticks")
+        if used > 20:
+            p.bad(f"The member started an election only after {used} ticks. The waiting time is a random whole number "
+                  "from 10 to 20 ticks, so the election must start by tick 20.", "vote_request by tick 20",
+                  f"vote_request at tick {used}")
         seen.append(used)
         if kit.sends(outs) and any(o["type"] == "send" and o["body"].get("kind") != "vote_request" for o in outs):
             p.bad("Only vote_requests are sent when an election starts.")

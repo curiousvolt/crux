@@ -8,7 +8,7 @@ Stages 7 and 8 stay as they are.
 
 A candidate wins when it has votes from a **majority** of the cluster, counting its own. For 3 members a majority is 2. For 5 it is 3. In general it is the cluster size divided by 2, rounded down, plus 1. A majority matters because two majorities of the same group always share at least one member. That one member has voted only once in the term, so two candidates cannot both win the same term.
 
-Count carefully: a vote counts only if it is a `vote_reply` with `"granted": true` **and** your current term. Each voter counts once, so a repeated reply must not add up twice. Your own vote is already one.
+Count carefully: a vote counts only if it is a `vote_reply` with `"granted": true` **and** the current term. Each voter counts once, so a repeated reply must not add up twice. Your own vote is already one.
 
 When the count reaches a majority, the candidate becomes the leader and sends an `append_request` to every other member at once. This message has two jobs. It carries log entries (none yet, so the list is empty) and it also says "the leader is alive". A message with no entries sent only for the second reason is called a **heartbeat**. As long as followers get one in time, their election timers are reset and they stay quiet. If heartbeats stop, a follower times out and holds a new election.
 
@@ -43,14 +43,14 @@ When the term is current or higher, the message is valid. The follower follows t
 
 Make a candidate able to win, and a leader able to lead.
 
-1. Keep a set of the voters that said yes to your current election. Start it with yourself.
-2. On a `vote_reply` that is granted and has your current term, while you are a candidate, add the sender. If you now have a majority, become `leader`: set `leader` to your own id, and send an `append_request` to every other member at once.
-3. The `append_request` body is `{"kind": "append_request", "term": YOURTERM, "leader": YOURID, "prev_index": 0, "prev_term": 0, "entries": [], "commit": 0}`. The log is still empty. Leave the zeros as they are for now; you will give them meaning in stage 10 and stage 11.
-4. A leader sends append_requests to all others at least every 3 ticks. Count from the last time you sent them. A leader never starts an election.
-5. On an `append_request` with a term lower than yours, answer `append_reply` with `"ok": false, "match": 0` and your own (higher) term. Change nothing else.
-6. On an `append_request` with your term or a higher one: take the term (stage 8's rule already does this), become a follower of `body.leader`, restart your election timer with a new random value from 10 to 20, and answer `"ok": true, "match": 0`. Every `append_reply` carries your own term, after the update. A candidate that gets an `append_request` from the leader of its own term gives up and follows.
+1. The candidate keeps the set of members that said yes in its current election. It starts with itself.
+2. A granted `vote_reply` of the current term, received while the member is a candidate, adds its sender to that set. When the set reaches a majority, the member becomes `leader`, sets `leader` to its own id, and sends an `append_request` to every other member at once.
+3. The `append_request` body is `{"kind": "append_request", "term": YOURTERM, "leader": YOURID, "prev_index": 0, "prev_term": 0, "entries": [], "commit": 0}`. The log is still empty, so the zeros stay for now. Stages 10 and 11 give them meaning.
+4. A leader sends append_requests to all others at least every 3 ticks, counted from the last time it sent them. A leader never starts an election.
+5. An `append_request` with a term lower than the member's own gets `append_reply` with `"ok": false, "match": 0` and the member's own (higher) term. Nothing else changes.
+6. An `append_request` with the member's term or a higher one makes the member follow `body.leader` (as a candidate or follower), restarts its waiting time with a new random value from 10 to 20, and gets `"ok": true, "match": 0`. Every `append_reply` carries the member's own term, after any update. A candidate that gets an `append_request` from the leader of its own term gives up and follows.
 7. `status` shows `leader` as the known leader of the current term, or `null`. A new term starts with `null` until a valid append_request shows who leads.
-8. A leader that sees a higher term in any message steps down, as in stage 8, and restarts its election timer.
+8. A leader that sees a higher term in any message steps down, as in stage 8, and restarts its waiting time.
 
 `cluster.py` is given to you. It is not part of the tests. It starts three of your members as real programs, sends them a tick every 20 milliseconds, and passes their messages along. Start it in the folder with your `main.py`:
 
@@ -93,6 +93,10 @@ The test connects three members through a simulated network that it controls, ti
 - Not resetting the election timer on a valid append_request. The follower then starts a needless election.
 - Not answering an old-term append_request.
 
+## How real systems do it
+
+Real Raft clusters send heartbeats far more often than the election timeout, so a healthy leader never looks dead. A leader that is cut off from the others can still get its term raised by a rejoining member, and a common refinement is a pre-vote step that checks whether an election could win before the term is raised. Ongaro's PhD thesis describes this pre-vote and a check-quorum rule, under which a leader steps down when it can no longer reach a majority. This course does not add them, so a member that was cut off can force a healthy leader to step down when it returns.
+
 ## Explain it back
 
-Why can two candidates not both win in the same term? What does a heartbeat prevent?
+Why can two candidates not both win in the same term? What does a heartbeat prevent? In this stage a member that returns with a much higher term makes the leader step down. Why is that safe, and what does a pre-vote step change about it?

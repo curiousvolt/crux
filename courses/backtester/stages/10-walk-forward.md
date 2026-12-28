@@ -6,7 +6,7 @@ Even with causal features (stage 8) and realistic labels (stage 9), random k-fol
 
 ### Why simple time splits still leak
 
-Suppose you train on bars `0 .. 9` and test on bars `10 .. 14`, with label horizon `H = 3`. Sample `i = 9` has its label decided by `c[9 + 3] = c[12]` — which lies **inside** the test window! Even sample `i = 8` uses `c[11]`. Training on those overlapping labels lets the model indirectly memorize prices from the future test fold.
+Suppose you train on bars `0 .. 9` and test on bars `10 .. 14`, with label horizon `H = 3`. Sample `i = 9` has its label decided by `c[9 + 3] = c[12]`, which lies **inside** the test window! Even sample `i = 8` uses `c[11]`. Training on those overlapping labels lets the model indirectly memorize prices from the future test fold.
 
 Removing every training sample whose label overlaps the test period is called **purging**. Adding an optional extra safety buffer of `GAP` bars after the purge further reduces serial correlation between the end of training and the start of testing.
 
@@ -25,7 +25,7 @@ Let `n` be the number of bars in `BARS`, indexed `0 .. n - 1`. With horizon `H >
   ```
   i + H + GAP <= s
   ```
-  Because sample `i`'s exit close is `c[i + H]`, this guarantees its label is already known — with `GAP` spare bars — at the close of the first test bar `s`.
+  Because sample `i`'s exit close is `c[i + H]`, this guarantees its label is already known, with `GAP` spare bars, at the close of the first test bar `s`.
 - Equivalently, the highest eligible training index is `max_train = s - H - GAP`.
   - If `max_train < 0`, no training sample is eligible: **skip fold `k`**, but keep the fold numbering (`k` still increments for the next fold).
   - Otherwise, **training** uses the **last `TRAIN`** eligible samples (`max(0, max_train - TRAIN + 1) .. max_train`), or all eligible samples if fewer than `TRAIN` exist.
@@ -52,7 +52,7 @@ where the last four fields are the **bar dates** (decision dates, not exit dates
 
 If no fold has both a test sample and at least one eligible training sample, print nothing and exit with code 0.
 
-You may use the Python standard library, NumPy, or pandas — as long as the exact index bounds match the rules above and no future information leaks into training.
+You may use the Python standard library, NumPy, or pandas, as long as the exact index bounds match the rules above and no future information leaks into training.
 
 ### Worked example
 
@@ -105,6 +105,10 @@ The test checks exact fold numbers and exact dates for every line. Scenarios inc
 - Using `< s` instead of `<= s` in the eligibility inequality `i + H + GAP <= s`.
 - Letting the test window extend past the last labelled sample `n - 1 - H` into the final `H` unlabelled bars.
 - Using calendar days instead of bar indices when computing `s`, `max_train`, or `test_end`.
+
+## How real systems do it
+
+scikit-learn's TimeSeriesSplit has a gap parameter that excludes samples between the end of the training set and the test set, which is the same idea as GAP here. Its training set grows with each fold by default, which is an expanding window, and max_train_size can cap it to a rolling window. The purging and embargo rules in Lopez de Prado's book go further, removing training samples whose labels overlap the test period, which a plain gap does not do when labels look several bars ahead. The trade-off is data volume against how quickly the model adapts when the market changes.
 
 ## Explain it back
 

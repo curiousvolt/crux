@@ -53,14 +53,14 @@ A `status` now gives `"role": "follower", "term": 2, "leader": null`.
 
 ## Your task
 
-Handle `{"type": "message", "from": N, "body": {...}}` lines.
+Handle `{"type": "message", "from": N, "body": {...}}` lines. The reply format is `{"type": "send", "to": FROM, "body": {"kind": "vote_reply", "term": YOURTERM, "granted": true or false}}`, where `YOURTERM` is the member's term after the first rule below.
 
-1. First, for any message: if `body.term` is higher than your term, set your term to it, forget your vote, and become a follower with no known leader. Do this before anything else.
-2. For `"kind": "vote_request"`, reply to the sender with `{"type": "send", "to": FROM, "body": {"kind": "vote_reply", "term": YOURTERM, "granted": true or false}}`. `YOURTERM` is your term after step 1.
-3. Grant only if all three are true: the request's term equals your term, after step 1 has raised yours if it was lower (a lower request term is refused), you have not voted for someone else in this term, and the candidate's log is at least as up to date as yours.
-4. When you grant, remember the vote and restart your election timer with a new random timeout from 10 to 20. A repeated request from the candidate you already voted for is granted again.
+1. Any message is looked at first for its term. If `body.term` is higher than the member's term, the member takes that term, forgets its vote, and becomes a follower with no known leader.
+2. Every `vote_request` gets a `vote_reply`, yes or no.
+3. A vote is granted only when all of these hold: the request's term is the member's current term, the member has not voted for someone else in this term, and the candidate's log is at least as up to date as the member's.
+4. When a vote is granted, the vote is remembered and the waiting time starts again with a new random value from 10 to 20. A repeated request from the candidate already chosen is granted again.
 5. A member that has started its own election has voted for itself, so it refuses others in that term.
-6. Always answer a vote request, yes or no. Other kinds of message you can ignore for now, after step 1.
+6. Other kinds of message can be ignored for now, after the first rule.
 
 ## How it is tested
 
@@ -75,6 +75,10 @@ The test sends vote requests and checks each reply: the grant, the term in the r
 - Answering a refused request with nothing. A reply is always needed.
 - Not restarting the timer on a grant, so the member stands up itself too soon.
 
+## How real systems do it
+
+The rule that a node votes once per term is what stops two leaders from being elected in the same term. The rule about the log is what stops a member that missed committed entries from becoming leader and erasing them. Raft's paper calls this the election restriction. Real systems add the same two checks to every election, so a faulty or lagging member cannot lead. The cost is that a member with stale data cannot win, even if it is the only one still alive, which is the right choice when safety matters more than speed.
+
 ## Explain it back
 
-What goes wrong if a member votes twice in one term? What goes wrong if it votes for a candidate with a shorter log?
+What goes wrong if a member votes twice in one term? What goes wrong if it votes for a candidate with a shorter log? Why does the rule about the log protect committed data, and what would a real cluster lose without it?

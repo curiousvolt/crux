@@ -127,7 +127,7 @@ def run(ctx):
         if signal_line != "signal no":
             raise Fail(
                 f"`{ran}` printed `{signal_line}` for {label}, expected `signal no`. "
-                "Are you measuring accuracy on the training data instead of 5 held-out contiguous blocks?",
+                "The accuracy was measured on data the model was not held out from.",
                 "signal no",
                 signal_line,
             )

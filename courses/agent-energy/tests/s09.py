@@ -280,18 +280,6 @@ def go_nocheck(ctx, args, about):
     return ran, ctx.run(*args, check=False, about=about)
 
 
-RECIPE = {
-    "single": "single: one loop of steps + 1 calls.",
-    "parallel": "parallel: N separate loops (each starts with a fresh, empty cache), then ONE all-new call with prompt "
-                "`prompt + N*answer_tokens` and completion `answer_tokens` that combines the answers.",
-    "manager": "manager: R rounds, each is one manager call (completion N*M) followed by N workers that each run a loop "
-               "with prompt `prompt + M`; the manager's prompt grows by N*M + N*answer_tokens per round; then one final "
-               "manager call with completion `answer_tokens`.",
-    "debate": "debate: N agents, each a loop with prompt `prompt` and answer M, then R more calls in the same conversation "
-              "whose prompt grows by N*M each time; then one all-new call with prompt `prompt + N*M` and completion `answer_tokens`.",
-}
-
-
 def count_for(d, s):
     return len(design_split(d, s))
 
@@ -357,7 +345,6 @@ def run(ctx):
             parts.append(f"Calls that should be there but are not: {show(missing)}.")
         if extra:
             parts.append(f"Calls your program printed that should not be there: {show(extra)}.")
-        parts.append(RECIPE[d["topology"]])
         raise Fail(f"`{ran}` printed the wrong calls for {label}. " + " ".join(parts),
                    cut_lines(sorted(f"{a} {b} {c_}" for a, b, c_ in want), 14), cut_lines(lines, 14))
     bad = {"topology": "swarm", "agents": 2, "rounds": 1, "message": 50, "shape": shape(1)}

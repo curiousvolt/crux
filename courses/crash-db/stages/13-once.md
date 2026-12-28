@@ -47,12 +47,12 @@ This also holds after a leader change and after a restart. The table is not save
 
 ## Your task
 
-1. Keep a table in your store: for each `client`, the latest `seq` applied and its answer.
-2. When applying an entry, compare its `seq` with the table. A higher `seq` runs the operation and updates the table. An equal or lower `seq` does nothing to the data and returns the saved answer. Only one entry for a request ever changes data.
+1. Keep a table in the store: for each `client`, the latest `seq` applied and its answer.
+2. When an entry is applied, its `seq` is compared with the table. A higher `seq` runs the operation and updates the table. An equal or lower `seq` changes no data and returns the saved answer. Only one entry for a request ever changes data.
 3. Replies to waiting requests come from the apply step, as in stage 11, so a repeated try gets its own reply with its own `id`.
-4. Shortcut, optional: when a leader receives a request whose `client` and `seq` equal the table's latest, it replies at once with the saved answer, and adds no entry.
+4. Optional shortcut: when a leader receives a request whose `client` and `seq` equal the table's latest, it may reply at once with the saved answer, and add no entry.
 5. A repeat that reaches a member that is not the leader gets `ok` false with the leader, as for any request.
-6. A repeat of the client's latest request gets the first answer again, also after a leader change and after a restart. You need not handle an older `seq` than the latest, because a client has only one open.
+6. A repeat of the client's latest request gets the first answer again, also after a leader change and after a restart. An older `seq` than the latest never needs handling, because a client has only one request open.
 7. Everything from stages 7 to 12 stays true. In particular the answer to `GET` is still taken from the log.
 
 ## How it is tested
@@ -68,6 +68,10 @@ The test sends requests with `ADD`, which shows a double effect plainly, then re
 - Using `id` instead of `client` and `seq`. The `id` changes with each try.
 - Counting a repeat as a new request because it came from a different member.
 
+## How real systems do it
+
+Raft's paper gives each client a session with serial numbers, and the state machine keeps the last answer for each client, so a retried command runs once. The table is part of the state, so it must also be saved in snapshots, or a retry after a restart could run twice. The trade-off is memory: one entry per client grows without limit unless old sessions are removed. Real systems choose how long to keep a client's entry, and a client that returns after that point must start a new session.
+
 ## Explain it back
 
-Why is it not enough to check for repeats when the request arrives? Why is the table safe to keep in memory only, when it must still work after a restart?
+Why is it not enough to check for repeats when the request arrives? Why is the table safe to keep in memory only, when it must still work after a restart? What happens to the table when the log is snapshotted, and what would happen to a client that retries after its entry was removed?

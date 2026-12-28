@@ -49,21 +49,11 @@ A "projection" is a matrix-vector product: `out[r]` is the dot product of row `r
 
 ### One layer, step by step
 
-Call the hidden state of the token `x` (1024 numbers). One layer does this, in this order:
+Call the hidden state of the token `x` (1024 numbers). One layer has two blocks, and each block adds its result to `x`.
 
-1. **Attention block**
-   1. `h = rmsnorm(x, attn_norm)`.
-   2. `q = Wq h` (2048 numbers), `k = Wk h` (1024), `v = Wv h` (1024).
-   3. **Qwen3-specific:** cut `q` into 16 heads of 128 and `k` into 8 heads of 128. Run RMSNorm on **each head separately**, with the 128-number weights `attn_q_norm` and `attn_k_norm` (the same weights for every head). `v` gets no norm.
-   4. **Rotary embedding** on every head of `q` and of `k`, at this token's position `pos` (0 for the first token of the prompt, 1 for the next, ...). Not on `v`.
-   5. Append `k` and `v` to this layer's cache.
-   6. `att = attention(q, cache)` from stage 8 (2048 numbers).
-   7. `x = x + Wo att`. This is the **residual**: the layer adds its result to what was already there instead of replacing it.
-2. **Feed-forward block**
-   1. `h = rmsnorm(x, ffn_norm)`.
-   2. `gate = Wgate h` and `up = Wup h` (3072 numbers each).
-   3. `m = silu(gate) * up`, element by element. (`silu(x) = x / (1 + e^-x)`.)
-   4. `x = x + Wdown m`.
+The attention block first normalises `x` with `attn_norm` (RMSNorm), giving `h`. Then it computes `q = Wq h` (2048 numbers), `k = Wk h` and `v = Wv h` (1024 numbers each). Qwen3 does one extra thing here: it cuts `q` into 16 heads of 128 and `k` into 8 heads of 128, and runs RMSNorm on each head separately, with the 128-number weights `attn_q_norm` and `attn_k_norm`. The same weights are used for every head. `v` gets no norm. The rotary embedding is then applied to every head of `q` and of `k`, at this token's position (0 for the first token of the prompt, 1 for the next, and so on). It is not applied to `v`. The layer appends `k` and `v` to its cache, runs `attention` from stage 8 to get 2048 numbers, and adds `Wo` applied to that result to `x`. This adding is the **residual**: the layer adds its result to what was already there instead of replacing it.
+
+The feed-forward block normalises `x` with `ffn_norm`, computes `gate = Wgate h` and `up = Wup h` (3072 numbers each), forms `m = silu(gate) * up` element by element, and adds `Wdown m` to `x`.
 
 Run this 28 times, each time with that layer's own weights, and `x` is the hidden state after 28 layers.
 
@@ -127,6 +117,12 @@ The reference solution gets 0.01 to 0.03 for the layers. A bug usually gives 0.3
 - **Swapped dims.** GGUF dims are `[columns, rows]`. `attn_q.weight` has 2048 rows. Treating it as 1024 rows gives garbage or a crash.
 - **Output format.** One number per line, nothing else on stdout.
 
+## How real engines do it
+
+Real engines run the same operations, but they often fuse small ones, for example the SiLU and the multiply, so that the intermediate vectors are never written to memory. Fusing saves memory traffic, which is the limit for decoding, but makes the code harder to read and to test one step at a time. Most engines also keep the attention and feed-forward weights in the quantized form you use, so that the memory read per token stays small.
+
 ## Explain it back
 
 Describe the steps of one Qwen3 layer in order, and say which of them add to the residual. What is different about the queries and keys in Qwen3 compared with a plain transformer, and what is rotated and what is not? Why does the exact answer differ from yours by 1 to 3 percent even when your code is correct? How was the expected answer made, and how close is it to the real bf16 model?
+
+Why does the residual form matter for a 28-layer model? What would happen to the signal if each layer replaced `x` instead of adding to it?

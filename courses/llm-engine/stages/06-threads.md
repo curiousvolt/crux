@@ -18,25 +18,18 @@ A **thread** is a path of execution inside your program. All the threads of a pr
 
 ### Why matvec splits so well
 
-Look at `out[r] = dot(row r of W, x)`. Every output element depends on `x` and on its own row, and on nothing else. Rows do not need each other's results. So give each thread a **range of rows**. With `rows` rows and `n` threads, thread `k` takes the rows from `k * chunk` to `min(rows, (k + 1) * chunk)`, where `chunk = ceil(rows / n)`. Each thread:
+Look at `out[r] = dot(row r of W, x)`. Every output element depends on `x` and on its own row, and on nothing else. Rows do not need each other's results. So give each thread a **range of rows**. The ranges must be contiguous and must together cover every row exactly once, and the last range must end at `rows`, even when `rows` is not divisible by the thread count. Each thread:
 
 - only **reads** `W` and `x`, which is safe from any number of threads, and
 - only **writes** `out[r]` for its own rows, so no two threads ever write the same memory.
 
-When no memory is written by two threads, you need no locks at all. And since each row is added up in the same order as in the single-thread version, the result is bit for bit the same. That is exactly what the test checks: `matvec` on the first matrix and on the output matrix, with 1 thread and with `n` threads, must agree to `1e-5` relative. If the numbers differ, two threads are probably writing the same elements, or the split leaves out rows.
+When no memory is written by two threads, you need no locks at all. And since each row is added up in the same order as in the single-thread version, the numbers come out the same as with one thread. That is exactly what the test checks: `matvec` on the first matrix and on the output matrix, with 1 thread and with `n` threads, must agree to `1e-5` relative. If the numbers differ, two threads are probably writing the same elements, or the split leaves out rows.
 
 ### A thread per call, or a pool?
 
 The simplest version creates `n - 1` threads inside each `matvec`, gives each a chunk, does the last chunk itself, and joins. It is correct, but each thread you start costs tens of microseconds, and one token makes 197 `matvec` calls. Later (stage 7) a whole 1024-by-1024 matrix takes about as long as starting a thread does, so this version would give no speed-up at all. Try it if you like, and measure.
 
-A **thread pool** starts the workers once and keeps them alive. The calling thread hands them a job, takes a share of the work itself, and waits until everyone is done. The shape is:
-
-```cpp
-// run fn(begin, end) over [0, n) split among the threads, and return when all are done
-void parallel_for(int n, const std::function<void(int, int)>& fn);
-```
-
-and `matvec` becomes: prepare what all threads share, then `parallel_for(rows, [&](int begin, int end) { for r in [begin, end): out[r] = dot(row r, x); })`.
+A **thread pool** starts the workers once and keeps them alive. The calling thread hands them a job, takes a share of the work itself, and waits until everyone is done. The pool needs one operation: run a function over ranges of the index range `[0, n)`, split among the threads, and return only when all ranges are done. `matvec` first prepares what all threads share, then runs that operation with a function that computes the rows of its range.
 
 Inside the pool, each worker repeats: wait for a job, run its chunk, say it is done. There are two usual ways to wait.
 
@@ -89,6 +82,12 @@ The message always shows both times and the speed-up, for example `... ms with 1
 - Not stopping the workers at the end of the program.
 - Passing a pointer to a temporary that is gone before the workers finish. The caller must stay in `parallel_for` until all are done.
 
+## How real engines do it
+
+llama.cpp keeps its worker threads alive between operations, as your pool does. Waking sleeping threads takes time, so an engine can keep them waiting for work. The cost is that idle workers use CPU time, so a program that waits for user input can waste power. Engines that run on a server trade this off the other way, because a busy server benefits more from low latency than from idle power.
+
 ## Explain it back
 
 Why do the rows of a matrix product need no locks, and why is the result with 8 threads exactly equal to the result with 1? What does a thread pool save compared with starting threads in every call? What is memory bandwidth, and why does it limit the speed-up of fast code on the whole model more than on one small matrix? What can go wrong if the program ends while workers are still waiting?
+
+Why does the speed-up from threads stop at two or three threads for the whole model, but not for one small matrix? What would you measure to tell the two causes apart?

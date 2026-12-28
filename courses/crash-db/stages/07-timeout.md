@@ -1,6 +1,6 @@
 ## What you are building
 
-Part 1 gave you a database that survives a crash on one machine. But one machine has a weak point: the machine itself. If its disk dies or it catches fire, the data is gone, and while it is down nobody can use the database. Part 2 fixes that with **three copies**, each on its own machine, that keep the same data and keep working when one of them dies.
+In part 1 you had one machine. Part 2 fixes its weak point: the machine itself. If its disk dies or it catches fire, the data is gone, and while it is down nobody can use the database. Part 2 uses **three copies**, each on its own machine, that keep the same data and keep working when one of them dies.
 
 The hard part is making the copies agree. If two copies accept different changes at the same time, they drift apart. The method you will build is called **Raft**. This stage is the first small piece: a copy that notices nobody is in charge and asks to be.
 
@@ -55,11 +55,11 @@ The gaps differ because the waiting time is **random**. If all members waited th
 Add the command `node ID IDS DIR` to `main.py`. IDS is a comma list such as `1,2,3` or `1,2,3,4,5`.
 
 1. Print `{"type": "ready"}`, flushed.
-2. Start as follower, term 0, no leader, with an empty log (`last_index` 0, `commit` 0).
-3. Pick a random whole number from 10 to 20 (`random.randint(10, 20)`). This is the **election timeout**, in ticks.
-4. On `{"type": "tick"}`: count one tick. When the count reaches the timeout, start an election: add 1 to the term, become `candidate`, vote for yourself, pick a new random timeout and restart the count, and send one `vote_request` to every other member.
-5. A `vote_request` is the line `{"type": "send", "to": N, "body": {"kind": "vote_request", "term": T, "candidate": MYID, "last_index": 0, "last_term": 0}}`. `T` is the new term. The last two fields describe your log: the number of your last entry and its term. Your log is empty until stage 10, so both are 0 for now; from stage 10 on, fill in the real values. The `to` is the other member's id.
-6. If nothing happens, the next election starts after another timeout, with a new term each time.
+2. A member starts as follower, in term 0, with no leader, with an empty log (`last_index` 0, `commit` 0).
+3. Each waiting time is a random whole number from 10 to 20 ticks, inclusive.
+4. Each tick counts one. When the count reaches the waiting time, an election starts: the term goes up by 1, the member becomes `candidate`, it votes for itself, a new random waiting time begins, and it sends one `vote_request` to every other member.
+5. A `vote_request` is the line `{"type": "send", "to": N, "body": {"kind": "vote_request", "term": T, "candidate": MYID, "last_index": 0, "last_term": 0}}`. `T` is the new term. The last two fields describe your log: the number of its last entry and that entry's term. Your log is empty until stage 10, so both are 0 for now. The `to` is the other member's id.
+6. If nothing happens, the next election starts after another waiting time, with a new term each time.
 7. `{"type": "status"}` prints `{"type": "status", "id": MYID, "role": ..., "term": ..., "leader": null, "last_index": 0, "commit": 0}`.
 8. `{"type": "client", "id": ..., ...}` is answered `{"type": "reply", "id": SAMEID, "ok": false, "leader": null}`. `ok` false means "ask someone else or try again".
 9. Print `{"type": "done"}` after every input line, also for `message` lines, which you ignore until stage 8.
@@ -72,10 +72,14 @@ The test starts your program as a single member, sends ticks one line at a time 
 
 - Using the real clock. Time only exists as ticks.
 - Starting the election outside 10 to 20 ticks.
-- Not choosing a new random timeout after each election.
+- Not choosing a new random waiting time after each election.
 - Forgetting `done`, or printing it before the results.
 - Forgetting to flush.
 
+## How real systems do it
+
+Raft's paper says that the election timeout must be much bigger than the time a message takes to reach all members, and that the random spread keeps two members from standing up at the same moment and splitting the vote. Real clusters tune these numbers for their own network. A short timeout gives fast failover but more needless elections, and a long one gives fewer elections but a longer outage. Random timeouts are the simplest way to make ties rare.
+
 ## Explain it back
 
-Why do the members wait for random times instead of all the same time? And why is it useful that the program has no clock of its own?
+Why do the members wait for random times instead of all the same time? Why is it useful that the program has no clock of its own? What does a short election timeout cost, and what does a long one cost?

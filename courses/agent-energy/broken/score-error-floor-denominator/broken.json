@@ -1,0 +1,4 @@
+{
+  "fails_stage": "score",
+  "why": "The error is divided by max(E, 1) instead of E, so it changes when every energy is scaled below 1"
+}

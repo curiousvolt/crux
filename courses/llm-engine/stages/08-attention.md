@@ -81,18 +81,13 @@ The newest position may look at itself and everything before it, and never at la
 
 ## Your task
 
-Implement `attention` as declared above. For every query head `h` in `0..n_head-1`:
+Write `attention` as declared above. Requirements:
 
-1. `g = h / (n_head / n_kv_head)`.
-2. For each position `t`, the score is the dot product of `q[h*head_dim ..]` with `k_cache[t*kv_dim + g*head_dim ..]`, times `1/sqrt(head_dim)`.
-3. Softmax over the `n_tokens` scores.
-4. `out[h*head_dim + d]` is the sum over `t` of weight `t` times `v_cache[t*kv_dim + g*head_dim + d]`.
-
-Rules the test enforces:
-
-- `out` has `n_head * head_dim` floats. Write every one of them.
-- Use any scratch memory you like (a `std::vector<float>` of `n_tokens` scores is fine), but do not assume `n_tokens` is small.
-- Plain loops are enough. Speed matters in stage 14, and attention is a small part of the time for short prompts.
+- For each query head, compute the score of every position as the dot product of the query with the key of the mapped key-value head, divided by `sqrt(head_dim)`. Then take the softmax over the positions, and the weighted sum of the value vectors.
+- Query head `h` uses key-value head `h / (n_head / n_kv_head)`, with integer division. Do not hard-code the group size of 2, because the test uses other shapes.
+- Every one of the `n_head * head_dim` output values must be written. The output buffer may hold old values.
+- Scratch memory is allowed, and `n_tokens` is not small in general.
+- Plain loops are enough. Speed matters in stage 14.
 
 ## How it is tested
 
@@ -118,6 +113,12 @@ Every output value must be within an absolute error of `2e-4`. The output array 
 - **Adding to `out`** without clearing it first.
 - **Integer division of the scale.** `1 / std::sqrt(head_dim)` is fine; `1 / head_dim` as ints is `0`.
 
+## How real engines do it
+
+Real engines store the same cache and read it the same way, but they change how the attention is computed. FlashAttention computes the softmax in blocks and never writes the full row of scores to memory, using an online softmax that keeps a running maximum and sum. The trade-off is more arithmetic per block in exchange for far fewer memory reads, which matters most for long prompts. Grouped-query attention also reduces the cache itself, because it stores one key and one value per key-value head rather than per query head.
+
 ## Explain it back
 
 In your own words: what do the query, key and value of a position each do, and why are scores divided by `sqrt(head_dim)`? Which key-value head does query head 11 use in Qwen3-0.6B, and what do you save by sharing key-value heads? Where in `k_cache` is element 5 of key-value head 3 of position 7?
+
+Why does grouped-query attention save memory, and what does it cost in quality? Why is FlashAttention faster for long prompts even though it does more arithmetic?

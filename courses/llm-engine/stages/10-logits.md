@@ -27,7 +27,7 @@ This one product is large: 151 936 rows of 1024 weights is about 155 million wei
 
 The probability of token `i` is `softmax(logits)[i]`, and softmax only depends on **differences** between logits: adding the same number to all logits changes nothing. That is why the test compares gaps from the top token and never the raw values. A gap of `g` between two tokens means one is `e^g` times as likely as the other.
 
-Real output from the reference for the prompt `The capital of France is` (ids `785 6722 315 9625 374`), first two pairs of each line:
+Output recorded on the course laptop for the prompt `The capital of France is` (ids `785 6722 315 9625 374`), first two pairs of each line. Values can differ in the second decimal place on another machine:
 
 ```
 1479 7.0472 15846 6.7654
@@ -85,6 +85,12 @@ A failure message shows the position, the text before it, and the exact and your
 - **Sorting everything.** A full `std::sort` of 151 936 pairs for each position works but is slow for long prompts. Use `partial_sort`.
 - **A bug that stage 9 let through.** Stage 9 allows 6 percent of error, which can hide a small mistake in one layer. Here the top token is checked. If stage 9 passes but the top tokens are wrong, check the final norm first, then the rotary positions of later tokens.
 
+## How real engines do it
+
+Most models tie the input and output tables, as Qwen3-0.6B does. That saves about 155 million weights, which is a large part of a small model, and it means a token's output score is the dot product of the same vector that was used to read it. Larger models often keep two separate tables. That costs more memory but lets the input and output sides learn different things.
+
 ## Explain it back
 
 What are the two steps between the 28th layer and the logits, and where does the output matrix come from? Why does the test compare gaps between logits and not the logits themselves? Explain why the first position is excluded from the gap check, and why the tolerance is 1.0 plus 5 percent and not, say, 0.01.
+
+Why does tying the two tables save memory, and what might a larger model gain from keeping them separate?

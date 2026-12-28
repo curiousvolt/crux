@@ -1,0 +1,4 @@
+{
+  "fails_stage": "sample",
+  "why": "Starts the random generator from a fixed number, so --seed changes nothing"
+}

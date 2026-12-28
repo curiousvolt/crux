@@ -85,6 +85,10 @@ The test gives several shape files and compares the printed lines with the corre
 - Giving the answer call the step size instead of `answer_tokens`.
 - Doing something odd when `steps` is 0, instead of printing a single call.
 
+## How real systems do it
+
+Real agent systems do not let the history grow without limit. Many cut old tool results, summarise earlier steps, or start a fresh conversation for a sub-task. Each choice changes the prompt sizes in this stage's list, and so the energy, at the risk of losing details the model still needs. The Anthropic write-up reports that agents use about 4 times the tokens of chat, so the history length is the first number to measure.
+
 ## Explain it back
 
-If you double `steps`, does the energy of the task double? Compare the prefill and the looking back, and say which grows faster.
+If you double `steps`, does the energy of the task double? Compare the prefill and the looking back, and say which grows faster. What would a cap on the history length do to this comparison?

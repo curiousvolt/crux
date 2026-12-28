@@ -1384,6 +1384,10 @@ class Sim:
             by_key.setdefault(op["key"], []).append(op)
         for key, ops in by_key.items():
             verdict = lin_key(ops)
+            if verdict is None:
+                # the checker's own search limit, not a fault of the learner's program
+                raise RuntimeError(f"The linearizability checker ran out of search budget for key `{key}` "
+                                   f"({len(ops)} requests). This is a problem with the course, not your code.")
             if verdict is False:
                 self.bad(f"The answers given for key `{key}` cannot come from any single order of the requests that "
                          "also respects real time (some answer is wrong, or a confirmed write was lost). The requests "

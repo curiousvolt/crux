@@ -1,0 +1,1 @@
+{"fails_stage": "portfolio", "why": "Marks the position with the wrong sign, so equity no longer equals cash plus position times the close"}

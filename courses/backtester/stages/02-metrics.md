@@ -78,28 +78,28 @@ Given equity values:
 
 ```
 100
-110
-99
-108.9
+120
+96
+105.6
 ```
 
-- Period returns: `[0.10, -0.10, 0.10]` (since `99 / 110 - 1 = -0.10` and `108.9 / 99 - 1 = 0.10`).
-- `total_return`: `108.9 / 100 - 1 = 0.089000`.
-- `mean`: `(0.10 - 0.10 + 0.10) / 3 = 1 / 30`.
-- Sum of squared deviations: `(2/30)^2 + (-4/30)^2 + (2/30)^2 = 24 / 900 = 2 / 75`.
-- Sample variance (`ddof=1`, divide by `3 - 1 = 2`): `1 / 75`.
-- `volatility`: `sqrt(1 / 75) * sqrt(252) = sqrt(84 / 25) = 1.833030`.
-- `sharpe`: `(1 / 30) / sqrt(1 / 75) * sqrt(252) = sqrt(21) = 4.582576`.
-- Running peaks: `100, 110, 110, 110`. Drawdowns: `0, 0, 11/110 = 0.10, 1.1/110 = 0.01`.
-- `max_drawdown`: `0.100000`.
+- Period returns: `[0.20, -0.20, 0.10]` (since `96 / 120 - 1 = -0.20` and `105.6 / 96 - 1 = 0.10`).
+- `total_return`: `105.6 / 100 - 1 = 0.056000`.
+- `mean`: `(0.20 - 0.20 + 0.10) / 3 = 1 / 30`.
+- Sum of squared deviations: `(1/6)^2 + (-7/30)^2 + (1/15)^2 = 78 / 900 = 13 / 150`.
+- Sample variance (`ddof=1`, divide by `3 - 1 = 2`): `13 / 300`, so `std` is about `0.208167`.
+- `volatility`: `0.208167 * sqrt(252) = 3.304542`.
+- `sharpe`: `(1 / 30) / 0.208167 * sqrt(252) = 2.541956`.
+- Running peaks: `100, 120, 120, 120`. Drawdowns: `0, 0, 24/120 = 0.20, 14.4/120 = 0.12`.
+- `max_drawdown`: `0.200000`.
 
 Output:
 
 ```
-total_return 0.089000
-volatility 1.833030
-sharpe 4.582576
-max_drawdown 0.100000
+total_return 0.056000
+volatility 3.304542
+sharpe 2.541956
+max_drawdown 0.200000
 ```
 
 ## How it is tested
@@ -116,6 +116,10 @@ The test checks your output format (four exact keys in order, each with 6 digits
 - Checking `std == 0` instead of `std < 1e-12`, causing tiny floating-point noise on constant-return curves to produce a huge bogus Sharpe ratio.
 - Using log returns (`math.log(e[i] / e[i - 1])`) instead of simple returns.
 
+## How real systems do it
+
+Performance reports from backtesting tools usually show the same four numbers, but they differ in details such as whether the risk-free rate is subtracted and how many days make a year. The `sqrt(252)` scaling assumes each day's return is independent of the others and has the same spread every day. Real returns often break both assumptions, with fat tails and clustered losses, so a Sharpe ratio can look better than the risk really was. That is why later stages add a correction for how many trials were run and for skew and kurtosis.
+
 ## Explain it back
 
-In your own words: why do we scale daily volatility by `sqrt(252)` rather than `252`, and why does a constant 10 percent daily return curve need the `std < 1e-12` guard in floating-point arithmetic?
+In your own words: why do we scale daily volatility by `sqrt(252)` rather than `252`, and why does a constant 10 percent daily return curve need the `std < 1e-12` guard in floating-point arithmetic? Which assumption behind `sqrt(252)` would fail first on a strategy that sells insurance against crashes?

@@ -106,3 +106,11 @@ def run(ctx):
     if g1 != g2:
         raise Fail("`llm.exe generate` with --temp 0 must be greedy, the same as without sampling options.",
                    " ".join(g2), " ".join(g1))
+    # The sampler must really sample: at a high temperature, the seed must change the text. A build that ignores
+    # --temp (always greedy) or --seed (the same random numbers every time) gives one text here.
+    hot = ["generate", model, 24, "--temp", "1.5"]
+    texts = {tuple(llm.run(hot + ["--seed", str(s)], stdin=prompt, timeout=120).text().split()) for s in (1, 2, 3, 4)}
+    if len(texts) < 2 or () in texts:
+        raise Fail("`llm.exe generate` with --temp 1.5 gave the same tokens for four different --seed values. "
+                   "Sampling picks tokens at random, and the seed must change those random numbers.",
+                   "at least two different texts", " ".join(next(iter(texts))))

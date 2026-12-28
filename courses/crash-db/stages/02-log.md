@@ -47,15 +47,15 @@ The first number is the file size when the program ended without `flush()`. The 
 
 Make the program keep its changes in `DIR/wal.log`.
 
-1. On start, create DIR if needed. Open `DIR/wal.log` for adding to the end, in binary mode (for example mode `"ab"`; use `"a+b"` if you also want to read it with the same object). If the file does not exist yet, that creates it.
-2. Read the log from the top and replay every record to rebuild the dictionary. Only then print `READY`.
-3. For each `SET` or `DEL` that is valid, write one record to the end of the log and flush, and only then answer `OK`.
-4. The file must only grow. Never rewrite or shorten it in this stage.
-5. Each record is one line. The layout is yours to choose. A simple choice is one line of JSON for each change, made with `json.dumps`. JSON handles values with spaces for you, and since values are printable ASCII there is never a newline inside one.
+1. On start, DIR is created if needed, and `DIR/wal.log` is opened so that new records are added to the end and old ones are kept. Binary mode is fine. A file that does not exist yet is created.
+2. Read the log from the top and replay every record to rebuild the dictionary. `READY` is printed only after the replay is finished.
+3. For each valid `SET` or `DEL`, one record is written to the end of the log and flushed to the file, and only then is `OK` answered.
+4. The file must only grow. In this stage it is never rewritten or shortened.
+5. Each record is one line. The layout is yours to choose. Values are printable ASCII, so a value never contains a newline, and one line of JSON per change is an easy choice.
 
 Everything that was true in stage 1 stays true: bad lines answer `ERR` and change nothing, so they must not be logged. `GET` changes nothing, so it is not logged either.
 
-Keep the writing of a record in its own small function, or its own file such as `wal.py`. In the next two stages you will make this part much stronger, and you do not want to hunt for it.
+Keep the writing of a record in its own small function, or its own file such as `wal.py`. In the next two stages you will make this part much stronger, and you will want to find it quickly.
 
 ## How it is tested
 
@@ -67,12 +67,16 @@ A kill here is a program kill. The operating system is still running, so bytes t
 
 - Answering `OK` first and writing later. If the kill comes between, you lied.
 - Writing but not flushing. The test then finds an empty log.
-- Opening with mode `"w"`. It erases the file every time the program starts. You want `"a"`.
+- Opening with mode `"w"`. It erases the file every time the program starts. You want the file to keep its old records.
 - Not logging DEL.
 - Logging a bad command. It must change nothing.
 - Printing `READY` before replay is finished.
 - Forgetting that one process can end with half a line written if it is killed in the middle of a write. You will deal with that in stage 3, so do not worry yet.
 
+## How real systems do it
+
+PostgreSQL and SQLite both write a log of changes, called the write-ahead log, before they change the main data. The main data files can then be rebuilt from the log after a crash. Appending to the end of a file is much faster than changing data in the middle of it, because the disk and the operating system both handle sequential writes well. The cost is that the log grows, and replay takes longer the more records it holds. Later stages solve the growth problem with compaction, and the course's future notes mention snapshots.
+
 ## Explain it back
 
-Why is it enough to log only the changes and not the whole dictionary? What does replay do if the log has the same key set ten times? And why does the order of the log matter?
+Why is it enough to log only the changes and not the whole dictionary? What does replay do if the log has the same key set ten times? And why does the order of the log matter? What does a database gain by appending to a log instead of changing the data in place?

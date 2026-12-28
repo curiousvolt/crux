@@ -28,11 +28,11 @@ Use the shape: prompt 100, steps 1, step_tokens 10, tool_tokens 20, answer_token
 
 **manager.** The manager is one growing conversation, starting at `prompt`. In each of R rounds it makes a call that writes `N*M` tokens (its instructions). Then N workers each run loop(prompt + M, answer_tokens), each a new conversation. Here `prompt` is always the one from SHAPE, in every round. It is not the manager's prompt, which keeps growing. Then the manager's next prompt is its last prompt plus `N*M` plus `N*answer_tokens`. After the last round, one more manager call writes `answer_tokens`.
 
-Worked through for the small example:
+Work the small example for the manager by hand:
 
-1. Manager call 1: prompt 100, writes 2*4 = 8. Output `100 0 8`.
-2. Each of two workers: loop(104, 5) is `(104, 10)`, `(134, 5)`. As a conversation: `104 0 10`, `30 104 5`. Two workers give four lines.
-3. Next manager prompt: 100 + 8 + 2*5 = 118. This is the last call, writing 5. Its hit is the previous manager prompt, 100, so it is `18 100 5`.
+1. What is the first manager call: its prompt, and how many tokens does it write?
+2. What does each worker's conversation look like? Remember that a worker's prompt starts at prompt + M.
+3. What is the next manager prompt, and what are the hit tokens of the last call?
 
 The manager has 6 calls. A check on all four: the number of calls and the sum of `new + hit + C` over all lines are single 2 and 245, parallel 5 and 605, debate 7 and 885, manager 6 and 737.
 
@@ -44,13 +44,13 @@ Add the command
 python main.py design DESIGN
 ```
 
-Print the calls of the whole design as `new hit C` lines, one per call. The order of the lines does not matter. Use this plan, each step a small function you can test alone:
+Print the calls of the whole design as `new hit C` lines, one per call. The order of the lines does not matter. Build it from small functions that you can test alone. Ask yourself these questions in order:
 
-1. Reuse your stage 7 and stage 8 functions to get a growing conversation for a given start prompt and last-call size.
-2. Do `single`. Check it against the example.
-3. Do `parallel`: repeat the conversation N times, then add the final call.
-4. Do `debate`: build the conversation, add the R extra calls, repeat for N agents, then add the final call.
-5. Do `manager`: one round at a time, track the manager's prompt, and append the workers.
+1. Which of your stage 7 and 8 functions gives a growing conversation for a start prompt and a last-call size?
+2. Does `single` match the example before you write anything else?
+3. How many conversations does `parallel` have, and what is its final call?
+4. For `debate`, how many extra calls does each agent's conversation get after its first loop, and what is the final call?
+5. For `manager`, how does the manager's prompt change from one round to the next, and where do the workers fit in?
 
 An unknown topology must make the program exit with a nonzero code and a message. For `single` the fields `agents`, `rounds` and `message` may be missing.
 
@@ -67,6 +67,10 @@ The test checks that your lines for each design have the right calls, ignoring o
 - Forgetting the manager's `N*answer_tokens` in the next prompt, or its `N*M`.
 - Giving the final debate or parallel call hits. It is all new.
 - Making the worker prompt `prompt` instead of `prompt + M`.
+
+## How real systems do it
+
+Real multi-agent systems pay for each agent's full context on every call, so the call lists in this stage are the real cost driver, not the number of agents alone. The Anthropic write-up reports that multi-agent systems use about 15 times the tokens of chat, and that only high-value tasks justify that cost. The four topologies here are our own simple assumptions and not measured systems, so treat their absolute numbers as a sketch of the trade-off.
 
 ## Explain it back
 

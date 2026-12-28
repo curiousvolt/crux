@@ -83,6 +83,10 @@ It tells you which designs are worth considering at a given target, on the assum
 - Comparing the target to `high` instead of `low`.
 - Sorting `keep` lines by rate instead of by joules.
 
+## How real systems do it
+
+Many teams do the same thing: they set a quality floor first and then take the cheapest option above it. The trade-off is that someone must choose the target in advance, and a target picked after seeing the results is easy to bend. Choosing the best of many options on the same small test set also flatters the winner, because part of its rate is luck, so the sure check should be repeated on fresh tasks.
+
 ## Explain it back
 
-Why is "the cheapest design that reaches a stated target" a more honest choice than ranking by one blended score? What do you give up by choosing a target?
+Why is "the cheapest design that reaches a stated target" a more honest choice than ranking by one blended score? What do you give up by choosing a target? Why does picking the best of many designs on one small test set flatter the winner?

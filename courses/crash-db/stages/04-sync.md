@@ -31,9 +31,9 @@ This is much slower than a plain write, because it waits for the disk. That cost
 
 Make every write to `wal.log` reach the disk before `OK`.
 
-1. After you write a record and call `flush()`, call `os.fsync` on the log file. Do both before printing the answer.
-2. Do the same for any other change to a log file that you want to survive, for example when you cut off a damaged tail in stage 3. Sync after the cut too.
-3. Do not sync on reads. `GET` and bad commands do not touch the disk.
+1. After a record is written and flushed, the log file is synced with `os.fsync` before the answer is printed.
+2. Any other change to a log file that must survive also gets a sync, for example when a damaged tail is cut off in stage 3.
+3. Reads (`GET`) and bad commands do not touch the disk, so they do not sync.
 4. Everything from stages 1 to 3 must keep working: replay, `ERR` for bad lines, checksums, the cut of damaged tails.
 
 To act out a power cut, the test needs a rule for what is lost. The rule is exact: **a power cut removes everything in a file after its last synced size.** If you synced a file when it was 500 bytes long and then added 100 more bytes without syncing, a power cut leaves 500 bytes. If a file was never synced, a power cut leaves it empty.
@@ -58,6 +58,10 @@ One thing it does not cover, and you cannot cover from Python on Windows: when a
 - Syncing one file and writing to another. Every file whose content must survive needs its own sync.
 - Forgetting to sync after you cut a damaged tail off the log.
 
+## How real systems do it
+
+SQLite in WAL mode with `synchronous=FULL` syncs the WAL file after every transaction commit, and its documentation says that this setting is ACID in WAL mode. The lower settings sync less often and accept that the last transactions may be lost in a power cut. Databases also share one sync between commits that arrive close together, which is called group commit. The trade-off is always the same: each sync costs time, and skipping it risks the promise made to the user.
+
 ## Explain it back
 
-Name the three layers between your program and the disk. Which one does `flush()` reach, and which does `os.fsync` reach? Why was stage 2 enough for a killed program but not for a power cut?
+Name the three layers between your program and the disk. Which one does `flush()` reach, and which does `os.fsync` reach? Why was stage 2 enough for a killed program but not for a power cut? What does SQLite's `synchronous=FULL` pay for, and what would a lower setting risk?
