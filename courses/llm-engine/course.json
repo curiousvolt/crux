@@ -456,7 +456,7 @@
           "where": "The abstract: maximising likelihood (greedy-style decoding) gives bland and repetitive text. This is why stage 12 adds sampling."
         }
       ],
-      "hint": "The mistakes behind most failures: using position 0 (or the wrong position) for the new token's rotary embedding, instead of the number of tokens already in the cache; running the whole text again for every new token, which passes the output checks and fails the 3 times timing rule; and counting or printing the stop token (151645 or 151643). Rotate keys once and store them rotated. By hand: for `The capital of France is` with N=12 the output must be `12095 13 576 6722 315 15344 374 21718 13 576 6722 315` (' Paris. The capital of Italy is Rome. The capital of'). A cache bug shows as your own `logits` over prompt plus output giving a different top token than your generate printed.",
+      "hint": "The mistakes behind most failures: using position 0 (or the wrong position) for the new token's rotary embedding, instead of the number of tokens already in the cache; running the whole text again for every new token, which passes the output checks and fails the 6 times timing rule; and counting or printing the stop token (151645 or 151643). Rotate keys once and store them rotated. By hand: for `The capital of France is` with N=12 the output must be `12095 13 576 6722 315 15344 374 21718 13 576 6722 315` (' Paris. The capital of Italy is Rome. The capital of'). A cache bug shows as your own `logits` over prompt plus output giving a different top token than your generate printed.",
       "solution_files": [
         "model.hpp",
         "main.cpp"

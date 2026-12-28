@@ -80,7 +80,7 @@ For 4 prompts picked at random from 8 (plain text, code, and chat turns like `<|
 2. **llama.cpp, step by step.** The test starts `llama-server` (pinned release b13171) and asks it for its own greedy tokens for the same prompt, with the log-probabilities. It feeds llama.cpp's tokens through your `logits`. At every step where llama.cpp's top two log-probabilities are at least 0.6 apart, your top token must be the same as llama.cpp's. Across the 4 prompts at least 30 such steps must be compared.
 3. **llama.cpp, whole text.** Your generated ids are compared with llama.cpp's from the start. A difference is forgiven only at the first step where llama.cpp's gap is below 0.6, and the comparison stops there. A difference anywhere else fails, and so does stopping at a different place when llama.cpp was sure.
 
-Finally, there is a timing rule for the cache. The test gives a prompt of about 84 tokens and measures the whole run of `generate MODEL 1` and `generate MODEL 25`. The second run must take less than **3 times** as long as the first. With a cache, the extra 24 tokens cost 24 single-token steps, which is much less than the prompt. Without it, each token would run the whole text again and the ratio would be far above 3.
+Finally, there is a timing rule for the cache. The test gives a prompt of about 84 tokens and measures the whole run of `generate MODEL 1` and `generate MODEL 25`. The second run must take less than **6 times** as long as the first. With a cache, the extra 24 tokens cost 24 single-token steps, which is much less than the prompt. Without it, each token would run the whole text again and the ratio would be far above 6.
 
 ## Common mistakes
 

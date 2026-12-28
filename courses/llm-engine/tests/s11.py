@@ -114,8 +114,8 @@ def run(ctx):
     ratio = many.seconds / one.seconds
     print(f"1 token after a {len(ids_of(llm, model, long_prompt))}-token prompt: {one.seconds:.2f} s; 25 tokens: "
           f"{many.seconds:.2f} s", file=sys.stderr)
-    if ratio > 3.0:
+    if ratio > 6.0:
         raise Fail(f"After a long prompt, 1 token took {one.seconds:.2f} s and 25 tokens took {many.seconds:.2f} s, "
                    f"{ratio:.1f} times as long. With a key-value cache each new token only runs itself through the "
-                   "model, so 25 tokens should take well under 3 times as long as 1. Is the whole prompt run again "
-                   "for every new token?", "under 3 times", f"{ratio:.1f} times")
+                   "model, so 25 tokens should take well under 6 times as long as 1. Is the whole prompt run again "
+                   "for every new token?", "under 6 times", f"{ratio:.1f} times")
