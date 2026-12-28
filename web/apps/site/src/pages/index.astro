@@ -31,7 +31,7 @@ const arrow = `<svg width="20" height="20" viewBox="0 0 20 20" fill="none" strok
         <div class="shelf" tabindex="0" role="region" aria-label="Courses, scroll sideways">
           {shelf.map((c) => (
             <a class="shelf__item" href={`/courses/${c.slug}`}>
-              <span class="shelf__pic" set:html={textureSvg({ slug: c.slug, width: 360, height: 280 })} />
+              <span class="shelf__pic" data-anim={c.slug} set:html={textureSvg({ slug: c.slug, width: 360, height: 280 })} />
               <span class="shelf__title">{c.title}</span>
               <span class="shelf__sub">checked against {c.checked_against.join(" and ")}</span>
             </a>

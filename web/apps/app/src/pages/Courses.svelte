@@ -57,7 +57,7 @@
         {#each g.items as c (c.slug)}
           <li class="course-item">
             <a class="course-row" href={"#/c/" + c.slug}>
-              <Texture slug={c.slug} progress={c.enrolled ? passedOf(c) : undefined} width={120} height={120} />
+              <Texture slug={c.slug} progress={c.enrolled ? passedOf(c) : undefined} width={120} height={120} animated={!!c.enrolled} />
               <div><h3>{c.title}</h3><p>{c.summary}</p></div>
               <span class="meta lang-col">{c.language}</span>
               <span class="meta">{c.level}</span>

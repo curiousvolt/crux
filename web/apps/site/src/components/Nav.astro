@@ -15,8 +15,9 @@ const here = (p: string) => (clean === p || clean.startsWith(p + "/") ? "page" :
       <a href={REPO} rel="noopener" class="gh">GitHub</a>
     </nav>
     <div class="nav-end">
-      <button class="icon-btn" type="button" data-theme-toggle aria-label="Switch between dark and light" title="Theme">
-        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="8" r="5.25"/><path d="M8 2.75a5.25 5.25 0 0 1 0 10.5z" fill="currentColor"/></svg>
+      <button class="icon-btn theme-btn" type="button" data-theme-toggle aria-label="Switch between dark and light" title="Dark or light">
+        <svg class="theme-ico theme-ico--moon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M13.2 9.9A5.6 5.6 0 0 1 6.1 2.8a5.6 5.6 0 1 0 7.1 7.1z"/></svg>
+        <svg class="theme-ico theme-ico--sun" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="2.8"/><path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.5 3.5l1.1 1.1M11.4 11.4l1.1 1.1M3.5 12.5l1.1-1.1M11.4 4.6l1.1-1.1"/></svg>
       </button>
       <a class="btn open-app" href="/app/">Open the app</a>
       <button class="icon-btn menu-btn" type="button" aria-expanded="false" aria-controls="site-menu" aria-label="Open the menu" data-menu-open>
@@ -39,9 +40,6 @@ const here = (p: string) => (clean === p || clean.startsWith(p + "/") ? "page" :
       <a href="/note" aria-current={here("/note")}>Maker's note</a>
       <a href={REPO} rel="noopener">GitHub</a>
     </nav>
-    <div class="menu__foot">
-      <button class="menu__theme" type="button" data-theme-toggle data-theme-label>Dark</button>
-    </div>
   </div>
 </div>
 <script is:inline>

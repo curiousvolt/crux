@@ -14,7 +14,8 @@
     "./terminal.css": "./src/terminal.css",
     "./logo.svg": "./src/logo.svg",
     "./texture.js": "./src/texture.js",
-    "./texture.d.ts": "./src/texture.d.ts"
+    "./texture.d.ts": "./src/texture.d.ts",
+    "./animate.js": "./src/animate.js"
   },
   "dependencies": {
     "@fontsource-variable/funnel-display": "^5.2.0",

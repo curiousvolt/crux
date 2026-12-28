@@ -48,6 +48,11 @@ const imageUrl = new URL(image ?? ogFor(courseSlug), SITE).href;
     <Nav path={path} />
     <main id="main"><slot /></main>
     <Footer />
+    <script>
+      // Course dot pictures move slowly (see @crux/design animate.js). Only where they are on screen, and never under reduced motion.
+      import { animate } from "@crux/design/animate.js";
+      document.querySelectorAll("[data-anim]").forEach(function (el) { animate(el, el.dataset.anim); });
+    </script>
     <script is:inline>
       (function () {
         var root = document.documentElement;
