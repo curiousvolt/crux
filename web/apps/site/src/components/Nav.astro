@@ -1,8 +1,6 @@
 ---
 import Logo from "./Logo.astro";
 import { REPO } from "../data/catalog";
-import { textureSvg } from "@crux/design/texture.js";
-const menuPic = textureSvg({ slug: "compression", width: 640, height: 220 });
 const { path = "/" } = Astro.props;
 // Static pages can carry ".html" or a trailing slash in the pathname; compare on the clean path.
 const clean = (path || "/").replace(/\.html$/, "").replace(/\/+$/, "") || "/";
@@ -31,50 +29,51 @@ const here = (p: string) => (clean === p || clean.startsWith(p + "/") ? "page" :
   </div>
 </header>
 <div class="menu" id="site-menu" hidden role="dialog" aria-modal="true" aria-label="Menu">
-  <div class="wrap menu__wrap">
-    <div class="menu__top">
-      <a class="brand" href="/" aria-label="Crux home"><Logo size={18} /></a>
-      <button class="icon-btn menu-close" type="button" aria-label="Close the menu" data-menu-close>
-        <svg class="burger" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path class="b1" d="M2.5 5h11"/><path class="b2" d="M2.5 11h11"/></svg>
-      </button>
-    </div>
-    <nav class="menu__links" aria-label="Menu">
-      <a href="/courses" aria-current={here("/courses")} style="--i:0"><span>Courses</span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg></a>
-      <a href="/guide" aria-current={here("/guide")} style="--i:1"><span>Guide</span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg></a>
-      <a href="/note" aria-current={here("/note")} style="--i:2"><span>Maker's note</span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg></a>
-    </nav>
-    <div class="menu__pic" data-anim="compression" aria-hidden="true" set:html={menuPic} />
+  <div class="menu__top">
+    <a class="brand" href="/" aria-label="Crux home"><Logo size={18} /></a>
+    <button class="menu__close" type="button" aria-label="Close the menu" data-menu-close>
+      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M4.5 4.5 15.5 15.5M15.5 4.5 4.5 15.5"/></svg>
+    </button>
   </div>
+  <nav class="menu__links" aria-label="Menu">
+    <a href="/courses" aria-current={here("/courses")}>Courses</a>
+    <a href="/guide" aria-current={here("/guide")}>Guide</a>
+    <a href="/note" aria-current={here("/note")}>Maker's note</a>
+  </nav>
 </div>
-<script is:inline>
-  (function () {
-    var menu = document.getElementById("site-menu");
-    var open = document.querySelector("[data-menu-open]");
-    var closeTimer = 0;
-    var reduce = function () { return window.matchMedia("(prefers-reduced-motion: reduce)").matches; };
-    // The menu reveals (clip, fade, lines and dots rise in turn) and closes in 300 ms. Reduced motion: instant.
-    // While the menu is open the page behind it neither scrolls nor takes focus.
-    function set(on) {
-      clearTimeout(closeTimer);
-      open.setAttribute("aria-expanded", String(on));
-      document.documentElement.style.overflow = on ? "hidden" : "";
-      document.querySelectorAll(".skip, .nav, main, .footer").forEach(function (el) { el.inert = on; });
-      if (on) {
-        menu.hidden = false;
-        void menu.offsetWidth;
-        menu.classList.add("is-open");
-        menu.querySelector("[data-menu-close]").focus();
-      } else {
-        menu.classList.remove("is-open");
-        var hide = function () { menu.hidden = true; };
-        if (reduce()) hide(); else closeTimer = setTimeout(hide, 300);
-        open.focus();
-      }
+<script>
+  const menu = document.getElementById("site-menu") as HTMLElement;
+  const open = document.querySelector("[data-menu-open]") as HTMLButtonElement;
+  const reduce = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function set(on: boolean) {
+    document.documentElement.style.overflow = on ? "hidden" : "";
+    document.querySelectorAll(".skip, .nav, main, .footer").forEach((el) => { (el as HTMLElement).inert = on; });
+    open.setAttribute("aria-expanded", String(on));
+    if (on) {
+      menu.hidden = false;
+      void menu.offsetWidth;
+      menu.classList.add("is-open");
+      (menu.querySelector(".menu__close") as HTMLElement).focus();
+    } else {
+      menu.classList.remove("is-open");
+      setTimeout(() => { menu.hidden = true; }, reduce() ? 0 : 230);
+      open.focus();
     }
-    open.addEventListener("click", function () { set(true); });
-    menu.querySelector("[data-menu-close]").addEventListener("click", function () { set(false); });
-    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !menu.hidden) set(false); });
-    // The menu button only exists on phones, so a wider window closes the menu.
-    window.matchMedia("(min-width: 641px)").addEventListener("change", function (e) { if (e.matches && !menu.hidden) set(false); });
-  })();
+  }
+
+  open.addEventListener("click", () => set(true));
+  menu.addEventListener("click", (e) => { if ((e.target as Element).closest("[data-menu-close]")) set(false); });
+  document.addEventListener("keydown", (e) => {
+    if (menu.hidden) return;
+    if (e.key === "Escape") { set(false); return; }
+    if (e.key !== "Tab") return;
+    const f = [...menu.querySelectorAll<HTMLElement>("a[href], button:not([disabled])")];
+    const first = f[0], last = f[f.length - 1];
+    const inside = menu.contains(document.activeElement);
+    if (e.shiftKey && (!inside || document.activeElement === first)) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && (!inside || document.activeElement === last)) { e.preventDefault(); first.focus(); }
+  });
+  // The menu button only exists on phones, so a wider window closes the menu.
+  window.matchMedia("(min-width: 641px)").addEventListener("change", (e) => { if (e.matches && !menu.hidden) set(false); });
 </script>
