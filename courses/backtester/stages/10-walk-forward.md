@@ -26,7 +26,7 @@ How far back does the model look, and how often does it learn again? These desig
 
 - **Long memory, seldom.** A window of fixed length slides along, and the model learns again after a few months. Few rows to read, and slow to notice a change.
 - **Short memory, often.** The window holds much less, and the model learns every month. It forgets quickly, and it is always a little short of rows.
-- **Grow and restart.** The window grows with every fold. When it is long enough, its older half is dropped at once. More to keep track of.
+- **Grow and restart.** The window grows with every fold. When it is long enough, its older half is dropped at once. There is more to keep track of, which no test here counts.
 
 **Shortcuts that fail:** training on all the history there is; training again after every bar; and a window so short that it hardly remembers anything.
 
@@ -38,7 +38,7 @@ Now work out:
 
 1. How many rows does a model need at the very least to lose no more than 66 percent? One such fit is the floor for the rows.
 2. The market never changes, and at each bar you may use all the rows before it. What do you lose on average, from bar 250 to bar 4,000? That is the floor for the first loss.
-3. The market changes every 600 bars, and only the rows since the change help. How much do you lose 60 bars after a change, and how much after 300?
+3. The market changes every 600 bars, and only the rows since the change help. How much do you lose 60 bars after a change, and how much after 300? The test works out the average over all bars and shows it as the floor for the second loss.
 
 Then predict the rows and both losses of your own design.
 
@@ -102,7 +102,7 @@ Run the tests and compare the three costs with your prediction. Then build a pla
 
 **Delete.** From one fold to the next, most rows in the window are the same. Which numbers could you keep, so that you add the new rows, take away the old ones and do not read the rest again? Look at this question again in stage 11, where you build such a model.
 
-**Break it.** Make your window shorter until the market that never changes catches you. Then make it longer until the other one does. How much room lies between the two? Now suppose that the market changes every 100 bars. Use the arithmetic from the floor to say whether any plan could pass.
+**Break it.** Make your window shorter until you fail the limit for the market that never changes. Then make it longer until you fail the other one. How much room lies between the two? Now suppose that the market changes every 100 bars. Use the arithmetic from the floor to say whether any plan could pass.
 
 ## How real systems decide
 

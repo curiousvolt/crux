@@ -49,8 +49,8 @@ How many tasks is that, and how many megajoules? Then predict your own design: h
 |---|---|---|
 | Useless designs that are shipped | 6 in 100 | the company, which pays for their energy on every task |
 | Better designs that are missed | 25 in 100 | the users, who would get more right answers |
-| Energy for an idea, average | 2.4 MJ | the budget of 120 MJ a year |
-| Nights, average | 6 | the team, which has a new idea every week |
+| Energy for an idea, average for each kind of idea | 2.4 MJ | the budget of 120 MJ a year |
+| Nights, average for each kind of idea | 6 | the team, which has a new idea every week |
 
 **Question the requirement.** The first limit is strict because a shipped design stays. What if you could go back to the old one after a week? Which limit would you move, and what would you do with the energy you save?
 
@@ -78,7 +78,7 @@ Print one line for each: `ship`, `stay` (with the old design), or `test N` for N
 
 ## How it is tested
 
-The test compares `choose` with the right answers. Then it asks `trial` what it does after 200 tasks with a very clear result. After that it follows every way a test can go, night by night, with its exact chance. So there is no luck in the numbers. It does this for useless ideas, for a gain of 20 points, and for a gain of 40 points, where 45 tasks in 100 are solved only by the new design and 5 only by the old one.
+The test compares `choose` with the right answers. Then it asks `trial` what it does after 200 tasks with a very clear result. After that it follows every way a test can go, night by night, with its exact chance. So there is no luck in the numbers. It does this for useless ideas, for a gain of 20 points, and for a gain of 40 points, where 45 tasks in 100 are solved only by the new design and 5 only by the old one. Each of the three kinds must stay within the limits for energy and nights by itself.
 
 What the test cannot see: whether your tasks are like the ones your users bring, and whether the marks are right.
 

@@ -257,7 +257,8 @@ def validate(slug):
                     again = run_one(stage_id, folder, seed)
                     if again["passed"] == should_fail or again.get("error"):
                         return (f"{label}: stage {stage_id} with seed {seed} {'passed' if again['passed'] else 'failed'}, "
-                                f"but with seed 1 it did not. {again['message']}")
+                                f"but with seed 1 it did not. {again['message']} "
+                                + "; ".join(f"{m['name']} {m['value']} {m['unit']}" for m in again.get("measures") or []))
             if not should_fail and stage_id in decisions:
                 if not result.get("measures"):
                     return f"{label}: stage {stage_id} is a decision, but its test measured nothing"

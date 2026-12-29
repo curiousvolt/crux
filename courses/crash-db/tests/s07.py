@@ -115,14 +115,14 @@ def failover(rng, ids, waits_of):
     return NO_LEADER
 
 
-def waiting_time(ctx):
+def waiting_time(ctx, rule=""):
     ids = [1, 2, 3]
     # a healthy leader that is silent for 9 ticks, again and again: never a reason for an election
     p = kit.Probe(ctx, 1, ids, env=kit.fault_env(ctx.tmp / "silence.log", seed=ctx.rng.randrange(1, 1 << 30)))
     for n in range(200):
         p.msg(2, heartbeat(1, 2))
         if kit.sends(p.tick(SILENCE), "vote_request"):
-            p.bad(f"The leader is healthy and sends a heartbeat every {BEAT} ticks. One was lost and the next was slow, so "
+            p.bad(rule + f"The leader is healthy and sends a heartbeat every {BEAT} ticks. One was lost and the next was slow, so "
                   f"the member heard nothing for {SILENCE} ticks, and it started an election. This was silence number "
                   f"{n + 1} of 200. Work out the longest silence again, from the lesson's network.",
                   f"no election during {SILENCE} silent ticks", "a vote_request")

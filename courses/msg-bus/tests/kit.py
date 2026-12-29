@@ -348,6 +348,7 @@ COUNT_NET = COUNT_HEAP + r"""
 #include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <string>
 namespace count {
 struct Phase { char name[32]; long long start, peak, calls, sends; };
 inline Phase phases[16];
@@ -382,6 +383,10 @@ inline void look_for_phase() {
     next.calls = heap::calls.load();
     next.sends = 0;
     heap::peak = next.start;
+    if (std::FILE* seen = std::fopen((std::string(path) + ".seen").c_str(), "wb")) {  // tells the test that it may go on
+        std::fputs(next.name, seen);
+        std::fclose(seen);
+    }
 }
 inline bool is_held(SOCKET s) {
     if (held_count == 0) return false;
@@ -874,7 +879,13 @@ class CountedBroker(Broker):
         """Start a new phase of counting, with these clients on hold."""
         ports = [str(client.sock.getsockname()[1]) for client in held]
         self.hold_file.write_bytes((" ".join([name] + ports) + "\n").encode("ascii"))
-        self.control.sync()
+        seen = self.hold_file.with_name(self.hold_file.name + ".seen")
+        for _ in range(100):  # Windows can keep a new file from being opened for a moment
+            self.control.sync()
+            if seen.exists() and seen.read_bytes() == name.encode("ascii"):
+                return
+            time.sleep(0.05)
+        raise RuntimeError(f"the counting code never saw the phase {name}")
 
     def finish(self):
         """Stop the broker and return {phase: {"held": most heap bytes above the start, "news": , "sends": }}."""

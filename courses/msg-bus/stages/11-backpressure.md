@@ -17,7 +17,7 @@ This broker never skips a message for a client that stays. So cutting one off is
 ## The decision
 
 - **One budget for all, and the one furthest behind goes.** As long as there is memory, nobody is cut off. When the budget is used up, the client with the most bytes waiting has to leave. A single silent client may use all of it, and the memory is found only at the moment when somebody else needs it.
-- **A limit that shrinks.** No client may have more waiting than is still free. When little waits, the limit is high. As the memory fills, the limit falls, and the client that is far behind goes early. Room is always left for the next one, and a single client gets less.
+- **A limit that shrinks.** No client may have more waiting than is still free. When little waits, the limit is high. As the memory fills, the limit falls, and the client that is far behind goes early. Room is left for the next one, and a single client gets less. The test shows what is held, and what is free at that moment is yours to work out.
 
 **Shortcuts that fail:** the same fixed limit for every client, whether it is low or high; and one budget for all, but looking for the client to cut only among the subscribers of the message that did not fit.
 
@@ -64,7 +64,7 @@ Decide what "bytes that wait" means in your program. If 60 outboxes point to one
 
 The test compiles `main.cpp` as before. Clients that never read are connected next to one that always reads, and 24 MB go through the topic. The reader must get every message, and the silent ones must be cut off.
 
-For the costs, the test uses the same counting program as in stage 10. The sockets of chosen clients look full, except for an `E` frame. So the numbers do not depend on how much the operating system can hold. It plays the three cases, with messages of 8 KB, and adds up what your program holds from `new`. In the first case it publishes until the client is cut off. In the second, half a MB goes to each of the 60.
+For the costs, the test uses the same counting program as in stage 10. The sockets of chosen clients look full, except for an `E` frame. So the numbers do not depend on how much the operating system can hold. It plays the three cases, with messages of 8 KB, and adds up what your program holds from `new`. In the first case it publishes until the client is cut off. In the second, each of the 60 has a topic of its own, and half a MB goes to each. So no two of them can share a message.
 
 The bytes that the operating system holds for each connection are not counted, and in a real machine they come on top.
 

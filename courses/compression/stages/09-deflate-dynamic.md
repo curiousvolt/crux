@@ -34,8 +34,8 @@ The material here is information. The test files are random bytes, but each part
 
 There are two ways to lose:
 
-- The parts of the first file take turns with eight different sets of 32 values. One block for all of them sees every value equally often. How many bits does its code need for a byte?
-- Your header has to give a length to each of the 32 symbols in use. Print the size of one of your headers, and work out what share of the output it is when a block holds 256 tokens, 1,000 and 10,000.
+- The parts of the first file take turns with eight different sets of 32 values. One block for all of them sees every value about equally often. How many bits does its code need for a byte?
+- Your header has to give a length to each of the 32 symbols in use. That takes about 300 bits. What share of the output is it when a block holds 256 tokens, 1,000 and 10,000?
 
 For the steps no floor can be proved, as in stage 6. Write down the floor for the size. Then predict the size and the largest block of your design for both files.
 

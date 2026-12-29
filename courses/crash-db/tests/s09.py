@@ -12,8 +12,8 @@ IDLE_TICKS = 5000    # how long the healthy, idle cluster runs
 MESSAGE_LIMIT = 60   # decision: heartbeats to one follower in 100 ticks (see the lesson)
 ELECTION_LIMIT = 5   # decision: elections nobody needed, in the whole run
 # The cluster must have a new leader within 30 ticks of a failure (stage 7), so no follower can be left without news
-# for more than 30 ticks: that is at least 100/30, so 4, messages in 100 ticks.
-MESSAGE_FLOOR = 4
+# for more than 30 ticks: that is at least 100/30 messages in 100 ticks.
+MESSAGE_FLOOR = round(100 / 30, 1)
 
 
 def heartbeats(p, term, outs, others, ticks, prev=0, prev_term=0):
@@ -208,4 +208,4 @@ def run(ctx):
     sim_run(ctx, [1, 2, 3], "3 members, lossy network", [], True)
     sim_run(ctx, [1, 2, 3, 4, 5], "5 members, lossy network", [], True)
     idle_cluster(ctx)
-    s07.waiting_time(ctx)
+    s07.waiting_time(ctx, "As in stage 7, a member must stay quiet for this long, however often your own leader sends. ")

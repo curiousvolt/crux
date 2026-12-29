@@ -93,7 +93,7 @@ Run the tests and compare the four numbers with your prediction. Then build one 
 
 **Delete.** Look at one refused message. The follower threw all of it away except two numbers. What could you leave out of it?
 
-**Break it.** Work out your design for a follower that is 50,000 entries behind. Which limit does it pass first? Then add up the time for both your designs at 500 behind, with 100 milliseconds for a message and 0.5 for an entry. Which wins? Change the link until the other one does.
+**Break it.** Work out your design for a follower that is 50,000 entries behind. Does it break a limit, and how many seconds does it take? Then add up the time for both your designs at 500 behind, with 100 milliseconds for a message and 0.5 for an entry. Which wins? Change the link until the other one does.
 
 ## How real systems decide
 

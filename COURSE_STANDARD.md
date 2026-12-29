@@ -27,7 +27,7 @@ A stage is a decision only when all of this is true:
 
 Do not invent one to fill a quota. Most courses have three to five.
 
-A cost that the lesson names must be measured. If it cannot be, the lesson says so in the same sentence.
+A cost that the lesson names must be measured. If it cannot be, the lesson says so in the same sentence. The same holds for a merit: when one kind of design wins on the measured costs, the lesson says so, and names what the numbers leave out.
 
 ## The lesson of a decision stage
 

@@ -86,7 +86,7 @@ Run the tests and compare with your prediction. Then change the rule, not only i
 
 - **ZeroMQ**'s publishing socket refuses the new message for a subscriber whose queue is full, and never blocks ([zmq_socket](https://github.com/zeromq/libzmq/blob/master/doc/zmq_socket.adoc), `ZMQ_PUB`). With `ZMQ_CONFLATE`, a socket keeps only the last message ([zmq_setsockopt](https://github.com/zeromq/libzmq/blob/master/doc/zmq_setsockopt.adoc)). That is right when only the newest value matters, and it cannot draw a chart.
 - **Agrona**, the library under the Aeron message system, has a broadcast buffer whose sender never looks at its readers. A reader that was overtaken notices it and jumps to the latest message ([BroadcastReceiver](https://github.com/aeron-io/agrona/blob/master/agrona/src/main/java/org/agrona/concurrent/broadcast/BroadcastReceiver.java)).
-- **The NATS client** drops messages when a subscription has more than 65,536 waiting, and leaves it to the application to notice ([slow consumers](https://github.com/nats-io/nats.docs/blob/master/running-a-nats-service/nats_admin/slow_consumers.md)).
+- **The NATS client** drops messages when too many wait for a subscription, by default 65,536 in its guide, and leaves it to the application to notice ([slow consumers](https://github.com/nats-io/nats.docs/blob/master/running-a-nats-service/nats_admin/slow_consumers.md)).
 
 ## Common mistakes
 

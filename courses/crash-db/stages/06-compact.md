@@ -83,7 +83,7 @@ Now change the rule, not only its number, and run again. The record needs the co
 
 **Delete.** Your compaction writes every live record. Think of a store in which nine keys out of ten never change. Which of those bytes would you like not to write again, and what would you have to split to manage it?
 
-**Break it.** The second run has ten times the keys and tiny values. Look at which of your four numbers moved most between the runs, and explain why. Then find a run of `SET`s for which your rule writes more than 2.5 bytes for each byte sent.
+**Break it.** The second run has ten times the keys and tiny values. Look at which of your four numbers moved most between the runs, and explain why. Then find the run of `SET`s that makes your rule write the most for each byte sent. Can it ever pass 2.5? Show why, or why not.
 
 ## How real systems decide
 

@@ -14,7 +14,7 @@ A single lost heartbeat does no harm if another arrives in time. So what matters
 
 ## The decision
 
-You choose two numbers together: how often the leader sends, and how long a follower waits. You may change what you chose in stage 7.
+You choose two numbers together: how often the leader sends, and how long a follower waits. You may change what you chose in stage 7. If your members take turns, they find a new leader sooner, so you have more time to spend here.
 
 - **Spend messages.** Send often and keep the waits short. Failures are noticed early, and the link carries more.
 - **Spend time.** Send rarely and let the followers be patient. The link stays quiet, and each real failure lasts longer.
@@ -37,6 +37,7 @@ Then predict. If you send every P ticks and one message in ten is lost, how ofte
 | Heartbeats to one follower in 100 ticks | 60 | the shared link |
 | Needless elections in 5,000 ticks | 5 | the checkout, which stops at each one |
 | Time without a leader after a real failure | 30 ticks, as in stage 7 | the checkout again |
+| Longest silence your members survive | at least 9 ticks, as in stage 7 | everyone: the network has not changed |
 
 **Question the requirement.** The second limit is 5, not 0. What would it cost to promise 0 on a network that loses messages?
 
@@ -75,7 +76,7 @@ Then it runs three members for 5,000 ticks on the network above. Nobody fails. I
 
 ## Measure it, then break it
 
-Run the tests and compare them with your prediction. Then move to another corner of the triangle, spending messages where you spent time or the other way round, and run again. The record needs the costs of both designs.
+Run the tests and compare them with your prediction. Then choose the opposite trade, spending messages where you spent time or the other way round, and run again. The record needs the costs of both designs.
 
 You can also watch it live. `cluster.py`, in your folder, starts three members as real programs:
 
@@ -99,8 +100,6 @@ You can also watch it live. `cluster.py`, in your folder, starts three members a
 
 - **etcd** sends every 100 milliseconds and waits 1,000, so a follower gets about ten chances. Its guide warns that sending too often only costs processor time and network ([etcd: tuning](https://etcd.io/docs/v3.5/tuning/)).
 - **HashiCorp's Raft** ties the two numbers together: the leader sends at a random moment after a tenth of the follower's patience ([replication.go](https://github.com/hashicorp/raft/blob/main/replication.go), `HeartbeatTimeout / 10`).
-
-Both give a follower far more chances than your limit on messages allows here. That is what they pay for a quiet cluster.
 
 ## Common mistakes
 

@@ -2,7 +2,7 @@
 
 One machine can catch fire. From here on, three copies of your database run on three machines and keep the same data. One of them, the **leader**, takes all the writes. When its machine dies, nobody can write until the other two have chosen a new one.
 
-A shop's checkout waits on this database. It gives up after 1.5 seconds and shows an error, so on average the shop can go no longer than that without a leader. We count time in **ticks** of 50 milliseconds: 1.5 seconds is **30 ticks**.
+A shop's checkout waits on this database. It gives up after 1.5 seconds and shows an error. The shop accepts some longer failures if the average stays below that. We count time in **ticks** of 50 milliseconds: 1.5 seconds is **30 ticks**.
 
 The network between the machines is ordinary, which means bad. A message takes 1 to 4 ticks, and about one in ten never arrives.
 
@@ -16,13 +16,13 @@ Silence has two possible reasons, and from the outside they look the same: the l
 
 ## The decision
 
-How long should a member wait? Longer than a healthy leader can be silent, and then a choice:
+How long should a member wait? Longer than a healthy leader can be silent. Then there are two choices. The first is how much room to leave above that silence. Room forgives a worse network, and it costs time in every real failure. The second is how to keep two members from standing together:
 
 - **A random wait from a narrow range.** Every failure is noticed early, but the two survivors often stand together.
 - **A random wait from a wide range.** They rarely stand together, but some failures are noticed late.
-- **Take turns.** Each member waits a fixed time longer than the one before it, so no two stand together. The order must be agreed, and the last in line waits long when the others are gone.
+- **Take turns.** Each member waits a fixed time longer than the one before it, so no two stand together. Every member must know the same order, also on the day when a machine is replaced.
 
-You also choose how much room to leave above the longest silence you expect. Room costs time in every real failure.
+Taking turns wins on the clock, and this test cannot show what the shared order costs. So the question is how many ticks you would pay to need no order at all.
 
 **Shortcuts that fail:** the same fixed wait for everybody, and a shortest wait that a healthy leader can exceed.
 
@@ -89,13 +89,13 @@ your program prints:
 
 The test checks the lines above for clusters of 3 and 5. Then it lets a healthy leader be silent for as long as this network allows, 200 times in a row, and no member may start an election.
 
-For the time without a leader it reads the waiting times your members really use, and plays 2,000 failures with them: one of three members is gone, messages take 1 to 4 ticks, and votes follow the rules you will build in stages 8 and 9. Python's `random` is given a fixed start, so the same design gives the same result each time.
+For the time without a leader it reads the waiting times your members really use, and plays 2,000 failures with them: one of three members is gone, messages take 1 to 4 ticks, and votes follow the rules you will build in stages 8 and 9. The time counts from the last heartbeat, and no message is lost in these runs, to keep them simple. Python's `random` is given a fixed start, so the same design gives the same result each time.
 
 ## Measure it, then break it
 
 Run the tests and compare the result with your prediction. Then try a really different design, not only another number, and run again. The record needs the costs of both.
 
-**Delete.** What would you have to know about the network to remove the randomness altogether? Try it: give each member its own fixed wait, and look at both costs.
+**Delete.** Remove the randomness altogether: give each member its own fixed wait, and look at both costs. How close together may two waits be on this network?
 
 **Break it.** Lower your shortest wait one tick at a time until the tests catch it. Then make the range narrower and narrower, and watch the time without a leader. Where does it turn, and why does it turn at all?
 

@@ -18,12 +18,12 @@ But rows are often not separate. A label that looks 5 bars ahead shares 4 of tho
 How many hits are enough for a `yes`? These rules all work:
 
 - **Count fewer rows.** Labels that look `H` bars ahead overlap, so treat `n` rows as `n / H` tosses. One line of code. It assumes the worst about the overlap.
-- **Compare blocks of time.** Cut the hits into many blocks and see how much the blocks differ from each other. It needs no theory about the overlap, but with few blocks the difference itself is a guess.
+- **Compare blocks of time.** Cut the hits into many blocks and see how much the blocks differ from each other. With few blocks the difference itself is a guess. It needs no theory about the overlap, which no test here can count as a gain.
 - **Measure the overlap.** Work out from the hits how much each one repeats the ones before it, and allow for that much more luck. The most code, and it trusts an estimate.
 
 Each rule also has a number: how far above one half you ask for. A low number lets noise through, and a high one throws signals away.
 
-**Shortcuts that fail:** a fixed share such as 55 percent; the luck of a coin for all `n` rows; and keeping only one row out of every `H`.
+**Shortcuts that fail:** a fixed share such as 55 percent; treating all `n` rows as separate tosses; and keeping only one row out of every `H`.
 
 ## The floor
 
@@ -34,7 +34,7 @@ Draw a line: `yes` above it, `no` below. For separate rows, no other rule that r
 1. Put the line where exactly 50 of 1,000 noise ideas pass. How many real signals fall below it?
 2. Put it where exactly 100 of 1,000 real signals are lost. How much noise passes?
 
-`statistics.NormalDist(0.5, 0.5 / sqrt(250))` does the arithmetic: `inv_cdf` finds a line and `cdf` tells you what lies below it. The test counts exact tosses, so its floors come out slightly lower. Write both floors and your prediction in the record.
+`statistics.NormalDist` does the arithmetic. Noise is `NormalDist(0.5, 0.5 / sqrt(250))`, and a real signal is `NormalDist(0.62, sqrt(0.62 * 0.38 / 250))`. `inv_cdf` finds a line and `cdf` tells you what lies below it. The test counts exact tosses, so its floors come out slightly lower. Write both floors and your prediction in the record.
 
 For rows that overlap there is no floor this easy to prove, so the test shows none for the larger load.
 
