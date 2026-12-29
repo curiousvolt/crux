@@ -32,7 +32,7 @@ The last two also need a rule for data that never changes.
 
 The material here is information. The test files are random bytes, but each part of a file uses only 32 of the 256 values, all equally often. To say which of 32 equal values a byte has, you need 5 bits, and no program of any kind can do with fewer. Work out the floor for a file of 100,000 such bytes.
 
-Now the two ways to lose:
+There are two ways to lose:
 
 - The parts of the first file take turns with eight different sets of 32 values. One block for all of them sees every value equally often. How many bits does its code need for a byte?
 - Your header has to give a length to each of the 32 symbols in use. Print the size of one of your headers, and work out what share of the output it is when a block holds 256 tokens, 1,000 and 10,000.
@@ -61,7 +61,7 @@ Write a raw DEFLATE stream of one or more dynamic blocks. Only the last one has 
 2. `HLIT` (5 bits): how many literal/length code lengths follow, minus 257. At least 257 are sent, so that symbol 256 is covered.
 3. `HDIST` (5 bits): how many distance code lengths follow, minus 1.
 4. `HCLEN` (4 bits): how many lengths of the **code length code** follow, minus 4.
-5. Those lengths, 3 bits each, in the order that RFC 1951 gives in section 3.2.7. Copy it with care. Zeros at the end can be left out.
+5. Those lengths, 3 bits each, in the order that RFC 1951 gives in section 3.2.7. Zeros at the end can be left out.
 6. The literal/length code lengths and then the distance code lengths, as one list, written with the code length code. Its symbols 0 to 15 are plain lengths. 16 repeats the previous length 3 to 6 times (2 extra bits), 17 repeats zero 3 to 10 times (3 extra bits), and 18 repeats zero 11 to 138 times (7 extra bits).
 7. The tokens of this block with its codes, then symbol 256.
 
@@ -77,7 +77,7 @@ zlib decodes your stream for 18 files, from an empty one to 100 KB of text. Each
 
 Then two files are measured. The first has ten unlike parts of 4,000 to 8,000 bytes. The second is 100,000 bytes that are all alike. The test reads your stream to count the tokens in each block. The steps are those of the whole command, with the search.
 
-The parts of a real backup differ less sharply, so the test cannot tell you how small yours would become. And it counts tokens, not memory: your program still reads the whole file first, which this server could not do.
+The parts of a real backup differ less sharply, so do not expect the same numbers there. The test also counts tokens, not memory: your program still reads the whole file first, which this server could not do.
 
 ## Measure it, then break it
 
@@ -90,7 +90,6 @@ Run the tests and compare the numbers with your prediction. Then change the rule
 ## How real systems decide
 
 - **zlib** ends a block when its buffer for symbols is full, which is 16,384 entries by default ([deflate.c](https://github.com/madler/zlib/blob/master/deflate.c), `lit_bufsize`). So the memory it needs is known before the first byte arrives.
-- **Go**, at its slower levels, ends a block after at most 32,768 tokens. The comment beside that number names both sides: smaller sizes give "less optimal blocks", and bigger ones "can make context switching slow" ([deflate.go](https://github.com/golang/go/blob/master/src/compress/flate/deflate.go), `maxFlateBlockTokens`).
 - **libdeflate** sorts symbols into ten groups and compares the mixture after every 512 of them. Trying every possible split would be best, its author writes, but "far too slow". A block also ends when it has grown to about 300,000 bytes ([deflate_compress.c](https://github.com/ebiggers/libdeflate/blob/master/lib/deflate_compress.c), "Block splitting algorithm").
 - **Zopfli** has the time. It estimates the cost of many possible splits and searches for the cheapest one ([blocksplitter.c](https://github.com/google/zopfli/blob/master/src/zopfli/blocksplitter.c)).
 

@@ -10,7 +10,7 @@ A server receives compressed data from thousands of devices. Most of it is short
 
 Reading a DEFLATE stream is called **inflate**. Most of it is one loop: find the next symbol, then write a byte or copy a match. The codes stand one after another with nothing between them, and each has 1 to 15 bits. You only know how long a code is once you have found it.
 
-The simple way takes one bit, asks whether that is a code, and if not takes the next bit. But nothing stops you from looking further. You can read the next 15 bits as one number without using them up, find out which code they begin with, and then move forward by the length of that code.
+The simple way takes one bit, asks whether that is a code, and if not takes the next bit. But you can also look at the next 15 bits as one number without using them up, find out which code they begin with, and then move forward by the length of that code.
 
 A table can answer in one step. Take the next bits as the index of a list, and let the entry hold the symbol and the length. If the list is wider than the code, the bits after the code can be anything, so the same entry stands at many places.
 
@@ -84,7 +84,7 @@ Run the tests and compare the three numbers with your prediction. Then build a r
 
 ## How real systems decide
 
-- **zlib** uses two levels, with 9 bits first for literals and lengths and 6 for distances. With one table for 15 bits "you end up spending more time filling in duplicate symbol entries than you do actually decoding", its author writes ([algorithm.txt](https://github.com/madler/zlib/blob/master/doc/algorithm.txt), section 2). He also searched for the most entries that any valid code can need: 852 and 592 ([inftrees.h](https://github.com/madler/zlib/blob/master/inftrees.h)).
+- **zlib** uses two levels, with 9 bits first for literals and lengths and 6 for distances. With one table for 15 bits "you end up spending more time filling in duplicate symbol entries than you do actually decoding", its author writes ([algorithm.txt](https://github.com/madler/zlib/blob/master/doc/algorithm.txt), section 2).
 - **stb_image**, a small image library, has one table of 9 bits. For longer codes it goes through the lengths ([stb_image.h](https://github.com/nothings/stb/blob/master/stb_image.h), `stbi__zhuffman_decode_slowpath`).
 - **puff**, also by an author of zlib, goes bit by bit. It is "not written for speed but rather simplicity", and typical data takes it about four times as long as zlib ([puff.c](https://github.com/madler/zlib/blob/master/contrib/puff/puff.c)).
 
@@ -100,4 +100,3 @@ Run the tests and compare the three numbers with your prediction. Then build a r
 1. Give the three costs of both your designs. For which server would the one you rejected be right?
 2. Which of your steps are paid once for each block, and which for each symbol?
 3. Why is it a problem when the sender decides how much memory your program needs?
-4. What does your program do when the data ends in the middle of a code?

@@ -3,7 +3,6 @@ import os
 from pathlib import Path
 
 import crux_test
-from crux_test import Fail
 
 crux_test.COUNTING = Path(__file__).resolve().parent / "counting"  # this course's own counter; see its first lines
 
