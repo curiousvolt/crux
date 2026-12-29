@@ -1,0 +1,5 @@
+{
+  "fails_stage": "batch",
+  "limit": true,
+  "why": "Waits for 32 requests, a size that suits the busy hour. In the quiet hour that takes half a minute."
+}

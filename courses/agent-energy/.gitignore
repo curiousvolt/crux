@@ -1,0 +1,2 @@
+# the sample files that the lessons use; the .gitignore at the top leaves every other data folder out
+!starter/data/

@@ -1,0 +1,5 @@
+{
+  "fails_stage": "cache",
+  "limit": true,
+  "why": "Never clears anything. Fine for 30 steps, but in a job of 300 every call reads and looks back at up to 285,000 tokens."
+}

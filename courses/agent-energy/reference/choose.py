@@ -1,4 +1,4 @@
-"""Stages 12 and 13: weigh the quality of designs against their energy."""
+"""Stages 12 and 13: weigh the quality of designs against their energy, and decide how long to test."""
 from math import sqrt
 
 Z = 1.96  # 95 percent
@@ -42,3 +42,25 @@ def run_choose(args):
     good = [name for name in cheapest_first if designs[name][1] >= target]
     print("pick", good[0] if good else "none")
     print("sure", "yes" if good and designs[good[0]][2] >= target else "no")
+
+
+LOOKS = (25, 50, 100)  # look at the marks only after this many tasks
+
+
+def verdict(tasks, new_only, old_only):
+    """What to do after this many tasks. Tasks that both designs got right, or both wrong, say nothing."""
+    if tasks == 0:
+        return f"test {LOOKS[0]}"
+    lead, noise = new_only - old_only, sqrt(new_only + old_only)  # by luck alone the lead is about as big as the noise
+    if noise and lead >= 2 * noise:
+        return "ship"
+    if tasks >= LOOKS[-1] or lead < noise / 2:
+        return "stay"
+    return f"test {next(look for look in LOOKS if look > tasks) - tasks}"
+
+
+def run_trial(args):
+    with open(args[0], encoding="utf-8") as file:
+        for line in file:
+            if line.strip():
+                print(verdict(*map(int, line.split())))

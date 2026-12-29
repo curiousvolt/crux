@@ -1,0 +1,5 @@
+{
+  "fails_stage": "batch",
+  "limit": true,
+  "why": "Starts with whatever is there as soon as the card is free. Good in the busy hour, but in the quiet one most places of the batch stay empty."
+}
