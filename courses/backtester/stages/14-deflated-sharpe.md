@@ -1,6 +1,6 @@
 ## What you are building
 
-If you run 50 backtests on random noise and pick the winner, the winner's Sharpe ratio looks impressive purely because you picked the luckiest draw out of 50. In this final stage you implement the **Deflated Sharpe Ratio (DSR)** to adjust the best trial's Sharpe ratio for both **multiple testing** and **non-normal returns** (skewness and kurtosis).
+If you run 50 backtests on random noise and pick the winner, the winner's Sharpe ratio looks impressive purely because you picked the luckiest draw out of 50. In this stage you implement the **Deflated Sharpe Ratio (DSR)** to adjust the best trial's Sharpe ratio for both **multiple testing** and **non-normal returns** (skewness and kurtosis).
 
 ## The idea
 

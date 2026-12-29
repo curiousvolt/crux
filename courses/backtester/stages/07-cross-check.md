@@ -1,6 +1,6 @@
 ## What you are building
 
-Testing your simulator only against hand-written expectations can miss a blind spot you built into both your code and your mental model. In this final stage you combine your order book from stage 6 (without a volume cap) with your commission and cash/equity ledger from stages 4 and 5 into a single `backtest` command, and the test checks your output directly against **backtrader**, an established Python backtesting library.
+Testing your simulator only against hand-written expectations can miss a blind spot you built into both your code and your mental model. In this stage you combine your order book from stage 6 (without a volume cap) with your commission and cash/equity ledger from stages 4 and 5 into a single `backtest` command, and the test checks your output directly against **backtrader**, an established Python backtesting library.
 
 ## The idea
 

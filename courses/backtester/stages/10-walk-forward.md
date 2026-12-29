@@ -1,90 +1,74 @@
-## What you are building
+## The situation
 
-Even with causal features (stage 8) and realistic labels (stage 9), random k-fold cross-validation still lies on financial time series. Worse, even a naive chronological split leaks if a training sample's **forward label** finishes after the test period begins. In this stage you build a **purged, gapped rolling walk-forward splitter** that guarantees every training sample's label is completely known before the first test bar closes.
+A small fund has 1,000 trading ideas. Every night it tests all of them again on 4,000 days of prices. For each idea a model learns from past days and predicts the days that follow, then learns again and predicts the next ones, up to the end of the history. This is a **walk-forward** test.
+
+Two numbers set the limits:
+
+- The rented machine trains on 40 million rows a night. That is **40,000 rows** for each idea.
+- Trading costs take a third of what a perfect model could predict. A model that loses more than two thirds of it, **66 percent**, leaves nothing.
 
 ## The idea
 
-### Why simple time splits still leak
+One round of learning and predicting is a **fold**: a training window, then a test window.
 
-Suppose you train on bars `0 .. 9` and test on bars `10 .. 14`, with label horizon `H = 3`. Sample `i = 9` has its label decided by `c[9 + 3] = c[12]`, which lies **inside** the test window! Even sample `i = 8` uses `c[11]`. Training on those overlapping labels lets the model indirectly memorize prices from the future test fold.
+The training window must stop early. A label that looks `H` bars ahead is known only `H` bars later. If the last training bar is too close to the test window, its label holds prices from the test. Leaving such bars out is called **purging**. `GAP` adds some bars of extra room.
 
-Removing every training sample whose label overlaps the test period is called **purging**. Adding an optional extra safety buffer of `GAP` bars after the purge further reduces serial correlation between the end of training and the start of testing.
+Inside that rule, a model can still lose what there was to predict in two ways:
 
-### Exact fold geometry
+- **Too few rows.** Prices are mostly noise. A model that saw few rows has learned some of the noise.
+- **Old rows.** Markets change. A model that learned from rows before a change predicts a world that is gone.
 
-Let `n` be the number of bars in `BARS`, indexed `0 .. n - 1`. With horizon `H >= 1`:
+A longer window helps with the first and hurts with the second.
 
-- The **labelled samples** are indices `t = 0 .. n - 1 - H` (so there are `n - H` labelled samples in total).
-- Fold `k` (`k = 0, 1, 2, ...`) starts testing at:
-  ```
-  s = TRAIN + k * TEST
-  ```
-  Continue for as long as `s <= n - 1 - H`.
-- The **test samples** for fold `k` are `s .. min(s + TEST, n - H) - 1` (inclusive). The last fold may be shorter than `TEST` if fewer samples remain.
-- A labelled sample `i >= 0` is **eligible to train fold `k`** only if:
-  ```
-  i + H + GAP <= s
-  ```
-  Because sample `i`'s exit close is `c[i + H]`, this guarantees its label is already known, with `GAP` spare bars, at the close of the first test bar `s`.
-- Equivalently, the highest eligible training index is `max_train = s - H - GAP`.
-  - If `max_train < 0`, no training sample is eligible: **skip fold `k`**, but keep the fold numbering (`k` still increments for the next fold).
-  - Otherwise, **training** uses the **last `TRAIN`** eligible samples (`max(0, max_train - TRAIN + 1) .. max_train`), or all eligible samples if fewer than `TRAIN` exist.
+## The decision
 
-Notice the training window is **rolling** (capped at `TRAIN` samples), not expanding from bar `0` forever.
+How far back does the model look, and how often does it learn again? These designs all work:
+
+- **Long memory, seldom.** A window of fixed length slides along, and the model learns again after a few months. Few rows to read, and slow to notice a change.
+- **Short memory, often.** The window holds much less, and the model learns every month. It forgets quickly, and it is always a little short of rows.
+- **Grow and restart.** The window grows with every fold. When it is long enough, its older half is dropped at once. More to keep track of.
+
+**Shortcuts that fail:** training on all the history there is; training again after every bar; and a window so short that it hardly remembers anything.
+
+## The floor
+
+The material here is **rows**. The models in the test find 4 numbers. What can be predicted is a tenth as large as the noise around it. With 4 numbers and `m` rows, a model misses by about 4/m of the noise. So it loses about 4/m divided by 0.1 of what it could predict. For 1,000 rows that is 4 percent.
+
+Now work out:
+
+1. How many rows does a model need at the very least to lose no more than 66 percent? One such fit is the floor for the rows.
+2. The market never changes, and at each bar you may use all the rows before it. What do you lose on average, from bar 250 to bar 4,000? That is the floor for the first loss.
+3. The market changes every 600 bars, and only the rows since the change help. How much do you lose 60 bars after a change, and how much after 300?
+
+Then predict the rows and both losses of your own design.
+
+## The limits
+
+| Cost | Limit | Who needs it |
+|---|---|---|
+| Training rows for 4,000 bars | 40,000 | the machine, which has one night for 1,000 ideas |
+| Signal lost when the market never changes | 66 percent | the fund, which also pays for trading |
+| Signal lost when it changes every 600 bars | 66 percent | the same fund, in a worse year |
+
+**Question the requirement.** The first limit comes from the 1,000 ideas. What would you do with the rows if the fund tested only 100, and what else gets better when fewer ideas are tried?
 
 ## Your task
 
-Implement the `splits` command:
+First the folds for given sizes:
 
 ```
 python main.py splits BARS H TRAIN TEST GAP
 ```
 
-- `BARS` is a clean stage 1 CSV (`date,open,high,low,close,volume`) sorted by `date` ascending.
-- `H`, `TRAIN`, `TEST` are integers `>= 1`; `GAP` is an integer `>= 0`.
-- For each non-skipped fold `k`, print one ASCII line with single spaces:
+`BARS` is a clean CSV from stage 1, sorted by date, with `n` bars numbered from 0. Only the bars `0 .. n - 1 - H` have a label.
 
-```
-k train_first train_last test_first test_last
-```
+1. Fold `k` = 0, 1, 2 and so on starts its test window at `s = TRAIN + k * TEST`, as long as `s <= n - 1 - H`.
+2. The test window is `TEST` bars long, or shorter if the labels end first.
+3. Bar `i` may be used for training only if `i + H + GAP <= s`.
+4. Train on the last `TRAIN` of those bars, or on all of them if there are fewer. If there are none, leave the fold out but keep its number.
+5. Print one line for each fold, with dates: `k train_first train_last test_first test_last`. If there are no folds, print nothing.
 
-where the last four fields are the **bar dates** (decision dates, not exit dates) of the first and last training samples and the first and last test samples.
-
-If no fold has both a test sample and at least one eligible training sample, print nothing and exit with code 0.
-
-You may use the Python standard library, NumPy, or pandas, as long as the exact index bounds match the rules above and no future information leaks into training.
-
-### Worked example
-
-Parameters: `H = 3`, `TRAIN = 3`, `TEST = 2`, `GAP = 1`.
-
-`BARS` has `n = 13` consecutive daily bars:
-
-```
-index  0 : 2024-01-01    index  7 : 2024-01-08
-index  1 : 2024-01-02    index  8 : 2024-01-09
-index  2 : 2024-01-03    index  9 : 2024-01-10
-index  3 : 2024-01-04    index 10 : 2024-01-11  (unlabelled)
-index  4 : 2024-01-05    index 11 : 2024-01-12  (unlabelled)
-index  5 : 2024-01-06    index 12 : 2024-01-13  (unlabelled)
-index  6 : 2024-01-07
-```
-
-Here `n - H = 10`, so labelled samples are `0 .. 9` (the last valid sample index is `n - 1 - H = 9`). Eligibility is `i + 3 + 1 <= s`, so `max_train = s - 4`:
-
-1. **`k = 0`**: `s = 3 + 0 * 2 = 3`. `max_train = 3 - 4 = -1 < 0` -> no eligible training sample. **Skip fold `0`**, but still advance `k` to `1`.
-2. **`k = 1`**: `s = 3 + 1 * 2 = 5`.
-   - Test: `5 .. min(7, 10) - 1 = 5 .. 6` (`2024-01-06` to `2024-01-07`).
-   - Eligible: `0 .. 1` (`max_train = 5 - 4 = 1`). Only 2 eligible samples (`< TRAIN = 3`), so keep all: `0 .. 1` (`2024-01-01` to `2024-01-02`).
-3. **`k = 2`**: `s = 3 + 2 * 2 = 7`.
-   - Test: `7 .. min(9, 10) - 1 = 7 .. 8` (`2024-01-08` to `2024-01-09`).
-   - Eligible: `0 .. 3` (4 samples). Take the last `TRAIN = 3`: `1 .. 3` (`2024-01-02` to `2024-01-04`).
-4. **`k = 3`**: `s = 3 + 3 * 2 = 9`.
-   - Test: `9 .. min(11, 10) - 1 = 9 .. 9` (`2024-01-10` to `2024-01-10`, partial final fold).
-   - Eligible: `0 .. 5`. Take the last `TRAIN = 3`: `3 .. 5` (`2024-01-04` to `2024-01-06`).
-5. **`k = 4`**: `s = 3 + 4 * 2 = 11 > 9`. Stop.
-
-Output:
+With 13 bars from 2024-01-01 on, `H = 3`, `TRAIN = 3`, `TEST = 2` and `GAP = 1`, fold 0 has nothing to train on, fold 1 has only two bars, and the last test window has one:
 
 ```
 1 2024-01-01 2024-01-02 2024-01-06 2024-01-07
@@ -92,24 +76,52 @@ Output:
 3 2024-01-04 2024-01-06 2024-01-10 2024-01-10
 ```
 
+Then your own plan, in the same format:
+
+```
+python main.py plan BARS H GAP
+```
+
+1. You choose the sizes, and they may differ from fold to fold. The test uses `H = 5` and `GAP = 5`, with 300 and 4,000 bars.
+2. Rule 3 above holds for every fold. A training window has at least 20 bars.
+3. The first test window starts at bar 260 or earlier.
+4. Each later test window starts right after the one before it. The last one ends at the last bar with a label.
+5. The folds are numbered from 0 without a gap.
+
 ## How it is tested
 
-The test checks exact fold numbers and exact dates for every line. Scenarios include the worked example (skipped `k = 0`, partial training window, rolling window dropping bar `0`, partial final test fold), empty and too-short inputs (`n <= H`, `n - H <= TRAIN`, and a case where every fold is skipped), `GAP = 0` with `H = 2` and `H = 1`, multiple skipped leading folds (starting at `k = 3`) with weekend gaps, exact-multiple and partial-last folds over 40 trading bars, large `GAP = 10`, and seeded random combinations of `(n, H, TRAIN, TEST, GAP)`.
+The test compares the folds of `splits` with its own, for small cases, weekends and random sizes. It checks each line of `plan` against the five rules.
+
+Then it invents markets. They are not real: a target is made of 4 inputs and noise, and in the second kind two of the 4 numbers change their sign every 600 bars. The test fits the same linear model on each of your training windows, on 30 markets of each kind, and compares it with the true numbers.
+
+What it cannot see: real markets do not say when they change, they change by different amounts, and other models need other numbers of rows.
+
+## Measure it, then break it
+
+Run the tests and compare the three costs with your prediction. Then build a plan of a different kind and run again. The record needs the costs of both.
+
+**Delete.** From one fold to the next, most rows in the window are the same. Which numbers could you keep, so that you add the new rows, take away the old ones and do not read the rest again? Look at this question again in stage 11, where you build such a model.
+
+**Break it.** Make your window shorter until the market that never changes catches you. Then make it longer until the other one does. How much room lies between the two? Now suppose that the market changes every 100 bars. Use the arithmetic from the floor to say whether any plan could pass.
+
+## How real systems decide
+
+- **scikit-learn** grows the window: in `TimeSeriesSplit`, "successive training sets are supersets of those that come before them". `max_train_size` puts a limit on it, and `gap` leaves out bars before the test ([TimeSeriesSplit](https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.TimeSeriesSplit.html)).
+- **Qlib**, a research platform from Microsoft, offers both kinds, growing and sliding. Growing is the default, with a step of 40 ([gen.py](https://github.com/microsoft/qlib/blob/main/qlib/workflow/task/gen.py), `RollingGen`).
+- **FreqAI**, part of a trading bot, slides a window of `train_period_days`. Its guide warns that learning again every 0.1 days over a test of 10 days means 100 models for each pair, and that this takes very long ([FreqAI: backtesting](https://github.com/freqtrade/freqtrade/blob/develop/docs/freqai-running.md)).
+
+None of them chooses the length for you.
 
 ## Common mistakes
 
-- Checking `i + GAP <= s` and forgetting `H`, allowing training labels whose exit bar `i + H` falls inside the test window.
-- Checking `i + H <= s` and ignoring `GAP`.
-- Using an expanding training window starting at index `0` instead of keeping only the last `TRAIN` eligible samples.
-- Renumbering printed folds starting at `0` after skipping an empty leading fold instead of preserving fold index `k`.
-- Using `< s` instead of `<= s` in the eligibility inequality `i + H + GAP <= s`.
-- Letting the test window extend past the last labelled sample `n - 1 - H` into the final `H` unlabelled bars.
-- Using calendar days instead of bar indices when computing `s`, `max_train`, or `test_end`.
-
-## How real systems do it
-
-scikit-learn's TimeSeriesSplit has a gap parameter that excludes samples between the end of the training set and the test set, which is the same idea as GAP here. Its training set grows with each fold by default, which is an expanding window, and max_train_size can cap it to a rolling window. Some researchers go further and purge training samples whose labels overlap the test period, which a plain gap does not do when labels look several bars ahead. The trade-off is data volume against how quickly the model adapts when the market changes.
+- Checking `i + GAP <= s` and forgetting `H`. The label then ends inside the test window.
+- Letting the window of `splits` grow from bar 0 instead of keeping the last `TRAIN` bars.
+- Starting the fold numbers of `splits` at 0 after folds were left out.
+- Testing the last `H` bars, which have no label.
 
 ## Explain it back
 
-In your own words: why does setting `GAP = 0` still prevent direct label overlap when `i + H <= s` is enforced, and what extra problem does a positive `GAP` guard against in real financial time series?
+1. How many times the floor did your two plans cost, in rows and in signal? What did the extra rows buy?
+2. Why does the same window lose more in one market than in the other? Say how much of that is noise and how much is memory.
+3. Another fund trains models with 40 numbers instead of 4. What happens to each of your three costs?
+4. Why does `i + H <= s` already keep the test prices out of the training labels, and what is `GAP` still good for?
