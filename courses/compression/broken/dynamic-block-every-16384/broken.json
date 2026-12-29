@@ -1,0 +1,5 @@
+{
+  "fails_stage": "deflate-dynamic",
+  "limit": true,
+  "why": "A new block after 16,384 tokens, as large as in some real tools. Each block still holds two or three kinds of data."
+}

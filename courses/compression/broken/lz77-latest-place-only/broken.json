@@ -1,0 +1,5 @@
+{
+  "fails_stage": "lz77",
+  "limit": true,
+  "why": "Remembers one place for each 3 bytes. In the access log, the longer copies are nearly always further back."
+}

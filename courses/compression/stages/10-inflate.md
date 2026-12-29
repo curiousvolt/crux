@@ -1,48 +1,49 @@
-## What you are building
+## The situation
 
-So far you only wrote streams. Now you read them. **Inflate** is the reverse of deflate: it takes a raw DEFLATE stream and gives back the original bytes. It must handle all three block types, any number of blocks, and streams made by zlib, whose choices are not yours. It must also refuse data that is cut short or breaks a rule, by stopping with an error and a nonzero exit code.
+A server receives compressed data from thousands of devices. Most of it is short messages of about 1,000 bytes, and some of it is long files. Your program must unpack it all. Two parts of the machine set the limits.
+
+**The core.** One core unpacks 1 MB of output a second. At 20 million steps a second, as in stage 6, that is **20 steps** for each byte.
+
+**The memory.** 4,096 streams are open at the same time, and 512 MB are there for them. So one stream may hold at most **128 KB**. The senders choose their own codes. Your program must stay within that also for the strangest stream that DEFLATE allows.
 
 ## The idea
 
-The loop, from RFC 1951 section 3.2.3, is short:
+Reading a DEFLATE stream is called **inflate**. Most of it is one loop: find the next symbol, then write a byte or copy a match. The codes stand one after another with nothing between them, and each has 1 to 15 bits. You only know how long a code is once you have found it.
 
-1. Read `BFINAL` (1 bit) and `BTYPE` (2 bits, lowest bit first).
-2. Do the block, according to its type.
-3. Stop after a block with `BFINAL` set.
+The simple way takes one bit, asks whether that is a code, and if not takes the next bit. But nothing stops you from looking further. You can read the next 15 bits as one number without using them up, find out which code they begin with, and then move forward by the length of that code.
 
-Keep one growing output for the whole stream, because a match in a later block may copy from an earlier block.
+A table can answer in one step. Take the next bits as the index of a list, and let the entry hold the symbol and the length. If the list is wider than the code, the bits after the code can be anything, so the same entry stands at many places.
 
-### Stored blocks (BTYPE 00)
+## The decision
 
-Drop the rest of the current byte: the stored block starts on a byte boundary. Then read `LEN` (2 bytes) and `NLEN` (2 bytes), both with the **low byte first**, and then `LEN` raw bytes. `NLEN` must be `LEN` with all 16 bits flipped; if not, the data is invalid. A stored block of length 0 is valid; zlib writes one to mark a boundary.
+What do you build before the first symbol, and how much do you leave for the search? These designs all work:
 
-### Fixed and dynamic blocks
+- **Compare with the end of each length.** By the rules of stage 4, all codes of one length are neighbours. Store where each length ends, look at the next 15 bits, and go through the lengths until they fit. No large table at all.
+- **Two levels of tables.** The first is indexed with the next few bits. For a longer code, its entry leads to a small second table for the remaining bits.
+- **A table for short codes, a search for the long ones.** One small table, and the comparison above for whatever is not in it.
 
-Both use the same loop. Decode a literal/length symbol:
+In the last two you also choose the width of the first table.
 
-- Under 256: output that byte.
-- 256: the block is over.
-- 257 to 285: a length. Read its extra bits, decode a distance symbol with the distance code, read its extra bits, then copy.
-- 286 and 287 are never valid. Distance symbols 30 and 31 are never valid.
+**Shortcuts that fail:** testing one bit after the other, one table as wide as the longest code, and filling a table for 15 bits for every block.
 
-**Copy one byte at a time**, always from `distance` bytes behind the end of the output as it is now. When the distance is smaller than the length, you copy bytes you wrote moments ago. A single slice copy gets this wrong.
+## The floor
 
-Fixed blocks use the lengths from stage 7, and the fixed distance code has **32** symbols of length 5, because RFC 1951 section 3.2.6 gives distance codes 0 to 31 as 5-bit codes. Symbols 30 and 31 exist in the code but are an error if one is ever read. Some decoders build this table from 30 symbols (the puff.c decoder does), but zlib's inflate builds it from 32 entries, and inftrees.c rejects an incomplete set of lengths for distances, so a 30-symbol table would be incomplete and fail that check. Dynamic blocks read three counts and the lengths of the code length code, then the long list of code lengths with repeats 16, 17 and 18 (the reverse of stage 9). Remember the repeat code 16 repeats the last length that was read, and that a repeat may cross from the first list into the second.
+**Memory.** A match may copy from 32,768 bytes back. So a decoder must keep that much of its output, or all of it when the output is shorter. The test measures memory on a stream with 2,000 bytes of output. That gives the floor.
 
-### Decoding Huffman codes
+Now one table for codes of 15 bits. A Python list takes 8 bytes for each entry. How large is it? And a block has two codes.
 
-Build the code from lengths exactly as in stage 4. To decode, read one bit at a time and put each new bit at the **bottom** of the code so far, so the first bit read ends up as the highest bit. How will you know when the bits read so far form a complete code, and what should happen if none ever does? A correct decoder handles 100 KB in well under a second.
+**Steps.** No floor can be proved, as in stage 6. But you can find the least for a loop that goes bit by bit. The long file has 40,000 bytes and is 31,000 bytes long when compressed. How many bits is that for each byte? Some steps are needed for every byte anyway, to call the search and store the result. Count them in your own loop. How many are then left for each bit?
 
-Other things to look up in RFC 1951 and in `puff.c`, a short readable decoder by the author of zlib, listed under Reading:
+Write down both, and your prediction for the message and for the file.
 
-- What to do when the lengths over-subscribe (sum above 1): it is an error. A code of exactly one symbol with length 1 is allowed in a dynamic block, for a distance code that is used once. A block with no matches may also send a single distance length of 0, so its distance code is empty. That is valid as long as no distance is ever read.
-- That a dynamic block must give symbol 256 a length.
+## The limits
 
-### Errors
+| Cost | Limit | Who needs it |
+|---|---|---|
+| Steps for each byte, in a short message and in a long file | 20 | the core, which must keep up with the devices |
+| Memory for a stream with the deepest codes | 128 KB | the server, which has 4,096 streams open |
 
-These must all end in a nonzero exit code: running out of bytes at any point, even inside a code or a stored block; `BTYPE` 3; a wrong `NLEN`; symbol 286, 287, 30 or 31; a distance larger than the output so far; lengths that cannot form a code. In Python, raise an error, catch it in the main function, print a message to the error stream and exit with 1.
-
-The most common bug: treating the end of the data as the end of the stream and returning what you have. The stream is only complete after the block with `BFINAL`.
+**Question the requirement.** The second limit counts every open stream. How many of them are in the middle of a block at the same moment? What could a stream that waits for data give back?
 
 ## Your task
 
@@ -50,41 +51,53 @@ The most common bug: treating the end of the data as the end of the stream and r
 python main.py inflate IN OUT
 ```
 
-Hand check with bytes the test also uses:
+1. Read `BFINAL` (1 bit) and `BTYPE` (2 bits, lowest first), decode the block, and stop after the block with `BFINAL` 1. All blocks write to one output, and a match may copy from an earlier block.
+2. **Type 00, stored.** Skip the rest of the current byte. Then come `LEN` and `NLEN`, 2 bytes each, low byte first, and `LEN` bytes of data. `NLEN` must be `LEN` with all bits flipped. `LEN` may be 0.
+3. **Type 01, fixed.** The codes of stage 7. The distance code has 32 symbols of 5 bits, and 30 and 31 are an error when they are read. So are 286 and 287 in the other code.
+4. **Type 10, dynamic.** The header of stage 9 in reverse. A repeat may cross from the first list into the second.
+5. **A match** may be longer than its distance. Then it also copies bytes that it has just written.
+6. Return the index of the first byte after the stream as well. Stage 11 needs it. If you look ahead, count only the bits that you used.
 
-- `01 05 00 fa ff` then `Hello` is one stored block. It gives `Hello`.
-- `03 00` is a fixed block with only the end of block. It gives an empty file; `OUT` still must be created.
-- `01 05 00 fa ff` then `Hel` is cut short: exit code nonzero.
-- `01 05 00 00 00` then `Hello` has a wrong `NLEN`: nonzero.
-- `07 00` has `BTYPE` 3: nonzero.
+**Errors** end with a nonzero exit code: data that ends too early, also inside a code; type 11; a wrong `NLEN`; a distance that reaches before the start of the output; bits that are no code; a repeat with nothing before it, or past the end of the lists; no length for symbol 256; and lengths that cannot form a code. The sum from stage 8 must be exactly 1. Two exceptions are valid: a literal or distance code with a single symbol of length 1, and a distance code with no symbols, as long as no distance is read.
 
-Also stage 11 needs the position where the stream ended, so have your decoding function return the index of the first byte after the last block. If your bit reader loads bytes ahead of time, count only the bytes whose bits you really used.
-
-### A sensible order
-
-1. The bit reader, which fails if you ask for a bit past the end.
-2. Stored blocks. Test with the bytes above.
-3. Fixed blocks with literals only, then matches. Your stage 7 output is test material. So is `zlib.compress(data, wbits=-15)` from a separate script.
-4. Dynamic blocks. Your stage 9 output is test material, and so are streams made by zlib with different levels.
-5. The error cases.
+```
+01 05 00 fa ff 48 65 6c 6c 6f      a stored block: Hello
+03 00                              an empty fixed block: OUT is empty
+01 05 00 fa ff 48 65 6c            cut short: an error
+01 05 00 00 00 48 65 6c 6c 6f      a wrong NLEN: an error
+07 00                              type 11: an error
+```
 
 ## How it is tested
 
-Four groups. Tiny streams built by hand: a stored block, an empty fixed block, a fixed block with an overlapping copy, a copy of 258 bytes from distance 1, four blocks in a row of mixed types, and a copy from exactly 32768 back. Then streams made by zlib at several levels and strategies: empty, stored, fixed, dynamic with deep codes, many small blocks, a second block copying from the first, and 100 KB. Then invalid streams, each of which must give a nonzero exit code: an empty file, a stored block cut short, a wrong `NLEN`, `BTYPE` 3, a copy before the start of the output, unused codes 286 and 30. Last, valid streams cut a few bytes short; the test only keeps cuts that zlib itself rejects.
+Your program reads small streams made by hand, and streams from zlib with all block types and up to 100 KB. It must refuse broken streams and streams that are cut short. Then the test counts. The steps are measured on a message of 1,000 bytes and a file of 40,000 bytes, both compressed by zlib. The memory is measured on a stream made by hand, in which both codes have the lengths 1, 2, 3 and so on up to 15.
+
+Both counts start when your program opens the file, so what it prepares once when it starts is free. The step count does not see how much a built-in writes: filling a thousand entries with one slice is one step. The memory count does see those entries.
+
+## Measure it, then break it
+
+Run the tests and compare the three numbers with your prediction. Then build a really different design and run again. The record needs the costs of both.
+
+**Delete.** A block has at most 30 distance codes and up to 286 of the others. If you use tables, make the one for distances smaller. If you use none, look for a line that runs for every symbol and is needed only for a few. What changes in each of the three numbers?
+
+**Break it.** Make the first table one bit wider, again and again. If your design has none, put one in front of it. Which limit stops you, and at how many bits? Then say which stream a sender would choose to make your program work as hard as possible.
+
+## How real systems decide
+
+- **zlib** uses two levels, with 9 bits first for literals and lengths and 6 for distances. With one table for 15 bits "you end up spending more time filling in duplicate symbol entries than you do actually decoding", its author writes ([algorithm.txt](https://github.com/madler/zlib/blob/master/doc/algorithm.txt), section 2). He also searched for the most entries that any valid code can need: 852 and 592 ([inftrees.h](https://github.com/madler/zlib/blob/master/inftrees.h)).
+- **stb_image**, a small image library, has one table of 9 bits. For longer codes it goes through the lengths ([stb_image.h](https://github.com/nothings/stb/blob/master/stb_image.h), `stbi__zhuffman_decode_slowpath`).
+- **puff**, also by an author of zlib, goes bit by bit. It is "not written for speed but rather simplicity", and typical data takes it about four times as long as zlib ([puff.c](https://github.com/madler/zlib/blob/master/contrib/puff/puff.c)).
 
 ## Common mistakes
 
-- No byte alignment before a stored block.
-- Reading `LEN` high byte first, or not checking `NLEN`.
-- Slice copying matches, which shortens overlapping ones.
-- Treating running out of data as success.
-- Reading Huffman bits in the wrong order.
-- Ignoring that code length repeat 16 uses the previous length.
-
-## How real tools do it
-
-zlib's inflate reads Huffman codes through a root lookup table built by inftrees.c, with smaller sub-tables for longer codes, so one lookup can decode several bits at once. zlib also rejects code lengths that are over-subscribed, and most incomplete sets, before it builds the table (inftrees.c). This stage decodes one bit at a time, which is slower but easier to check against the rules. The checks matter because the input may be damaged or made on purpose, and a bad length or distance must stop the decoder with an error rather than read past the end of the buffer.
+- Treating the end of the data as the end of the stream. Only a block with `BFINAL` ends it.
+- Looking ahead near the end and not noticing that a code used bits that were never there.
+- Using the next bits as an index without turning the code around. The first bit of a Huffman code is its highest.
+- Copying a match with one slice, which is too short when the length is larger than the distance.
 
 ## Explain it back
 
-Why must an overlapping copy be done one byte at a time? What does your program do when the data ends in the middle of a Huffman code? Why would a fast decoder need more error checks than a slow one?
+1. Give the three costs of both your designs. For which server would the one you rejected be right?
+2. Which of your steps are paid once for each block, and which for each symbol?
+3. Why is it a problem when the sender decides how much memory your program needs?
+4. What does your program do when the data ends in the middle of a code?

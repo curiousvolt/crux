@@ -1,0 +1,4 @@
+{
+  "stage": "deflate-dynamic",
+  "design": "Ends a block where the mixture of symbols changes, and nowhere else."
+}

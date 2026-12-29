@@ -7,11 +7,17 @@ import heapq
 import random
 import re
 import struct
+import sys
 import zlib
+from bisect import bisect_right
 from collections import Counter
 from fractions import Fraction
+from pathlib import Path
 
-from crux_test import Fail
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import kit  # noqa: E402
+from crux_test import Fail  # noqa: E402
 
 # ---------------------------------------------------------------- helpers shared by the stage tests
 
@@ -293,6 +299,85 @@ def check(ctx, label, data, must_find=False, min_cover=None):
                    f"matches covering at least {need} bytes", f"{covered} bytes in matches ({len(tokens)} tokens)")
 
 
+STEPS_LIMIT = 25    # decision: steps of the search for each byte (see the lesson)
+SIZE_LIMIT = 1.4    # decision: the size of the tokens, as a multiple of the cheapest list there is
+LOAD = 40000        # bytes in each of the two files
+
+LENGTH_BASE = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195,
+               227, 258]
+LENGTH_EXTRA = [0] * 8 + [1] * 4 + [2] * 4 + [3] * 4 + [4] * 4 + [5] * 4 + [0]
+DIST_BASE = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073,
+             4097, 6145, 8193, 12289, 16385, 24577]
+DIST_EXTRA = [0, 0] + [n // 2 for n in range(28)]
+
+
+def length_bits(length):
+    """Bits for a length in a fixed block: a code of 7 bits, or 8 from length 115 on, and the extra bits."""
+    index = bisect_right(LENGTH_BASE, length) - 1
+    return (7 if length < 115 else 8) + LENGTH_EXTRA[index]
+
+
+def distance_bits(distance):
+    return 5 + DIST_EXTRA[bisect_right(DIST_BASE, distance) - 1]
+
+
+def token_bytes(tokens):
+    """The size of the stream that stage 7 makes of these tokens: 3 bits of header, the tokens, 7 bits for the end."""
+    bits = 10
+    for token in tokens:
+        if token[0] == "L":
+            bits += 8 if token[1] < 144 else 9
+        else:
+            bits += length_bits(token[1]) + distance_bits(token[2])
+    return (bits + 7) // 8
+
+
+def fewest_bytes(data):
+    """The smallest token_bytes() of any correct token list. cheapest[i] is the fewest bits for data[i:], found from
+    the end of the file to its start. For each length only the nearest copy matters, because a longer distance never
+    costs less."""
+    size = len(data)
+    cost_of_length = [0, 0, 0] + [length_bits(n) for n in range(3, 259)]
+    cheapest = [0] * (size + 1)
+    for i in range(size - 1, -1, -1):
+        best = cheapest[i + 1] + (8 if data[i] < 144 else 9)
+        longest = min(258, size - i)
+        length = 2
+        while length < longest:
+            start = data.rfind(data[i:i + length + 1], max(0, i - 32768), i + length)  # the nearest longer copy
+            if start < 0:
+                break
+            more = length + 1
+            while more < longest and data[start + more] == data[i + more]:
+                more += 1
+            distance = distance_bits(i - start)
+            best = min(best, min(cheapest[i + n] + cost_of_length[n] for n in range(length + 1, more + 1)) + distance)
+            length = more
+        cheapest[i] = best
+    return (cheapest[0] + 10 + 7) // 8
+
+
+def search_costs(ctx, label, name, data):
+    path = ctx.write(name, data)
+    ran = f"lz77 {path.name}"
+    res = kit.counted(ctx, "steps", "lz77", path, about=label, searches=True)
+    lines, tokens = parse_tokens(res, ran)
+    got, _ = decode_tokens(tokens, lines, ran)
+    if got != data:
+        raise Fail(f"Following your tokens for {label} does not rebuild the file.", f"{len(data)} bytes, as in the file",
+                   f"{len(got)} bytes")
+    if res.searches:
+        raise Fail(f"Your program searched the file with `{res.searches[0]}`. That call can look at the whole window in "
+                   f"one step, so the count of steps would mean nothing. Find the earlier places with a table of your own.",
+                   "no find, rfind, index, rindex or re", ", ".join(res.searches))
+    ctx.measure(f"steps for each byte ({label})", res.steps / len(data), "steps", limit=STEPS_LIMIT,
+                think="How many earlier places does your program compare for one position of this file, and how many "
+                      "bytes at each of them?")
+    floor = fewest_bytes(data)
+    ctx.measure(f"size of the tokens ({label})", token_bytes(tokens), "bytes", floor, round(SIZE_LIMIT * floor),
+                think="Which copies does your program never look at, and how much longer could they be?")
+
+
 def run(ctx):
     rng = ctx.rng
     check(ctx, "a tiny repeating text", b"abcabcabc", must_find=True)
@@ -313,3 +398,5 @@ def run(ctx):
     check(ctx, "a copy 32769 bytes back (too far, must not be used)", gen_far(rng, 32769))
     check(ctx, "a copy 31000 bytes back", gen_far(rng, 31000))
     check(ctx, "a long run of 40000 equal bytes", bytes([rng.randrange(256)]) * 40000, must_find=True)
+    search_costs(ctx, "access log", "access.log", kit.access_log(rng, LOAD))
+    search_costs(ctx, "status table", "status.txt", kit.status_table(rng, LOAD))

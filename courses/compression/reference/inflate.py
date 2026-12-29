@@ -1,50 +1,64 @@
 """Stage 10: decompress DEFLATE (stored, fixed and dynamic blocks)."""
-from bits import BitReader
+from bits import BitReader, reverse_bits
 from deflate_fixed import FIXED_DIST_LENGTHS, FIXED_LITLEN_LENGTHS
 from tables import (CODE_LENGTH_ORDER, DIST_BASE, DIST_EXTRA, END_OF_BLOCK,
                     LENGTH_BASE, LENGTH_EXTRA)
 
 MAX_CODE_LENGTH = 15
+REVERSED_BYTE = bytes(reverse_bits(value, 8) for value in range(256))
+
+
+def check_lengths(lengths):
+    """Raise ValueError unless these lengths make a code that DEFLATE allows. Returns how many codes each length has."""
+    counts = [0] * (MAX_CODE_LENGTH + 1)
+    for length in lengths:
+        counts[length] += 1
+    counts[0] = 0
+
+    # Count the codes left over at each length. Below zero means more
+    # codes than the bits can hold.
+    left = 1
+    for length in range(1, MAX_CODE_LENGTH + 1):
+        left = (left << 1) - counts[length]
+        if left < 0:
+            raise ValueError("over-subscribed Huffman code")
+    # A code with holes is only allowed when it is a single 1-bit code
+    # (or empty), as RFC 1951 allows for the distance code.
+    used = sum(counts)
+    if left > 0 and used > 0 and not (used == 1 and counts[1] == 1):
+        raise ValueError("incomplete Huffman code")
+    return counts
 
 
 class Decoder:
-    """Decodes one canonical Huffman code, one bit at a time."""
+    """Decodes one canonical Huffman code. It looks at the next 15 bits at once and compares them with the end of the
+    range that the codes of each length fill. No table is larger than the number of symbols."""
 
     def __init__(self, lengths):
-        self.counts = [0] * (MAX_CODE_LENGTH + 1)
-        for length in lengths:
-            self.counts[length] += 1
-        self.counts[0] = 0
-        used = sum(self.counts)
-
-        # Count the codes left over at each length. Below zero means more
-        # codes than the bits can hold.
-        left = 1
-        for length in range(1, MAX_CODE_LENGTH + 1):
-            left = (left << 1) - self.counts[length]
-            if left < 0:
-                raise ValueError("over-subscribed Huffman code")
-        # A code with holes is only allowed when it is a single 1-bit code
-        # (or empty), as RFC 1951 allows for the distance code.
-        if left > 0 and used > 0 and not (used == 1 and self.counts[1] == 1):
-            raise ValueError("incomplete Huffman code")
-
+        counts = check_lengths(lengths)
         # Symbols ordered by length, then by value: the canonical order.
-        self.symbols = sorted((s for s, n in enumerate(lengths) if n > 0),
-                              key=lambda s: (lengths[s], s))
+        self.symbols = sorted((s for s, n in enumerate(lengths) if n > 0), key=lambda s: (lengths[s], s))
+        # For each length in use: the length, the first 15-bit number after its codes, and what to add to a code of
+        # this length to get its place in self.symbols.
+        self.ranges = []
+        code = 0
+        index = 0
+        for length in range(1, MAX_CODE_LENGTH + 1):
+            code <<= 1
+            if counts[length] > 0:
+                end = (code + counts[length]) << (MAX_CODE_LENGTH - length)
+                self.ranges.append((length, end, index - code))
+                code += counts[length]
+                index += counts[length]
 
     def decode(self, reader):
-        code = 0    # bits read so far
-        first = 0   # first code of the current length
-        index = 0   # position in self.symbols of that first code
-        for length in range(1, MAX_CODE_LENGTH + 1):
-            code |= reader.read_bit()
-            count = self.counts[length]
-            if code - count < first:
-                return self.symbols[index + (code - first)]
-            index += count
-            first = (first + count) << 1
-            code <<= 1
+        ahead = reader.peek()
+        # The first bit of a Huffman code is its highest, so turn the next 15 bits around.
+        window = REVERSED_BYTE[ahead & 0xFF] << 7 | REVERSED_BYTE[ahead >> 8 & 0x7F] >> 1
+        for length, end, offset in self.ranges:
+            if window < end:
+                reader.skip(length)
+                return self.symbols[(window >> (MAX_CODE_LENGTH - length)) + offset]
         raise ValueError("invalid Huffman code")
 
 
@@ -106,10 +120,10 @@ def inflate_block_data(reader, out, litlen_decoder, dist_decoder):
             if distance > len(out):
                 raise ValueError("distance reaches before the start of the data")
 
-            # Copy one byte at a time: when distance < length the copy
-            # reads bytes it has just written.
-            for _ in range(length):
-                out.append(out[-distance])
+            # When distance < length, the copy also reads bytes that it has
+            # just written: the same piece again and again.
+            piece = out[-distance:][:length]
+            out += (piece * (length // distance + 1))[:length]
 
 
 def inflate(data, start=0):

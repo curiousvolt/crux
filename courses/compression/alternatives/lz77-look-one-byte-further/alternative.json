@@ -1,0 +1,4 @@
+{
+  "stage": "lz77",
+  "design": "Before it uses a match, it searches again one byte further and prefers a longer match there."
+}

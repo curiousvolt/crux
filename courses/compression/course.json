@@ -213,7 +213,7 @@
       "n": 6,
       "id": "lz77",
       "title": "Find repeats",
-      "summary": "Replace repeated text with a pointer to the earlier copy.",
+      "summary": "Replace repeated text with a pointer to an earlier copy, and choose how hard to search for the best one.",
       "lesson": "stages/06-lz77.md",
       "test": "tests/s06.py",
       "command": "python main.py lz77 IN",
@@ -244,10 +244,11 @@
           "where": "The entries for dict.get and dict.setdefault: how to read and update the table of where each 3 byte group was last seen."
         }
       ],
-      "hint": "Given the current position, how can you find only the earlier places where the same 3 bytes start, without comparing with all 32768 bytes? Which of those places should you try first, and when should you stop trying? After a match of length N, which positions must go into your table, so that a later match can start inside this one?\n\nCheck by hand: predict the tokens for `abcabcabc` and for ten `a` bytes before you run your encoder, then compare. What does a match with distance 1 copy when it is longer than 1? Write a short decoder that follows your own tokens and check that it rebuilds the file.",
+      "hint": "How many earlier places does your program compare for one position in the access log, and how many in the middle of a long run of spaces? What stops the search in each case? When two copies have the same length, which one costs fewer bits, and which one does your search meet first?\n\nCheck by hand: predict the tokens for `abcabcabc` and for ten `a` bytes before you run your program. What does a match with distance 1 copy when it is longer than 1? After a match of length N, which positions must a later match be able to start from? Which of your lines run once for each byte, and which once for each place you compare?",
       "solution_files": [
         "lz77.py"
-      ]
+      ],
+      "decision": true
     },
     {
       "n": 7,
@@ -334,7 +335,7 @@
       "n": 9,
       "id": "deflate-dynamic",
       "title": "Send your own codes",
-      "summary": "Fit the codes to the file and store them in the stream.",
+      "summary": "Fit the codes to the data, store them in the stream, and choose where one block ends and the next begins.",
       "lesson": "stages/09-deflate-dynamic.md",
       "test": "tests/s09.py",
       "command": "python main.py deflate IN OUT",
@@ -365,16 +366,17 @@
           "where": "Functions scan_tree and send_tree (about lines 712 to 800): how zlib turns the code lengths into symbols 0 to 18 with runs."
         }
       ],
-      "hint": "Before the decoder reads the first data symbol, what must it know, and which header numbers tell it how many lengths follow? Which numbers can the 3-bit fields hold, and which symbols let you repeat a value so the list is shorter? Why are the lengths sent instead of the codes, and what does the decoder do with them?\n\nCheck the empty file: work out what the first header field must hold for the number of literal lengths you send, and compare it with your first byte. zlib.decompress(data, -15) must give back an empty file. If it does not, write a small reader for your own header and compare what it reads with what you meant to write.",
+      "hint": "Before the decoder reads the first data symbol, what must it know, and which header numbers tell it how many lengths follow? For the empty file, what must the first header field hold for the number of literal lengths you send?\n\nFor the size: how many bytes is one of your headers, and how many symbols must a block hold before that is a small part of it? If a block holds two kinds of data with no value in common, what does each symbol cost, and what would it cost in a block of its own? For the steps: how often do you count the same token?",
       "solution_files": [
         "deflate.py"
-      ]
+      ],
+      "decision": true
     },
     {
       "n": 10,
       "id": "inflate",
       "title": "Decompress",
-      "summary": "Read streams made by zlib.",
+      "summary": "Read streams made by zlib, and choose how to find the next symbol: with more steps, or with more memory.",
       "lesson": "stages/10-inflate.md",
       "test": "tests/s10.py",
       "command": "python main.py inflate IN OUT",
@@ -405,10 +407,11 @@
           "where": "Under zlib.compressobj and Compress.flush, the flush modes Z_SYNC_FLUSH and Z_FULL_FLUSH, which make streams with several blocks to test on, and Decompress.unused_data and eof for checking where a stream ends."
         }
       ],
-      "hint": "What should your bit reader do when it runs out of bytes in the middle of a field, and which error should the program report? After the 3 header bits of a stored block, where does the data start? For a Huffman code, how do you know when the bits you have read form a complete code, and what should happen if no code matches?\n\nCheck by hand: write one tiny stream whose only block is an empty fixed block, and one whose block type is 3. Predict what your program does with each before you run it. When you copy a match with distance 1, which byte is the source? Also ask yourself how your program exits when an error happens, because the tests check the exit code.",
+      "hint": "What should your bit reader do when it runs out of bytes in the middle of a field? If you look at 15 bits at once near the end of the data, how do you notice that some of them were never there?\n\nFor the costs: how many of your lines run for each bit, and how many for each symbol? Which codes are used most, the short ones or the long ones? How large would a table be for a code of 9 bits, and for one of 15, and how many of those entries would a short message ever read? After an error, which exit code does your program give?",
       "solution_files": [
         "inflate.py"
-      ]
+      ],
+      "decision": true
     },
     {
       "n": 11,

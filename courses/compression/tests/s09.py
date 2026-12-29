@@ -1,17 +1,23 @@
 """Stage 9: raw DEFLATE with dynamic Huffman blocks only, judged by zlib.
 
-This file is self-contained (it only needs crux_test and the standard library).
-It is built from shared pieces; edit with care.
+The decision is where one block ends and the next one starts. Two costs pull against each other: the size of the
+stream and the steps to make it. The floor of the size holds for every program: the files are random bytes of 32
+values, so each byte carries 5 bits that nothing can predict.
 """
 import heapq
 import random
 import re
 import struct
+import sys
 import zlib
 from collections import Counter
 from fractions import Fraction
+from pathlib import Path
 
-from crux_test import Fail
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import kit  # noqa: E402
+from crux_test import Fail  # noqa: E402
 
 # ---------------------------------------------------------------- helpers shared by the stage tests
 
@@ -434,6 +440,25 @@ def check(ctx, label, data):
                    f"at most {2 * base + 64} bytes", f"{len(blob)} bytes")
 
 
+STEPS_LIMIT = 80   # decision: steps of the whole compressor for each byte (see the lesson)
+SIZE_LIMIT = 0.75  # decision: the stream may take this share of the file
+
+
+def block_costs(ctx, label, name, data):
+    path = ctx.write(name, data)
+    out = fresh(ctx, "blocks")
+    ran = f"deflate {path.name} {out.name}"
+    res = kit.counted(ctx, "steps", "deflate", path, out, about=label)
+    blob = ctx.read(out, ran)
+    judge_deflate(blob, data, ran, label)
+    floor = len(data) * 5 // 8
+    ctx.measure(f"size ({label})", max(len(blob), floor), "bytes", floor, round(SIZE_LIMIT * len(data)),
+                think="Work out how many bytes of this stream are headers. Then ask which values each block holds, and "
+                      "what a code costs when it must also cover values that never appear near it.")
+    ctx.measure(f"steps for each byte ({label})", res.steps / len(data), "steps", limit=STEPS_LIMIT,
+                think="How often does your program build codes, and for how many blocks that it never writes?")
+
+
 def run(ctx):
     rng = ctx.rng
     check(ctx, "a single letter", b"a")
@@ -455,3 +480,6 @@ def run(ctx):
     check(ctx, "a skewed file with many different byte values", bytes(rng.choices(range(256), [0.9 ** i for i in range(256)], k=40000)))
     check(ctx, "100000 equal bytes", bytes([rng.randrange(256)]) * 100000)
     check(ctx, "text of about 100 KB", gen_text(rng, 100000))
+    parts = [rng.randrange(4000, 8000) for _ in range(10)]
+    block_costs(ctx, "10 unlike parts", "unlike.bin", kit.letters(rng, parts))
+    block_costs(ctx, "all alike", "alike.bin", kit.letters(rng, [50000]))

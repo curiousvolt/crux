@@ -78,9 +78,9 @@ python -c "import gzip; open('check.txt','wb').write(gzip.decompress(open('notes
 python -c "import filecmp; print(filecmp.cmp('notes.txt','check.txt',shallow=False))"
 ```
 
-It should print `True`. If the `gzip` command exists on your system (Git Bash has it), `gzip -t notes.txt.gz` tests the file and prints nothing if all is fine, and `gzip -dc notes.txt.gz` prints the text. Now the other way: `python -c "import gzip; open('real.gz','wb').write(gzip.compress(open('notes.txt','rb').read()))"`, then `python main.py gunzip real.gz back.txt`. Yours will be a little bigger than gzip's, since zlib looks harder for matches.
+It should print `True`. If the `gzip` command exists on your system (Git Bash has it), `gzip -t notes.txt.gz` tests the file and prints nothing if all is fine, and `gzip -dc notes.txt.gz` prints the text. Now the other way: `python -c "import gzip; open('real.gz','wb').write(gzip.compress(open('notes.txt','rb').read()))"`, then `python main.py gunzip real.gz back.txt`. Compare the sizes of the two compressed files. Which of your decisions in stages 6 and 9 explain the difference?
 
-You have built a compressor and decompressor from nothing: counting, Huffman lengths, bit packing, canonical codes, match finding, fixed and dynamic blocks, length limits, a decoder, a checksum and a file format. What real gzip adds is mostly speed, smarter match choice, and splitting into blocks as the data changes.
+You have built a compressor and decompressor from nothing: counting, Huffman lengths, bit packing, canonical codes, match finding, fixed and dynamic blocks, length limits, a decoder, a checksum and a file format. What real gzip adds is mostly speed. It also takes the cheapest of the three block types for each block, and your program always writes dynamic ones.
 
 ## How it is tested
 

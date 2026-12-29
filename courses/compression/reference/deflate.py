@@ -5,6 +5,8 @@ from limit import limit_lengths
 from lz77 import find_tokens
 from tables import CODE_LENGTH_ORDER, END_OF_BLOCK, length_code, distance_code
 
+BLOCK_TOKENS = 1500  # a new block, with codes of its own, after this many tokens
+
 
 def code_lengths(counts, max_length):
     """Code length for each position of the list `counts` (0 = unused).
@@ -69,9 +71,8 @@ def run_length_encode(lengths):
     return items
 
 
-def deflate_dynamic(data):
-    tokens = find_tokens(data)
-
+def write_block(writer, tokens, is_last):
+    """One dynamic block: count the symbols, fit the codes, send the code lengths, then the tokens."""
     litlen_counts = [0] * 286
     dist_counts = [0] * 30
     litlen_counts[END_OF_BLOCK] = 1
@@ -102,9 +103,8 @@ def deflate_dynamic(data):
     while hclen > 4 and cl_lengths[CODE_LENGTH_ORDER[hclen - 1]] == 0:
         hclen -= 1
 
-    writer = BitWriter()
-    writer.write_bits(1, 1)  # BFINAL
-    writer.write_bits(2, 2)  # BTYPE 10: dynamic codes
+    writer.write_bits(int(is_last), 1)  # BFINAL
+    writer.write_bits(2, 2)             # BTYPE 10: dynamic codes
     writer.write_bits(hlit - 257, 5)
     writer.write_bits(hdist - 1, 5)
     writer.write_bits(hclen - 4, 4)
@@ -115,6 +115,21 @@ def deflate_dynamic(data):
         writer.write_bits(extra_value, extra_count)
 
     write_tokens(writer, tokens, make_table(litlen_lengths), make_table(dist_lengths))
+
+
+def cut_places(tokens):
+    """Where to end a block, as numbers of tokens: here, after every BLOCK_TOKENS tokens."""
+    return list(range(BLOCK_TOKENS, len(tokens), BLOCK_TOKENS))
+
+
+def deflate_dynamic(data):
+    tokens = find_tokens(data)
+    writer = BitWriter()
+    start = 0
+    for end in cut_places(tokens):
+        write_block(writer, tokens[start:end], is_last=False)
+        start = end
+    write_block(writer, tokens[start:], is_last=True)
     return writer.getvalue()
 
 

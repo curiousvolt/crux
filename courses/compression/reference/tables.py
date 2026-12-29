@@ -1,4 +1,5 @@
 """The length and distance tables from RFC 1951, section 3.2.5."""
+from bisect import bisect_right
 
 # For length codes 257..285: the smallest length, and the extra bits that follow.
 LENGTH_BASE = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31,
@@ -21,16 +22,11 @@ CODE_LENGTH_ORDER = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 
 
 def length_code(length):
     """Return (code number 257..285, extra bit count, extra bit value)."""
-    # Search from the top so that 258 picks code 285, not code 284 + 31.
-    for index in range(len(LENGTH_BASE) - 1, -1, -1):
-        if LENGTH_BASE[index] <= length:
-            return 257 + index, LENGTH_EXTRA[index], length - LENGTH_BASE[index]
-    raise ValueError(f"bad match length {length}")
+    index = bisect_right(LENGTH_BASE, length) - 1  # the last base that is not above length; 258 has a code of its own
+    return 257 + index, LENGTH_EXTRA[index], length - LENGTH_BASE[index]
 
 
 def distance_code(distance):
     """Return (code number 0..29, extra bit count, extra bit value)."""
-    for index in range(len(DIST_BASE) - 1, -1, -1):
-        if DIST_BASE[index] <= distance:
-            return index, DIST_EXTRA[index], distance - DIST_BASE[index]
-    raise ValueError(f"bad match distance {distance}")
+    index = bisect_right(DIST_BASE, distance) - 1
+    return index, DIST_EXTRA[index], distance - DIST_BASE[index]

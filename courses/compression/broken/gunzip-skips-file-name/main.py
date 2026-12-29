@@ -1,4 +1,5 @@
 """A small gzip compressor and decompressor, written from scratch."""
+import bisect
 import heapq
 import sys
 
@@ -180,10 +181,12 @@ def lz77(data):
             cands = head.get(data[i:i + 3])
             if cands:
                 maxl = min(258, n - i)
-                for j in reversed(cands[-64:]):
+                for j in reversed(cands[-16:]):
                     d = i - j
                     if d > 32768:
                         break
+                    if best_len and data[j + best_len] != data[i + best_len]:
+                        continue
                     l = 0
                     while l < maxl and data[j + l] == data[i + l]:
                         l += 1
@@ -248,15 +251,13 @@ FIXED_DIST = {i: format(i, "05b") for i in range(30)}
 
 
 def length_sym(length):
-    for i in range(28, -1, -1):
-        if length >= LBASE[i]:
-            return 257 + i, LEXT[i], length - LBASE[i]
+    i = bisect.bisect_right(LBASE, length) - 1
+    return 257 + i, LEXT[i], length - LBASE[i]
 
 
 def dist_sym(dist):
-    for i in range(29, -1, -1):
-        if dist >= DBASE[i]:
-            return i, DEXT[i], dist - DBASE[i]
+    i = bisect.bisect_right(DBASE, dist) - 1
+    return i, DEXT[i], dist - DBASE[i]
 
 
 def write_tokens(bw, tokens, lit, dist):
@@ -365,6 +366,13 @@ def rle_lengths(seq):
 
 def deflate_dynamic(data):
     tokens = lz77(data)
+    bw = BitWriter()
+    for i in range(0, max(len(tokens), 1), 1500):
+        dynamic_block(bw, tokens[i:i + 1500], i + 1500 >= len(tokens))
+    return bw.finish()
+
+
+def dynamic_block(bw, tokens, last):
     lf = [0] * 286
     df = [0] * 30
     lf[256] = 1
@@ -396,8 +404,7 @@ def deflate_dynamic(data):
     hclen = 19
     while hclen > 4 and clens[ORDER[hclen - 1]] == 0:
         hclen -= 1
-    bw = BitWriter()
-    bw.bits(1, 1)
+    bw.bits(int(last), 1)
     bw.bits(2, 2)
     bw.bits(hlit - 257, 5)
     bw.bits(hdist - 1, 5)
@@ -409,7 +416,6 @@ def deflate_dynamic(data):
         bw.code(ccodes[s])
         bw.bits(ev, eb)
     write_tokens(bw, tokens, canonical_codes(ll), canonical_codes(dl))
-    return bw.finish()
 
 
 def cmd_deflate(args):
@@ -445,22 +451,40 @@ class BitReader:
 
 
 def build_decoder(lengths):
+    """Table for codes of up to 9 bits, and a dict for the longer ones."""
     codes = canonical_codes({i: l for i, l in enumerate(lengths) if l})
-    return {(len(c), int(c, 2)): s for s, c in codes.items()}
+    table, longer = [None] * 512, {}
+    for s, c in codes.items():
+        l, v = len(c), int(c[::-1], 2)
+        if l <= 9:
+            table[v::1 << l] = [(s, l)] * (512 >> l)
+        else:
+            longer[l, v] = s
+    return table, longer
 
 
 FIXED_LIT_DEC = build_decoder([8] * 144 + [9] * 112 + [7] * 24 + [8] * 8)
 FIXED_DIST_DEC = build_decoder([5] * 30)
 
 
-def decode_symbol(br, table):
-    code = 0
-    for length in range(1, 16):
-        code = (code << 1) | br.bit()
-        s = table.get((length, code))
-        if s is not None:
-            return s
-    raise ValueError("invalid Huffman code")
+def decode_symbol(br, decoder):
+    byte = br.pos >> 3
+    ahead = int.from_bytes(br.data[byte:byte + 3], "little") >> (br.pos & 7)
+    table, longer = decoder
+    entry = table[ahead & 511]
+    if entry is None:
+        for l in range(10, 16):
+            s = longer.get((l, ahead & ((1 << l) - 1)))
+            if s is not None:
+                entry = (s, l)
+                break
+        else:
+            raise ValueError("invalid Huffman code")
+    s, l = entry
+    br.pos += l
+    if br.pos > 8 * len(br.data):
+        raise Truncated("the data ends too early")
+    return s
 
 
 def read_dynamic(br):

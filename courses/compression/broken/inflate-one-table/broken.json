@@ -1,0 +1,5 @@
+{
+  "fails_stage": "inflate",
+  "limit": true,
+  "why": "One table as wide as the longest code. Few steps, but a stream with codes of 15 bits needs 32,768 entries for each code."
+}
