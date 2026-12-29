@@ -4,7 +4,7 @@ Your bus will serve 2,000 topics, and somebody has to see how long messages wait
 
 - **Memory.** All 2,000 together get 64 MB. That is **32 KB** for one.
 - **Precision.** After each release the team compares two answers, and a change of 5 percent must show. Both answers can be wrong, so each may be off by at most **2.5 percent**.
-- **The hot path.** Times are recorded while messages move. Asking the system for memory can take long at a bad moment, so at most one record in 10,000 may do it: **100 calls** in a million.
+- **Heap calls.** Times are recorded while messages move, and asking for memory sometimes takes long. At most one record in 10,000 may do it: **100 calls** in a million.
 
 ## The idea
 
@@ -110,6 +110,6 @@ Then build the other kind of table and run again. The record needs the costs of 
 ## Explain it back
 
 1. How many times the floor did each design cost, on the quiet topic and on the wild one? Where do the extra bytes go?
-2. Why does a sample of 3,000 values answer well for one topic and badly for the other?
+2. A random sample of 3,000 values is much further off on the wild topic than on the quiet one. Why?
 3. You get 200,000 topics, and nearly all of them are quiet. Which design do you want, and which limit do you meet first?
 4. Why must the error be a percentage of the value, and not a number of nanoseconds?

@@ -1,5 +1,5 @@
 {
   "fails_stage": "latency",
   "limit": true,
-  "why": "Keeps 3,000 values chosen evenly at random and sorts them. Good for the middle of a narrow range, far off when values are spread wide."
+  "why": "Keeps 3,000 values chosen evenly at random and sorts them. A little too far off when values lie close together, and useless when they are spread wide."
 }

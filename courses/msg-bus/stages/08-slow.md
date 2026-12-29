@@ -12,7 +12,7 @@ The publisher must never wait. One stuck screen would stop every other one.
 
 A full ring means that something must be lost. The Broadcast of stage 6 made the publisher wait instead, which is right for bank transfers and wrong here. A ring that grows only moves the problem: a screen that never comes back would take all the memory.
 
-So the question is not whether, but what. Two things matter to the screen. How much is missing? And how old is the first price that it sees when it comes back? The messages are the clock here: if the newest is number 20,000 and you read number 19,000, it is 1,000 messages old.
+So you cannot choose whether to lose something, only what. Two things matter to the screen. How much is missing? And how old is the first price that it sees when it comes back? The messages are the clock here: if the newest is number 20,000 and you read number 19,000, it is 1,000 messages old.
 
 Lost messages leave a **hole** in the stream. After each hole the screen asks for a full list of all prices, because it cannot know what it missed.
 
@@ -20,7 +20,7 @@ Lost messages leave a **hole** in the stream. After each hole the screen asks fo
 
 A subscriber's ring is full, and a new message comes. What goes?
 
-- **Just enough of the oldest.** Throw away old messages, one at a time, until the new one fits. As few as possible are lost. A reader that is always too slow lives at the old end of a full ring and finds small holes again and again.
+- **Just enough of the oldest.** Throw away old messages, one at a time, until the new one fits. As few as possible are lost. A reader that is always too slow always reads the oldest messages of a full ring, and finds small holes again and again.
 - **A large part of the oldest at once.** Jump ahead: throw away, for example, half of what waits. The reader is nearer to the present and finds few, large holes. Messages are lost that still had room.
 
 **Shortcuts that fail:** refusing the new message, which is the easiest to write; emptying the whole ring; and refusing the new message while the reader skips ahead by itself when it comes back.

@@ -1,16 +1,16 @@
 ## The situation
 
-The small computer from stage 10 has **16 MB** for messages that wait. If the broker takes more, it is stopped, and the whole desk goes dark. There are 60 clients now, and each receives up to 2 MB a second. Three things happen:
+The small computer from stage 10 has **16 MB** for messages that wait. If the broker takes more, the system stops it, and no screen gets a price. There are 60 clients now, and each receives up to 2 MB a second. Three things happen:
 
-- **One laptop moves** to another Wi-Fi access point and is silent for 2 seconds. It must not lose its place, so it has to survive being **4 MB** behind.
+- **One laptop moves** to another Wi-Fi access point and is silent for 2 seconds. It must not be cut off, so it has to survive being **4 MB** behind.
 - **The switch restarts,** and all 60 clients stop reading at the same moment. The broker must stay within its 16 MB.
 - **A short pause.** One client has been silent for some time and is 7.5 MB behind. Now 40 others stop for a tenth of a second. A client that is cut off must connect again and load everything, so the desk accepts that for **one in ten: 4 clients**.
 
 ## The idea
 
-A client that stops reading fills up from the far end. First the buffers of the operating system fill, on both sides. Then `send` takes no more bytes, and the outbox grows.
+When a client stops reading, the buffers of the operating system fill first, on both sides. Then `send` takes no more bytes, and the outbox grows.
 
-With a blocking socket the broker would now stand still in `send`, and one frozen client would freeze everybody. With a non-blocking socket it goes on, but the outbox grows until the memory is gone. So at some point the broker must **cut off** a client: throw away what waits for it, tell it so, and close the connection.
+With a blocking socket the broker would now wait inside `send`, and one silent client would stop everybody. With a non-blocking socket it goes on, but the outbox grows until the memory is gone. So at some point the broker must **cut off** a client: throw away what waits for it, tell it so, and close the connection.
 
 This broker never skips a message for a client that stays. So cutting one off is the only way to get memory back, and the question is who has to go.
 
