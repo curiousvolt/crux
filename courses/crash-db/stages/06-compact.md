@@ -1,120 +1,108 @@
-## 1 The situation
+## The situation
 
-A key-value store on a small device (a sensor, a phone, a cheap server) takes writes all day. In this test 40 keys are updated 300 times, and the log keeps every version. Without help the files only grow, and the device fills up. The requirement is a disk limit: after a long run the files must stay close to the live data. Each compaction costs work: it rewrites every live key and value, and each write costs syncs. So the requirement that matters has a cost on both sides: disk space against rewritten bytes.
+A controller in a factory keeps the latest reading of every sensor in your database. Updates never stop, and your log keeps every old version. Two parts of the machine set the limits.
 
-## 2 The idea
+**The disk.** The latest readings are 200 MB. The database gets 1 GB. When that is full, the controller stops, and so does the line it controls. So the files may be at most **5 times** the live data.
 
-The new command is `COMPACT`. It rewrites the storage so that old versions take no space:
+**The flash chip.** Flash wears out: each cell can be erased and written only so many times. This controller has a 4 GB chip that is good for 3,000 rounds, which is 12,000 GB in total. The machine must run for 10 years. That leaves about 3.3 GB a day. The sensors send 1.3 GB of records a day, so for every byte they send, your program may write at most **2.5 bytes**.
 
-Here is a real run. A finished version was given 300 changes: `SET key0 ...` to `SET key4 ...`, each key set 60 times with a new value. The log was 15790 bytes. After `COMPACT`, the same folder held one file of 265 bytes, with five records, one for each live key:
+## The idea
+
+Throwing old versions away is called **compaction**: write a new file that holds one record for each live key, then put it in place of the log.
+
+That frees space, but it is not free. Every compaction writes all the live data again, also the part that did not change. Compact often, and the disk stays small while the flash wears out. Compact rarely, and it is the other way round.
+
+One detail matters for the disk. During a compaction the old log and the new file exist at the same time. The largest moment is not before the compaction but in the middle of it.
+
+## The decision
+
+When should your program compact, without being told? These rules all work:
+
+- **When the log has grown by a factor.** Remember the log's size after the last compaction and compact when it is some number of times larger. One number to store.
+- **When enough of the log is dead.** Keep count of the bytes that belong to old versions and compact when they are a certain share of the file. More bookkeeping, and it does not compact a log that grew only because new keys were added.
+
+Then there is the number itself: a low one spends flash, a high one spends disk.
+
+**Shortcuts that fail:** never compacting; compacting whenever the file passes a fixed size; and comparing the log with the keys and values alone, forgetting what a record adds around them.
+
+## The floor
+
+Two materials, two floors:
+
+- **Disk.** Without compressing, the files cannot be smaller than one record for each live key.
+- **Flash.** Every change must reach the disk once, so the program cannot write less than one record for each `SET`.
+
+The test sends 600 `SET`s to 40 keys, then 3,200 `SET`s to 400 keys with tiny values. Find the size of one of your records (write ten and look at the file), and work out both floors for both runs. Then predict: if you compact when the log is 3 times the live data, how large is the disk at its largest moment, and how many bytes are written for each byte sent?
+
+Write the floors and your prediction in the record before you run the tests.
+
+## The limits
+
+| Cost | Limit | Who needs it |
+|---|---|---|
+| Disk at its largest moment | 5 times the live records, plus 8 KB | the controller, which stops when the disk is full |
+| Bytes written | 2.5 times the records sent | the flash chip, which has to last 10 years |
+
+The extra 8 KB lets you leave a small log alone. Stages 2 and 3 need that: a small log may only grow.
+
+**Question the requirement.** One of these two limits comes from the word "10". Which one, and what would you do with your rule if the machine only had to last 3 years?
+
+## Your task
+
+Add the command `COMPACT`, and your own rule that runs the same code without being asked.
+
+1. `COMPACT` answers `OK` once the new storage is in place. Inside a transaction it answers `ERR` and changes nothing. A second `COMPACT` right after the first is fine.
+2. After it, all files in DIR together are at most 4 times the live keys and values plus 4096 bytes. (The test uses values of 20 characters or more for this check.)
+3. A crash or a power cut at any step loses nothing. Never destroy the only good copy: write the new file, sync it, and only then swap it in with `os.replace(new, old)`.
+4. After it, `SET`, `DEL`, transactions and restarts work as before, and new records go to the end of the new `wal.log`.
+5. `wal.log` may shrink only here, and when you cut off a damaged tail (stage 3).
+6. When the program starts, it deletes a file left over from an unfinished compaction.
+
+Here is a real run. A log of 300 changes to 5 keys was 15,790 bytes long:
 
 ```
 > COMPACT
 OK
 > GET key4
 VALUE value number 299 written again
-> COMPACT
-OK
 ```
 
-(The second `COMPACT` in a row is fine and gives `OK` again.) The new log is what you would get by replaying the old one, then writing out only the result.
-
-(The second `COMPACT` in a row is fine and gives `OK` again.) The new log is what you would get by replaying the old one, then writing out only the result.
-
-Now the danger. The simplest plan is: empty the log, write the live data into it. Think about what happens if the power goes out in the middle. The old records are gone, and the new ones are half written. You have lost data that the database promised to keep. This is the same trap as before, in a new place. Never destroy the only good copy until a complete new copy is safe.
-
-The standard way is: write a **new file** next to the old one, make sure it is complete and on the disk, and then swap it in with one step. Python has that step: `os.replace(new, old)` renames the new file over the old one. On POSIX systems such as Linux, a successful rename of this kind is **atomic**: the name `wal.log` points to either the whole old file or the whole new one, never a mixture. Python's documentation makes this promise only for POSIX, so a Windows run may not give it. Think about each moment of the swap:
-
-- A crash before the swap leaves a complete old `wal.log`, and a leftover new file that may be half written.
-- A crash after the swap leaves the new `wal.log`.
-
-Nothing is lost in either case. The leftover new file is harmless if your program ignores it or deletes it when it starts. Do delete it: a stray file counts towards the size limit below.
-
-Also, on Linux you can make the rename safe with a sync of the folder as well. The test does not cover that gap, and neither can you from Python on Windows; see "How it is tested".
-
-### The material and the floor
-
-The thing the test counts is **bytes on disk**: the size of every file in DIR. A compaction also rewrites the live keys and values, and writes and syncs them again. The test does not count that cost, so you must argue it in your record.
-
-The floor for the disk is the live data: no files can be smaller than the keys and values they hold. The limit in section 4 gives you some room above that. Work out the size of that room, from the limit and the live data, before you write any code. Write the arithmetic in the `## Floor` part of your decision record. The test prints the floor it uses when you run it (section 5), so you can check yourself.
-
-## 3 The decision
-
-The test is run without any `COMPACT` command. Your program must compact on its own. When? Some designs that really work:
-
-- **At a small multiple of the live data.** Compact when the log is a small multiple of the live data, for example 2 times or 3 times. The disk stays near the live size, and the compactions are frequent.
-- **At a larger multiple.** Compact when the log is a larger multiple, for example 4 times. Fewer compactions, and the disk may grow further before each one.
-- **Never on its own.** Only the explicit `COMPACT` command ever compacts. Cheapest in writes, but the disk fills up in a long run.
-
-Each rule is correct: the data is the same whichever one you pick. The question is which cost you can pay on this device. Keep your choice, and the reason, in your record.
-
-Stages 3 and 4 still hold: a small log must only grow, so your rule must leave a small log alone. A rule that compacts too early breaks them.
-
-Explicit `COMPACT` stays in the command set. Your automatic rule may use the same code.
-
-## 4 The limits
-
-The test is `auto_compact` in `tests/s06.py`. It sends 300 SETs on 40 keys, with no COMPACT command, and then checks the directory. One counted limit:
-
-- **The files in DIR at the end must be at most 4 times the live keys and values, plus 4096 bytes.** A rule that never compacts fails this.
-
-Question the requirement. Who needs the disk limit, and what breaks without it? Each compaction rewrites all the live data, and the test does not count that. On a device with slow flash, where each rewrite wears the memory, which cost would you measure first, and how? Write your answer in your record under "When I would change my mind".
-
-The explicit COMPACT tests are unchanged in what they check: COMPACT answers OK, the data is the same, and writes after it survive a restart. It must still shrink the files when there is something to shrink.
-
-### What your program must do
-
-Add `COMPACT` to the commands.
-
-1. `COMPACT` answers `OK` once the new storage is in place. Inside a transaction it answers `ERR` and changes nothing.
-2. Afterwards, all files in DIR together are at most 4 times the live keys and values plus 4096 bytes. "Live keys and values" means the total number of characters in all keys that exist now plus all their values.
-3. A crash or a power cut at any step of COMPACT loses nothing. Leftover files do no harm.
-4. After COMPACT, writing still works: `SET`, `DEL`, transactions, and a restart all behave as before. The records you write after it go to the end of the new `wal.log`.
-5. `wal.log` may shrink only here (and when you cut a damaged tail, from stage 3). Other files in DIR are allowed from this stage on.
-6. On start, a leftover temporary file from an unfinished COMPACT is removed before anything else is done.
-7. Your automatic rule (section 3) runs without any COMPACT command, and must meet the limits in this section.
-
-## 5 Measure it
-
-Run your solution and read the INFO line. It shows the value, its limit, the floor and the multiple of the floor:
-
-```
-python3 cli/runner.py --course crash-db --stage compact --solution DIR
-```
-
-`DIR` is your solution folder. The line shows the bytes left on disk, and its floor is the live data. Write the multiple in your record. Then change your rule and run again.
-
-Delete before optimising: is the explicit COMPACT command needed once the rule compacts on its own? Name what you would remove from the rewrite (for example a copy of data that does not change) before you think about making it faster. Break it: at what ratio of live to total writes would your rule fail the disk limit or the compaction limit? Work it out on paper and write the answer in your record. It is a question, not a test.
+Afterwards the folder held one file of 265 bytes with five records.
 
 ## How it is tested
 
-The test writes many versions of some keys, then runs `COMPACT` and adds up the sizes of every file in DIR. It checks the limit, then asks for every key and checks the values. It stops your program at each disk step of COMPACT, and cuts files back to their last synced size, as in stage 4, and checks that the data is the same after the restart. It checks that writes after a restart and after a compaction survive. It does not damage `wal.log` in runs that used COMPACT.
+The test runs `COMPACT` on many versions of 40 keys, checks the size and every value, and restarts the program. It stops your program at each disk step of `COMPACT`, with and without a power cut, and checks that nothing is lost. Then it sends the two long runs, adds up what your program wrote at each sync, and notes the largest size of the folder.
 
-The test cannot cover one thing, and neither can you from Python on Windows. After a rename, the new **name** is stored in the folder, and the folder's bytes could in principle be lost in a real power cut even if the file's content was synced. On Linux one syncs the folder too. Here, that is a known gap, and the test acts out the power cut, it does not cut real power.
+One gap: after a rename, the new name is stored in the folder, and that could be lost in a real power cut. On Linux you sync the folder as well. Python cannot do that on Windows, so the test does not cover it.
+
+## Measure it, then break it
+
+Run the tests. Under the result you see each cost, its limit, its floor, and how many times the floor you paid. Compare them with your prediction.
+
+Now change the rule, not only its number, and run again. The record needs the costs of two designs.
+
+**Delete.** Your compaction writes every live record. Think of a store in which nine keys out of ten never change. Which of those bytes would you like not to write again, and what would you have to split to manage it?
+
+**Break it.** The second run has ten times the keys and tiny values. Look at which of your four numbers moved most between the runs, and explain why. Then find a run of `SET`s for which your rule writes more than 2.5 bytes for each byte sent.
+
+## How real systems decide
+
+- **Redis** compares the log with its size after the latest rewrite, and rewrites it when it has grown by 100 percent, but never below 64 MB ([redis.conf](https://raw.githubusercontent.com/redis/redis/unstable/redis.conf), `auto-aof-rewrite-percentage`).
+- **Bitcask**, the storage of Riak, goes by dead data: by default a file asks for a merge when 60 percent of its keys are dead, or when dead keys fill 512 MB ([Riak: Bitcask](https://docs.riak.com/riak/kv/2.0.4/setup/planning/backend/bitcask/)).
+- **SQLite** in WAL mode does something else. It copies the changes back into the database file when the log reaches 1,000 pages, and then writes over the log from the start instead of shrinking it ([SQLite: WAL](https://www.sqlite.org/wal.html)).
+- The 3,000 rounds are the low end of what Raspberry Pi gives for MLC flash. The cheaper TLC flash gets 1,000 to 3,000 ([Raspberry Pi white paper](https://pip-assets.raspberrypi.com/categories/1261-transitioning/documents/RP-010155-WP-1-Transitioning%20from%20MLC%20to%20TLC%20flash%20memory%20on%20Raspberry%20Pi%20Compute%20Modules.pdf)).
 
 ## Common mistakes
 
 - Writing the new data into the old file. The old copy is gone before the new one is safe.
-- Forgetting to sync the new file before the swap. A power cut then leaves a new `wal.log` that is empty or short.
+- Swapping before the new file is synced. A power cut then leaves a short or empty `wal.log`.
 - Calling `os.replace` while the old log is still open. On Windows it fails.
-- Not reopening the log after the swap, so later writes go to a closed or deleted file.
-- Leaving the new temporary file around, so the size limit is missed after a crash.
-- Running COMPACT inside a transaction. It must answer `ERR`, and the open transaction stays open.
-
-## How real systems decide
-
-Two real designs, both read in their documentation:
-
-- SQLite's WAL mode, at https://www.sqlite.org/wal.html: by default an automatic checkpoint runs when the WAL file reaches 1000 pages. A checkpoint copies content from the WAL file back into the database file. The checkpoint does not normally shrink the WAL file; it lets SQLite start writing over it from the beginning. That is the threshold design of section 3, and it keeps the WAL size near the threshold instead of shrinking it each time.
-- Python's `os.replace`, at https://docs.python.org/3/library/os.html#os.replace: the page says that a successful rename is atomic only where the platform guarantees it, which is POSIX systems. That is the swap of section 2.
-
-Because SQLite's checkpoint does not shrink the file, its disk use is set by the threshold, not by the live size. Your rule is the same kind of decision: a threshold, measured against a disk limit and the cost of each rewrite.
+- Not opening the log again after the swap, so later writes go to a file that is no longer there.
+- Leaving the new file behind after a crash.
 
 ## Explain it back
 
-Answer in your own words, with the numbers from your runs:
-
-1. Work out the disk floor for the test run. Why is a rule that compacts on every save expensive, even though it meets the disk limit?
-2. Which of the three designs in section 3 would you choose for a device whose writes are cheap but whose storage is tiny? Which for the reverse?
-3. Why must the new file be complete and synced before the swap? What does the old file give you if the power fails after the swap?
-4. Name a real traffic pattern (a burst of updates to one key, many keys updated once, a long idle time) that would change which rule is best, and say in which direction.
+1. How many times the floor did each of your two designs cost, for disk and for flash? Where do the extra bytes come from?
+2. Two compactions in a row cost almost nothing with 40 keys and a lot with 400. Why?
+3. A phone has plenty of storage and cheap flash. Which way do you move your number, and which limit do you meet first?
+4. What must be true on the disk just before the swap, and what would you find after a power cut on each side of it?

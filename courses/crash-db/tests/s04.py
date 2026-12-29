@@ -44,7 +44,7 @@ def run(ctx):
     syncs_per_set(ctx)
 
 
-SYNC_MAX_PER_SET = 1  # decision limit: disk syncs one SET may cost (see the lesson)
+SYNC_MAX_PER_SET = 1  # disk syncs one SET may cost (see the lesson)
 SYNC_FLOOR_PER_SET = 1  # the least: each SET is synced once before OK
 SYNC_SETS = 50
 
@@ -63,8 +63,8 @@ def syncs_per_set(ctx):
     base = run_and_count("one", 1)
     many = run_and_count("many", SYNC_SETS)
     per_set = (many - base) / (SYNC_SETS - 1)
-    kit.report("disk syncs per SET", round(per_set, 2), "syncs", SYNC_MAX_PER_SET, SYNC_FLOOR_PER_SET)
-    if per_set > SYNC_MAX_PER_SET:
-        raise Fail(f"Each SET made {per_set:g} disk syncs. The limit is {SYNC_MAX_PER_SET}. Each sync waits for the disk. "
-                   "Count the syncs your design makes for one SET.",
-                   f"at most {SYNC_MAX_PER_SET} sync per SET", f"{per_set:g} syncs per SET")
+    if per_set < SYNC_FLOOR_PER_SET:
+        raise Fail(f"{SYNC_SETS} SETs were answered OK with {per_set:g} disk syncs each. A power cut right after an OK "
+                   "would lose that change.", "at least 1 sync before each OK", f"{per_set:g} syncs per SET")
+    ctx.measure("disk syncs for one SET", round(per_set, 2), "syncs", SYNC_FLOOR_PER_SET, SYNC_MAX_PER_SET,
+                think="Each sync waits for the disk. Count the syncs your design makes for one SET.")

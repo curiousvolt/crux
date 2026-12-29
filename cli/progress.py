@@ -357,8 +357,8 @@ def decision_problem(stage, solution_dir, runs=None, before_run=False):
         if len(body) < 20 or (heading in ("Floor", "Chosen", "Why") and not re.search(r"\d", body)):
             missing.append(heading)
     if missing and before_run:
-        return (f"Write your decision down before you measure it. In {rel}, fill in {' and '.join(missing)}: the floor "
-                "you worked out, and the design you pick with the number you expect. Nothing was run, and this was not "
+        return (f"Write your decision down before you measure it. In {rel}, fill in {' and '.join(missing)}, each "
+                "with a number: the floor you worked out, and what you expect the design you pick to cost. Nothing was run, and this was not "
                 "a try.")
     designs = [m for i, m in enumerate(runs or []) if m not in runs[:i]]
     if runs is not None and len(designs) < 2:

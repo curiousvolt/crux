@@ -193,7 +193,7 @@
       "n": 5,
       "id": "atomic",
       "title": "All or nothing",
-      "summary": "Make a group of changes all-or-nothing, and pay for as few disk syncs as the guarantee allows.",
+      "summary": "Make a group of changes all-or-nothing, for a single disk sync.",
       "lesson": "stages/05-atomic.md",
       "test": "tests/s05.py",
       "command": "python main.py serve DIR",
@@ -224,17 +224,16 @@
           "where": "Read section 4.1, When Something Goes Wrong, to see how an unfinished change is undone after a crash."
         }
       ],
-      "hint": "Ask what must be on disk before OK, and in what order. Which of those writes could be combined, and which must come first? Run the INFO line for each design and compare the syncs with your floor.",
+      "hint": "What must be on the disk before OK, and what would a crash halfway leave behind? In stage 3 you met something that is always either whole or gone. How could a whole group of changes be one of those?",
       "solution_files": [
         "store.py"
-      ],
-      "decision": true
+      ]
     },
     {
       "n": 6,
       "id": "compact",
       "title": "Throw away old versions",
-      "summary": "Keep the files near the live data, without rewriting them more often than the disk limit needs.",
+      "summary": "Choose when to throw old versions away, between a disk that fills up and a flash chip that wears out.",
       "lesson": "stages/06-compact.md",
       "test": "tests/s06.py",
       "command": "python main.py serve DIR",
@@ -265,7 +264,7 @@
           "where": "Read the entry for unlink and its missing_ok parameter, useful for deleting a leftover file at start."
         }
       ],
-      "hint": "Ask how much room the files may take, and how often the program may rewrite everything. What does each compaction cost in bytes written? Run the INFO lines for each rule you try and compare them with your floor.",
+      "hint": "What is on the disk at the worst moment of a compaction? How many new records arrive before the next one, and how many old ones does it write again? If those two numbers do not change together when the live data grows, what is your rule comparing?",
       "solution_files": [
         "store.py"
       ],
@@ -275,7 +274,7 @@
       "n": 7,
       "id": "timeout",
       "title": "Notice a missing leader",
-      "summary": "Start an election when the leader is really gone, and not during a burst of late heartbeats.",
+      "summary": "Choose how long a member waits before it stands for election, between a slow reaction and a split vote.",
       "lesson": "stages/07-timeout.md",
       "test": "tests/s07.py",
       "command": "python main.py node ID IDS DIR",
@@ -306,7 +305,7 @@
           "where": "Read the entries for json.dumps and json.loads, and the separators note on compact output."
         }
       ],
-      "hint": "Ask what a member should hear to keep quiet, and how long the network can stay silent without a leader being gone. Which waiting times are safe in that case, and how fast must the election start after a real failure? Run the INFO line for each window you try.",
+      "hint": "How long can a healthy leader be silent when one heartbeat is lost and the next is slow? When two members stand within a few ticks of each other, what happens to both, and how likely does your range make that?",
       "solution_files": [
         "raft.py"
       ],
@@ -356,7 +355,7 @@
       "n": 9,
       "id": "leader",
       "title": "Elect a leader",
-      "summary": "Keep followers from starting needless elections without sending more heartbeats than the silence rule needs.",
+      "summary": "Win an election, then choose how to stay leader: with more messages, or with more patience.",
       "lesson": "stages/09-leader.md",
       "test": "tests/s09.py",
       "command": "python main.py node ID IDS DIR",
@@ -387,7 +386,7 @@
           "where": "Read section 5.6, Timing and availability: why timeouts must be well above message time."
         }
       ],
-      "hint": "Ask how long a follower can wait without hearing from its leader, and how long a message can be held on the network. How often must the leader send so that every follower hears from it in time, and how many messages does that cost? Run the INFO lines for each schedule you try.",
+      "hint": "How many heartbeats in a row can be lost before a follower gives up? Which two of your numbers decide that, and who pays for each of them?",
       "solution_files": [
         "raft.py"
       ],
@@ -397,7 +396,7 @@
       "n": 10,
       "id": "replicate",
       "title": "Copy the log",
-      "summary": "Catch a far-behind member up without too many messages or too many repeated entries.",
+      "summary": "Copy the log to every member, and choose how to find the place where a member fell behind.",
       "lesson": "stages/10-replicate.md",
       "test": "tests/s10.py",
       "command": "python main.py node ID IDS DIR",
@@ -428,7 +427,7 @@
           "where": "Read the introduction and Part 3B: log, to see how a log and its indexes are expected to behave."
         }
       ],
-      "hint": "Ask what a refusal tells the leader, and how far back it can safely go. What does each extra round trip cost compared with each extra entry you resend? Run the INFO line for each design you try and watch both numbers.",
+      "hint": "What does a refusal tell the leader, and what does it not tell? How many questions does your design need for a gap of 5, of 50 and of 500? What did the follower do with the entries in a message it refused?",
       "solution_files": [
         "raft.py"
       ],

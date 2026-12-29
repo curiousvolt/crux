@@ -1,5 +1,6 @@
 """Helper used by every stage test. Tests do: from crux_test import Fail"""
 
+import json
 import os
 import queue
 import random
@@ -7,6 +8,8 @@ import subprocess
 import sys
 import threading
 from pathlib import Path
+
+COUNTING = Path(__file__).resolve().parent / "counting"
 
 
 class Fail(Exception):
@@ -184,16 +187,26 @@ class Ctx:
         except FileNotFoundError:
             raise Fail(f"`{made_by}` finished but did not write its output file.") from None
 
-    def run(self, *args, check=True, timeout=10, about=None):
+    def run(self, *args, check=True, timeout=10, about=None, count=None):
         """Run the learner's program. With check=True a nonzero exit is a Fail.
-        about: what this input is, added to crash and timeout messages."""
+        about: what this input is, added to crash and timeout messages.
+        count: "steps" or "memory" (a Python program only): the result has .steps, the lines of the learner's code
+        that ran, or .memory, the most bytes its objects held. See counting/sitecustomize.py."""
         args = [str(a) for a in args]
         shown = " ".join([args[0]] + [Path(a).name for a in args[1:]])
         case = f" The input was {about}." if about else ""
+        env = None
+        if count:
+            counted = self.tmp / "count.json"
+            counted.unlink(missing_ok=True)
+            env = {**os.environ, "PYTHONPATH": str(COUNTING), "PYTHONDONTWRITEBYTECODE": "1", "CRUX_COUNT": str(counted)}
+            if count == "memory":
+                env["CRUX_COUNT_MEMORY"] = "1"
         try:
             done = subprocess.run(
                 self.command + args,
                 cwd=self.solution_dir,
+                env=env,
                 stdin=subprocess.DEVNULL,
                 capture_output=True,
                 timeout=timeout,
@@ -205,4 +218,7 @@ class Ctx:
         if check and done.returncode != 0:
             tail = done.stderr.decode("utf-8", "replace").strip()[-1500:]
             raise Fail(f"`{shown}` stopped with exit code {done.returncode}.{case}", "exit code 0", tail or None)
-        return Result(done.returncode, done.stdout, done.stderr)
+        result = Result(done.returncode, done.stdout, done.stderr)
+        if count:
+            result.__dict__.update(json.loads(counted.read_text("ascii")))
+        return result

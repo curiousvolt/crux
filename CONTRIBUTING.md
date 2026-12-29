@@ -66,6 +66,9 @@ Each `stages/NN-id.md` has these sections, in this order: **What you are buildin
 **How it is tested**, **Common mistakes**, **Explain it back**. Stick to the Markdown the site renders: `##` and
 `###` headings, paragraphs, lists, fenced and inline code, bold, links and simple tables.
 
+A stage that holds a real choice is a **decision stage**: it has `"decision": true` in `course.json`, its own list of
+sections, and measured costs. [COURSE_STANDARD.md](COURSE_STANDARD.md) says when a stage is one and what it needs.
+
 ## 4. Write the tests
 
 Each `tests/sNN.py` defines `run(ctx)` and raises `Fail` on the first problem:
@@ -85,6 +88,11 @@ def run(ctx):
 long-running programs. Use `ctx.tmp` for files and `ctx.rng` for random data, so a failure can be repeated
 with the same seed. Write messages for a beginner: what was run, what was expected, what came back. Tests never
 import from `reference/`.
+
+A cost, such as syncs or messages, is recorded with `ctx.measure(name, value, unit, floor, limit, think=...)`. It is
+printed under the result, and a value over its limit fails the stage. `ctx.run(..., count="steps")` counts the lines of
+the learner's Python code that ran, and `count="memory"` the most bytes its objects held. Both are the same on every
+machine, so they can replace a time limit.
 
 Run one stage on its own while you write it:
 
