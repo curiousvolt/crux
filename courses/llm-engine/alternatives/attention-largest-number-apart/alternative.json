@@ -1,0 +1,4 @@
+{
+  "stage": "attention",
+  "design": "Blocks of 32 numbers with 8 bits each and one scale, and the largest number of each block stored apart as a 16-bit float: the least memory, and the largest error."
+}

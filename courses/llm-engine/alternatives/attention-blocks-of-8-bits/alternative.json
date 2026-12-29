@@ -1,4 +1,0 @@
-{
-  "stage": "attention",
-  "design": "Blocks of 32 numbers that share one scale, 8 bits for each number: about half the memory of 16-bit floats, and a larger error."
-}

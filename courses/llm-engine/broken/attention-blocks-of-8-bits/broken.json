@@ -1,0 +1,5 @@
+{
+  "fails_stage": "attention",
+  "limit": true,
+  "why": "Keys and values in blocks of 32 numbers with 8 bits each and one scale. Fine for ordinary keys; the one very large number in a key makes the steps too coarse for the other 31"
+}
