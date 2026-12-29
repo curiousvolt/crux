@@ -1,0 +1,4 @@
+{
+  "stage": "batch",
+  "design": "Only a clock: a batch starts 5 seconds after its first request came, however many have come by then."
+}

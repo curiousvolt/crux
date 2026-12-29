@@ -1,0 +1,5 @@
+{
+  "fails_stage": "cache",
+  "limit": true,
+  "why": "Always sends the last 30 steps. The text then starts in another place at every call, so nothing after the prompt is ever a hit, and a long job costs more than with everything kept."
+}

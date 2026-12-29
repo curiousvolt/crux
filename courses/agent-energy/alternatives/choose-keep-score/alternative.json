@@ -1,0 +1,4 @@
+{
+  "stage": "choose",
+  "design": "Keeps a score: each task that only the new design solves raises it by half, each that only the old one solves halves it. Stops at 16 or at a fifth."
+}

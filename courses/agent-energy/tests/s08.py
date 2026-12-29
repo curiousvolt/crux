@@ -1,4 +1,4 @@
-"""Stage 8: cache. `cache SHAPE` and `cache-energy RATES SPLIT_CALLS`.
+"""Stage 8: cache. `cache SHAPE`, `cache-energy RATES SPLIT_CALLS` and `history RATES SHAPE`, the decision.
 
 Self-contained: it needs only crux_test and the standard library. Expected answers are
 worked out here with exact arithmetic, never read from a file. Built from shared pieces; edit with care.
@@ -284,6 +284,90 @@ def as_ints(rows):
     return [tuple(float(v) for v in r) for r in rows]
 
 
+# ---------------- the decision: which earlier steps an agent still sends
+
+BUSY = {"eP_new": 0.042, "eP_hit": 0.003, "eC": 0.129, "eKV": 1.7e-5}  # a server that shares its writing steps
+JOB = {"prompt": 2000, "steps": 0, "step_tokens": 150, "tool_tokens": 800, "answer_tokens": 400}
+JOULES_LIMIT = 360  # for each step: 30 watt-hours for a job of 300 steps
+REPEATS_LIMIT = 33  # in 100 steps: 1000 seconds in a job of 300 steps, 10 seconds each
+
+
+def sent_steps(ctx, shape, label):
+    """Run `history` and return, for each call, the list of steps it sends. Breaking a rule is a Fail."""
+    ran, res = go(ctx, ["history", put_json(ctx, "rates", BUSY), put_json(ctx, "shape", shape)], label)
+    lines = res.lines()
+    calls = shape["steps"] + 1
+    if len(lines) != calls:
+        raise Fail(f"`{ran}` printed {len(lines)} lines for {label}, but the agent makes {calls} calls.",
+                   f"{calls} lines, one for each call", cut_lines(lines))
+    plan = []
+    for j, line in enumerate(lines):
+        def bad(why):
+            raise Fail(f"`{ran}` printed `{line[:60]}` for call {j} (counting from 0) of {label}. {why}",
+                       "the numbers of the steps this call sends, smallest first, or the word none", line[:200])
+        if line != "none" and not re.fullmatch(r"\d+( \d+)*", line):
+            bad("A line is a list of whole numbers with one space between them, or the word none.")
+        kept = [] if line == "none" else [int(x) for x in line.split()]
+        if any(b <= a for a, b in zip(kept, kept[1:])):
+            bad("The step numbers must go up.")
+        if kept and kept[-1] >= j:
+            bad(f"Step {kept[-1]} has not happened yet.")
+        if j and (not kept or kept[-1] != j - 1):
+            bad(f"The newest step, {j - 1}, must always be there: the agent has to see the result it just asked for.")
+        back = set(kept) - {j - 1} - set(plan[-1] if plan else [])
+        if back:
+            bad(f"Step {min(back)} was left out before. What is cleared is gone: the agent can only ask again.")
+        plan.append(kept)
+    return plan
+
+
+def history_joules(rates, shape, plan):
+    """Reading and looking back. A call hits the prompt and the steps that start its text and that of the last call."""
+    size, total, before = shape["step_tokens"] + shape["tool_tokens"], 0, None
+    for j, kept in enumerate(plan):
+        same = 0
+        while before is not None and same < min(len(before), len(kept)) and before[same] == kept[same]:
+            same += 1
+        prompt = shape["prompt"] + size * len(kept)
+        hit = 0 if before is None else shape["prompt"] + size * same
+        written = shape["step_tokens"] if j < shape["steps"] else shape["answer_tokens"]
+        total += rates["eP_new"] * (prompt - hit) + rates["eP_hit"] * hit + rates["eKV"] * K_of(prompt, written)
+        before = kept
+    return total
+
+
+def repeats(plan):
+    """How often the agent needs a step that was cleared, on average. Our own invented model: every call from the
+    second on uses one earlier step, and the step from `age` steps ago is used with a chance in proportion to 1/age.
+    This is the exact average, so there is no luck in it."""
+    total = 0
+    for j, kept in enumerate(plan):
+        have = set(kept)
+        weights = [1 / age for age in range(1, j + 1)]
+        total += sum(w for age, w in enumerate(weights, 1) if j - age not in have) / sum(weights) if j else 0
+    return total
+
+
+def history(ctx):
+    """Decision: what to do with a growing history. The energy it costs, against the steps that are missed later."""
+    for steps in (0, 1, 7):
+        shape = rand_shape(ctx.rng, steps)
+        sent_steps(ctx, shape, f"SHAPE {json.dumps(shape)}")
+    short, long = (sent_steps(ctx, JOB | {"steps": n}, f"a job of {n} steps") for n in (30, 300))
+    first = next((j for j in range(30) if short[j] != long[j]), None)
+    if first is not None:
+        raise Fail(f"Call {first} sends other steps in a job of 30 steps than in a job of 300. An agent does not know how "
+                   f"long its job will be, so a line may depend on the calls before it, but not on `steps`.",
+                   " ".join(map(str, long[first])) or "none", " ".join(map(str, short[first])) or "none")
+    for n, plan in ((30, short), (300, long)):
+        shape = JOB | {"steps": n}
+        least = history_joules(BUSY, shape, [[]] + [[j - 1] for j in range(1, n + 1)])
+        ctx.measure(f"history energy, {n} steps", history_joules(BUSY, shape, plan) / n, "J a step", least / n, JOULES_LIMIT,
+                    think="Which tokens does a call read as new, and which did the call before it leave in the cache?")
+        ctx.measure(f"repeated searches, {n} steps", repeats(plan) / n * 100, "in 100 steps", 0, REPEATS_LIMIT,
+                    think="How far back does your agent still see just after it has cleared something?")
+
+
 def run(ctx):
     rng = ctx.rng
     tiny = {"prompt": 100, "steps": 2, "step_tokens": 10, "tool_tokens": 5, "answer_tokens": 20}
@@ -363,3 +447,4 @@ def run(ctx):
             "total": [(pre + dec, "The context energy is missing from the total.")],
         }
         check_named(res, ran, want, label, alts)
+    history(ctx)

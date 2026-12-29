@@ -1,0 +1,5 @@
+{
+  "fails_stage": "choose",
+  "limit": true,
+  "why": "Looks after every 10 tasks and ships as soon as the 95 percent range lies above one half. Each look is right 95 times in 100, but twenty looks are not."
+}

@@ -1,0 +1,5 @@
+{
+  "fails_stage": "choose",
+  "limit": true,
+  "why": "Tests 20 tasks, once. Enough to see a gain of 40 points, but it misses more than half of the gains of 20 points."
+}

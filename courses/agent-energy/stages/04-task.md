@@ -98,7 +98,7 @@ The test gives your command several calls files and compares all five lines with
 
 ## How real systems do it
 
-The Anthropic write-up on its multi-agent research system reports that agents use about 4 times the tokens of chat and multi-agent systems about 15 times. Token totals are useful, but this stage shows they cannot give the energy of a task by themselves. The paper in this course also reports that building the look-back term from task totals silently drives its fitted eKV toward zero, which is the same mistake.
+[Anthropic's write-up on its multi-agent research system](https://www.anthropic.com/research/multi-agent-research-system) reports that agents use about 4 times the tokens of chat and multi-agent systems about 15 times. Token totals are useful, but this stage shows they cannot give the energy of a task by themselves. The paper in this course also reports that building the look-back term from task totals silently drives its fitted eKV toward zero, which is the same mistake.
 
 ## Explain it back
 

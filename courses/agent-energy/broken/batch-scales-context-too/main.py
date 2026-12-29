@@ -1,3 +1,4 @@
+import bisect
 import json
 import math
 import sys
@@ -149,6 +150,21 @@ def cmd_cache(path):
         print(new, hit, C)
 
 
+def history(steps, most=40, after=20):
+    kept, plan = [], [[]]
+    for step in range(steps):
+        kept = kept + [step]
+        if len(kept) > most:
+            kept = kept[-after:]
+        plan.append(kept)
+    return plan
+
+
+def cmd_history(rpath, path):
+    for kept in history(load(path)["steps"]):
+        print(*kept or ["none"])
+
+
 def split_parts(rates, calls):
     prefill = decode = context = 0.0
     for new, hit, C in calls:
@@ -244,6 +260,21 @@ def cmd_batch(rpath, tpath, B, path):
         print(name + "_share", 100 * x / total if total else 0)
 
 
+def cmd_serve(spath, tpath, path):
+    service, table = load(spath), read_table(tpath)
+    arrivals = [float(t) for t, in lines_of(path)]
+    first, free = 0, 0.0
+    while first < len(arrivals):
+        start = max(free, arrivals[first] + 6)
+        if first + 8 <= len(arrivals):
+            start = min(start, max(free, arrivals[first + 7]))
+        count = min(bisect.bisect_right(arrivals, start) - first, max(table))
+        size = min(b for b in table if b >= count)
+        print(start, count)
+        free = start + service["answer_tokens"] * size * table[size] / service["watts"]
+        first += count
+
+
 # ---- stage 11
 def cmd_compare(rpath, tpath, ppath):
     rates, table, plan = load(rpath), read_table(tpath), load(ppath)
@@ -305,6 +336,18 @@ def cmd_choose(target, path):
         print("sure no")
 
 
+def cmd_trial(path):
+    looks = (25, 50, 100)
+    for tasks, new, old in lines_of(path):
+        tasks, lead, noise = int(tasks), int(new) - int(old), math.sqrt(int(new) + int(old))
+        if tasks and noise and lead >= 2 * noise:
+            print("ship")
+        elif tasks >= looks[-1] or lead < noise / 2:
+            print("stay")
+        else:
+            print("test", next(x for x in looks if x > tasks) - tasks)
+
+
 def main(argv):
     cmd, args = argv[0], argv[1:]
     if cmd == "measure":
@@ -323,18 +366,24 @@ def main(argv):
         cmd_loop(*args)
     elif cmd == "cache":
         cmd_cache(*args)
+    elif cmd == "history":
+        cmd_history(*args)
     elif cmd == "cache-energy":
         cmd_cache_energy(*args)
     elif cmd == "design":
         cmd_design(*args)
     elif cmd == "batch":
         cmd_batch(*args)
+    elif cmd == "serve":
+        cmd_serve(*args)
     elif cmd == "compare":
         cmd_compare(*args)
     elif cmd == "quality":
         cmd_quality(*args)
     elif cmd == "choose":
         cmd_choose(*args)
+    elif cmd == "trial":
+        cmd_trial(*args)
     else:
         sys.exit("unknown command " + cmd)
 

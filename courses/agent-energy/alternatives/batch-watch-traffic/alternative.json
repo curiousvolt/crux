@@ -1,0 +1,4 @@
+{
+  "stage": "batch",
+  "design": "Watches the traffic: waits for as many requests as the pace of the last ten promises for 5 seconds, and 8 seconds at most."
+}

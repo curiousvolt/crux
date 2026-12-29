@@ -99,7 +99,7 @@ The test gives your command record files of the kind described above, with noise
 
 ## How real systems do it
 
-NumPy's lstsq documentation (read for this course) solves the same kind of problem with a library routine. It treats singular values below a cut-off, set by rcond, as zero, so a real solver also decides how small a number counts as zero. Check your solver against a case with a known answer.
+NumPy's `lstsq` solves the same kind of problem with a library routine. It treats singular values below a cut-off, set by rcond, as zero, so a real solver also decides how small a number counts as zero. Check your solver against a case with a known answer.
 
 ## Explain it back
 

@@ -1,0 +1,4 @@
+{
+  "stage": "cache",
+  "design": "Adds up what the old steps cost at every call, and clears them when they have cost twice what reading the rest again would."
+}
