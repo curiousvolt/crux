@@ -126,6 +126,37 @@ class Ctx:
         self.tmp = Path(tmp).resolve()
         self.rng = random.Random(seed)
         self.sessions = []
+        self.measures = []
+
+    def measure(self, name, value, unit, floor=None, limit=None, at_least=None, think=""):
+        """Record one cost of the learner's design. Decision stages call this once for each cost they limit.
+
+        floor     the least any design could cost, proven, or None when there is no such number
+        limit     the most this design may cost
+        at_least  for a margin, where more is better: the least it may be
+        think     one sentence for the failure message: what to think about, never the answer
+
+        Nothing fails here. The runner prints every number, then calls check_limits(), so a learner who misses one
+        limit still sees all the costs. A value below the floor means the test or the floor is wrong."""
+        value = round(value, 2) if isinstance(value, float) else value
+        floor = round(floor, 2) if isinstance(floor, float) else floor
+        if floor is not None and value < floor:
+            raise RuntimeError(f"{name}: {value} {unit} is below the floor of {floor}, which should be impossible")
+        self.measures.append({"name": name, "value": value, "unit": unit, "floor": floor, "limit": limit,
+                              "at_least": at_least, "think": think})
+
+    def check_limits(self):
+        """Raise Fail for the first limit that was missed. The runner calls this after the stage test."""
+        for m in self.measures:
+            value, unit = m["value"], m["unit"]
+            if m["limit"] is not None and value > m["limit"]:
+                raise Fail(f"Your answers are right, but this design costs too much. {m['name']}: {value:,} {unit}, and "
+                           f"the limit is {m['limit']:,}. {m['think']}".strip(),
+                           f"at most {m['limit']:,} {unit}", f"{value:,} {unit}")
+            if m["at_least"] is not None and value < m["at_least"]:
+                raise Fail(f"Your answers are right, but this design leaves too little room. {m['name']}: {value:,} {unit}, "
+                           f"and it must be at least {m['at_least']:,}. {m['think']}".strip(),
+                           f"at least {m['at_least']:,} {unit}", f"{value:,} {unit}")
 
     def start(self, *args, env=None):
         """Start the learner's program and keep it running. Returns a Session."""

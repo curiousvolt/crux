@@ -1,0 +1,5 @@
+{
+  "fails_stage": "replicate",
+  "limit": true,
+  "why": "Goes back 100 entries for each refusal. Good for a long break, but a member 5 entries behind is sent 100."
+}

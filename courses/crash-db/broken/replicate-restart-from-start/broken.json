@@ -1,4 +1,5 @@
 {
   "fails_stage": "replicate",
-  "why": "After a refusal it sends the whole log from entry 1: 120 entries to catch up 20 missing, over the limit of 80."
+  "limit": true,
+  "why": "Sends the whole log after the first refusal, whatever the member already has."
 }

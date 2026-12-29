@@ -1,4 +1,0 @@
-{
-  "fails_stage": "leader",
-  "why": "Sends a heartbeat every 3 ticks, which is safe but sends more than twice the floor of messages."
-}

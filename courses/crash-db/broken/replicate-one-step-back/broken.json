@@ -1,4 +1,5 @@
 {
   "fails_stage": "replicate",
-  "why": "After a refusal it lowers next by one entry, so catching up 20 missing entries takes 21 append_requests, over the limit of 12."
+  "limit": true,
+  "why": "Goes back one entry for each refusal: a round trip for every missing entry."
 }

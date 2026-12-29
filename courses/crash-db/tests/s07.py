@@ -1,21 +1,37 @@
-"""Stage 7: timeout. A member that hears nothing becomes a candidate after 10 to 20 ticks."""
+"""Stage 7: timeout. A member that hears nothing for its waiting time starts an election.
+
+The decision is the waiting time. Two costs pull against each other: how long the cluster has no leader after a real
+failure, and how long a silence of a healthy leader the member survives. The test reads the waiting times the program
+really uses, then plays failures with them on the network of the lesson."""
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import kit  # noqa: E402
-from crux_test import Fail  # noqa: E402
+
+BEAT = 3                # the leader in this stage sends a heartbeat every 3 ticks
+SILENCE = 2 * BEAT + kit.DELAY[1] - kit.DELAY[0]  # one heartbeat lost, the next one slow: 9 ticks with no news
+SAFE_WAIT = SILENCE + 1
+FAILOVER_LIMIT = 30     # decision: ticks without a leader after a failure, on average (see the lesson)
+FAILOVER_FLOOR = SAFE_WAIT + 2 * kit.DELAY[0]  # the shortest safe wait, then a request and an answer, both fast
+FAILURES = 2000
+EPISODES, ROUNDS = 60, 5
+NO_LEADER = 1000        # stop looking for a leader after this many ticks
+
+
+def heartbeat(term, leader):
+    return {"kind": "append_request", "term": term, "leader": leader, "prev_index": 0, "prev_term": 0, "entries": [],
+            "commit": 0}
 
 
 def check_requests(p, outs, term, others):
-    found = kit.sends(outs, "vote_request")
-    targets = sorted(o["to"] for o in found)
-    if targets != sorted(others):
-        p.bad(f"The election started in term {term}. A vote_request must go to each of the other members, once.",
-              f"vote_requests to {sorted(others)}", f"vote_requests to {targets}")
-    for o in found:
-        b = o["body"]
+    for other in others:
+        found = kit.sends(outs, "vote_request", other)
+        if len(found) != 1:
+            p.bad(f"When an election starts, one vote_request must go to each other member. Member {other} got {len(found)}.",
+                  f"one vote_request to each of {others}", "; ".join(kit.fmt_out(o) for o in outs) or "no output")
+        b = found[0]["body"]
         want = {"term": term, "candidate": p.nid, "last_index": 0, "last_term": 0}
         for field, value in want.items():
             if b.get(field) != value:
@@ -23,52 +39,8 @@ def check_requests(p, outs, term, others):
                       f"{field} = {value}", f"{field} = {b.get(field)} (message: {kit.fmt_body(b)})")
 
 
-FAILOVER_MAX = 20  # decision limit: ticks from the last heartbeat to the first election (see the lesson)
-HB_EVERY = 3       # the leader's heartbeats in the scenario below are sent every 3 ticks
-HB_HELD = {10, 11, 12}  # the 10th, 11th and 12th heartbeats are held back by the network ...
-HB_HOLD = 8             # ... by this many ticks, so nothing arrives for a while, and then three arrive together
-
-
-def heartbeat_scenario(ctx):
-    """Decision: the election timeout. A leader sends a heartbeat every 3 ticks for 40 heartbeats. Three of them are
-    held back by the network (see HB_HELD). The member must not start an election while heartbeats arrive, and it
-    must start one within 20 ticks after the last heartbeat. The floor is the longest silence between two arrivals,
-    plus one tick; the test computes it from the arrivals and prints it."""
-    p = kit.Probe(ctx, 1, [1, 2, 3])
-    beats = []
-    for k in range(1, 41):
-        late = HB_HOLD if k in HB_HELD else 0
-        body = {"kind": "append_request", "term": 1, "leader": 2, "prev_index": 0, "prev_term": 0, "entries": [],
-                "commit": 0}
-        beats.append((HB_EVERY * k + late, body))
-    arrivals = sorted(at for at, _ in beats)
-    floor = max(b - a for a, b in zip(arrivals, arrivals[1:])) + 1
-    by_tick = {}
-    for at, body in beats:
-        by_tick.setdefault(at, []).append(body)
-    last = arrivals[-1]
-    for t in range(1, last + 1):
-        for body in by_tick.get(t, []):
-            p.msg(2, body)
-        if kit.sends(p.tick(), "vote_request"):
-            p.bad(f"The member started an election at tick {t}, while the leader's heartbeats were still arriving. "
-                  "A member that keeps hearing from a leader must not start an election.",
-                  "no vote_request while heartbeats arrive", f"vote_request at tick {t}")
-    used = None
-    for n in range(1, 41):
-        if kit.sends(p.tick(), "vote_request"):
-            used = n
-            break
-    if used is None:
-        p.bad("The member did not start an election within 40 ticks after the last heartbeat.",
-              f"vote_request by tick {FAILOVER_MAX} after the last heartbeat", "no vote_request")
-    kit.report("ticks from the last heartbeat to an election", used, "ticks", FAILOVER_MAX, floor)
-    if used > FAILOVER_MAX:
-        p.bad(f"The member started an election {used} ticks after the last heartbeat. It must start within "
-              f"{FAILOVER_MAX} ticks.", f"at most {FAILOVER_MAX} ticks", f"{used} ticks")
-
-
-def one_cluster(ctx, nid, ids, elections):
+def one_member(ctx, nid, ids, elections):
+    """The rules that do not depend on the waiting time."""
     p = kit.Probe(ctx, nid, ids)
     others = [i for i in ids if i != nid]
     p.expect_status(role="follower", term=0, leader=None, last_index=0, commit=0, id=nid)
@@ -77,32 +49,93 @@ def one_cluster(ctx, nid, ids, elections):
     if len(r) != 1 or r[0].get("id") != "r1" or r[0]["ok"] is not False or r[0].get("leader") is not None:
         p.bad("A member that knows no leader must answer a client request with ok false and leader null.",
               '{"type": "reply", "id": "r1", "ok": false, "leader": null}', "; ".join(kit.fmt_out(o) for o in outs) or "no reply")
-    seen = []
     for n in range(1, elections + 1):
-        used, outs = p.to_candidate(limit=21)
-        if used > FAILOVER_MAX:
-            p.bad(f"The member started an election only after {used} ticks without hearing a leader. The election must "
-                  f"start within {FAILOVER_MAX} ticks.", f"vote_request by tick {FAILOVER_MAX}", f"vote_request at tick {used}")
-        seen.append(used)
-        if kit.sends(outs) and any(o["type"] == "send" and o["body"].get("kind") != "vote_request" for o in outs):
+        _, outs = p.to_candidate()
+        if any(o["type"] == "send" and o["body"].get("kind") != "vote_request" for o in outs):
             p.bad("Only vote_requests are sent when an election starts.")
         check_requests(p, outs, n, others)
-        st = p.expect_status(role="candidate", term=n, leader=None)
+        p.expect_status(role="candidate", term=n, leader=None)
         outs = p.client(f"q{n}", "GET", "a")
         r = kit.replies(outs)
         if len(r) != 1 or r[0]["ok"] is not False:
             p.bad("A candidate is not the leader, so it must answer a client request with ok false.",
                   "reply with ok false", "; ".join(kit.fmt_out(o) for o in outs) or "no reply")
-    return seen
+    # a heartbeat of a newer term ends the candidacy
+    p.msg(others[0], heartbeat(elections + 1, others[0]))
+    p.expect_status(role="follower", term=elections + 1)
+
+
+def waits(ctx, nid, ids):
+    """The waiting times this member uses: for each of EPISODES heartbeats, the ticks to the first election and
+    between the next ones. The program's `random` module is seeded, so a run can be repeated."""
+    env = kit.fault_env(ctx.tmp / f"waits-{nid}.log", seed=ctx.rng.randrange(1, 1 << 30))
+    p = kit.Probe(ctx, nid, ids, env=env)
+    leader = next(i for i in ids if i != nid)
+    found, term = [], 0
+    for _ in range(EPISODES):
+        term += ROUNDS + 1
+        p.msg(leader, heartbeat(term, leader))
+        found.append([p.to_candidate()[0] for _ in range(ROUNDS)])
+    return found
+
+
+def failover(rng, ids, waits_of):
+    """Ticks from the last heartbeat until one of the members `ids` has a majority. The members, the votes and the
+    messages follow the rules of stages 8 and 9; the waiting times are the learner's."""
+    size = len(waits_of)
+    plan = {i: iter(rng.choice(waits_of[i])) for i in ids}
+    last = {}
+
+    def wait(i):
+        last[i] = next(plan[i], None) or rng.choice(waits_of[i])[-1]
+        return last[i]
+
+    term, voted, votes = dict.fromkeys(ids, 0), dict.fromkeys(ids), {i: set() for i in ids}
+    stands = {i: rng.randint(0, BEAT) + wait(i) for i in ids}  # the last heartbeat did not reach all at once
+    net = []
+    for now in range(1, NO_LEADER):
+        for _, kind, frm, to, t, yes in sorted(m for m in net if m[0] == now):
+            if t > term[to]:
+                term[to], voted[to], votes[to] = t, None, set()
+            if kind == "ask":
+                grant = t == term[to] and voted[to] is None
+                if grant:
+                    voted[to], stands[to] = frm, now + wait(to)
+                net.append((now + rng.randint(*kit.DELAY), "vote", to, frm, term[to], grant))
+            elif yes and t == term[to] and votes[to]:
+                votes[to].add(frm)
+                if len(votes[to]) > size // 2:
+                    return now
+        net = [m for m in net if m[0] > now]
+        for i in ids:
+            if stands[i] <= now:
+                term[i] += 1
+                voted[i], votes[i], stands[i] = i, {i}, now + wait(i)
+                net += [(now + rng.randint(*kit.DELAY), "ask", i, o, term[i], None) for o in ids if o != i]
+    return NO_LEADER
+
+
+def waiting_time(ctx):
+    ids = [1, 2, 3]
+    # a healthy leader that is silent for 9 ticks, again and again: never a reason for an election
+    p = kit.Probe(ctx, 1, ids, env=kit.fault_env(ctx.tmp / "silence.log", seed=ctx.rng.randrange(1, 1 << 30)))
+    for n in range(200):
+        p.msg(2, heartbeat(1, 2))
+        if kit.sends(p.tick(SILENCE), "vote_request"):
+            p.bad(f"The leader is healthy and sends a heartbeat every {BEAT} ticks. One was lost and the next was slow, so "
+                  f"the member heard nothing for {SILENCE} ticks, and it started an election. This was silence number "
+                  f"{n + 1} of 200. Work out the longest silence again, from the lesson's network.",
+                  f"no election during {SILENCE} silent ticks", "a vote_request")
+    waits_of = {i: waits(ctx, i, ids) for i in ids}
+    times = [failover(ctx.rng, [i for i in ids if i != 1 + n % 3], waits_of) for n in range(FAILURES)]
+    ctx.measure("time without a leader, average of 2,000 failures", sum(times) / len(times), "ticks", FAILOVER_FLOOR,
+                FAILOVER_LIMIT, think="Two members that stand at nearly the same time split the votes and must both wait "
+                                      "again. How often does that happen with your waiting times?")
+    shortest = min(first for i in ids for first, *_ in waits_of[i])
+    ctx.measure("longest silence your members survive", shortest - 1, "ticks", at_least=SILENCE)
 
 
 def run(ctx):
-    heartbeat_scenario(ctx)
-    seen = one_cluster(ctx, 1, [1, 2, 3], 12)
-    seen += one_cluster(ctx, 4, [1, 2, 3, 4, 5], 8)
-    if len(set(seen)) < 2:
-        raise Fail(f"The election timeout must be random: a new whole number of ticks from 10 to 20 each time. In "
-                   f"{len(seen)} elections it was always {seen[0]} ticks.", "different waiting times", f"{seen[0]} every time")
-    if max(seen) - min(seen) < 3:
-        raise Fail(f"The election timeout must be spread over 10 to 20 ticks. In {len(seen)} elections the waits were "
-                   f"{sorted(seen)}.", "random values between 10 and 20", f"only {min(seen)} to {max(seen)}")
+    one_member(ctx, 1, [1, 2, 3], 6)
+    one_member(ctx, 4, [1, 2, 3, 4, 5], 6)
+    waiting_time(ctx)

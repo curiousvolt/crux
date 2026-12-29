@@ -287,45 +287,60 @@ def solution_for(slug, folder):
 
 # ---------- testing and recording ----------
 
-DECISION_HEADINGS = ["Floor", "Chosen", "Rejected", "Why", "When I would change my mind"]
+DECISION_FIRST = ["Floor", "Chosen"]  # written before the first run, so that they are the learner's own
+DECISION_HEADINGS = DECISION_FIRST + ["Rejected", "Why", "When I would change my mind"]
 DECISION_TEMPLATE = """# Decision: {title}
 
-Fill in every section. The check only confirms that each section has text, and that "Why" and "Floor" have a number.
+Fill in "Floor" and "Chosen" before you run the tests. Fill in the rest when you have measured two designs.
+Crux checks that the sections are filled in and that your numbers are ones you measured.
 It does not check that your choice is the right one.
 
 ## Floor
 
-<!-- The least this job could cost, computed from the material costs in the lesson. Show the arithmetic. -->
+<!-- The least any design could cost here. Work it out from the lesson and show the arithmetic. -->
 
 ## Chosen
 
-<!-- Which design did you pick? One or two sentences. -->
+<!-- Which design do you pick, and what do you expect it to cost? Write the number you predict. -->
 
 ## Rejected
 
-<!-- Name at least one other design you thought about, and why you did not pick it. -->
+<!-- Which other design did you build and measure? What did it cost, and why did you not keep it? -->
 
 ## Why
 
-<!-- Give the numbers you measured for your design and for the rejected one. Write the numbers, not just "faster". -->
+<!-- The numbers you measured for both designs, and which cost mattered more here. -->
 
 ## When I would change my mind
 
-<!-- Name a case in which you would pick the other design instead. -->
+<!-- Name a case in which the other design would be the better one. -->
 """
 
 
-def decision_problem(stage, solution_dir):
-    """Return None when decisions/<stage>.md has every section filled in, else a message saying what is missing.
-    A missing record is created from the template. This only checks that the text is there, never that the
-    choice is right."""
+def numbers_in(text):
+    return [float(n.replace(",", "")) for n in re.findall(r"\d[\d,]*(?:\.\d+)?", text)]
+
+
+def quotes(text, measures):
+    """True if the text gives at least one of these measured values (a rounded one counts)."""
+    return any(abs(n - m["value"]) <= max(0.5 if isinstance(m["value"], float) else 0, 0.01 * abs(m["value"]))
+               for n in numbers_in(text) for m in measures)
+
+
+def decision_problem(stage, solution_dir, runs=None, before_run=False):
+    """Return None when decisions/<stage>.md is good enough, else a message saying what is missing.
+
+    before_run: only "Floor" and "Chosen" are needed, because nothing has been measured yet.
+    runs: the measures of every design tested on this stage, oldest first (each a list from Ctx.measure). When
+    given, two designs must have been measured and the record must quote a number from each.
+    A missing record is created from the template. This never judges whether the choice is right."""
     rel = Path("decisions") / f"{stage['id']}.md"
     path = Path(solution_dir) / rel
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(DECISION_TEMPLATE.format(title=stage["title"]), encoding="utf-8")
-        return (f"This stage needs a decision record. I made the template at {rel}. Fill in its five sections "
-                "and test again. (The check only confirms the sections are filled in. It does not judge your choice.)")
+        return (f"This stage is a decision, so write it down before you measure it. I made {rel}. Fill in Floor and "
+                "Chosen, with the number you expect, then run the tests again. Nothing was run, and this was not a try.")
     sections, current = {}, None
     for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
         if line.startswith("## "):
@@ -333,17 +348,30 @@ def decision_problem(stage, solution_dir):
             sections[current] = []
         elif current is not None:
             sections[current].append(line)
-    missing = []
-    for heading in DECISION_HEADINGS:
+    missing, bodies = [], {}
+    for heading in DECISION_FIRST if before_run else DECISION_HEADINGS:
         # "## Why" and "## Why, with a number I measured" are the same section: the key word before any comma counts
         lines = [b for name, body_lines in sections.items() if name.split(",")[0].strip() == heading for b in body_lines]
         body = re.sub(r"<!--.*?-->", "", "\n".join(lines), flags=re.S).strip()
-        if len(body) < 20 or (heading in ("Why", "Floor") and not re.search(r"\d", body)):
+        bodies[heading] = body
+        if len(body) < 20 or (heading in ("Floor", "Chosen", "Why") and not re.search(r"\d", body)):
             missing.append(heading)
+    if missing and before_run:
+        return (f"Write your decision down before you measure it. In {rel}, fill in {' and '.join(missing)}: the floor "
+                "you worked out, and the design you pick with the number you expect. Nothing was run, and this was not "
+                "a try.")
+    designs = [m for i, m in enumerate(runs or []) if m not in runs[:i]]
+    if runs is not None and len(designs) < 2:
+        return ("Your design meets every limit. You have measured one design so far, and a decision compares two. "
+                "Change the design, not only the code, and run the tests again. A design that misses a limit counts too.")
     if missing:
-        return (f"Your decision record {rel} is not filled in yet: {', '.join('## ' + h for h in missing)}. "
-                "Each section needs text. ## Floor and ## Why need numbers: the floor you computed, and the numbers you measured. (This check only confirms the "
-                "sections are filled in. It does not judge your choice.)")
+        return (f"Your design meets every limit. Now finish the record: in {rel}, fill in {', '.join(missing)}. "
+                "Floor, Chosen and Why each need a number. (Crux does not judge your choice.)")
+    if runs is not None:
+        text = bodies["Rejected"] + "\n" + bodies["Why"]
+        if not quotes(text, runs[-1]) or not any(quotes(text, m) for m in designs if m != runs[-1]):
+            return (f"Your design meets every limit. In {rel}, Rejected and Why must give a number you measured for the "
+                    "design you kept and one for the design you rejected. The numbers are the ones the tests print.")
     return None
 
 
@@ -371,7 +399,13 @@ def run_tests(slug, solution_dir, stage_id=None):
         fp = fingerprint(solution)
 
         results, regression, reached_target = [], False, False
+        first_pass = stage.get("decision") and before[stage["id"]]["status"] != "passed"
         for earlier in stages[: stages.index(stage) + 1]:
+            if earlier is stage and first_pass:
+                problem = decision_problem(stage, solution, before_run=True)
+                if problem:
+                    results.append({"stage": stage["id"], "passed": False, "message": problem, "needs_record": True})
+                    break
             result = runner.run_stage(slug, earlier["id"], solution)
             results.append(result)
             if result.get("error"):
@@ -382,10 +416,16 @@ def run_tests(slug, solution_dir, stage_id=None):
                 regression = earlier is not stage or before[stage["id"]]["status"] == "passed"
                 break
 
-        if reached_target and results[-1]["passed"] and stage.get("decision"):
-            problem = decision_problem(stage, solution)
+        if reached_target and stage.get("decision") and results[-1].get("measures"):
+            target = entry["stages"].setdefault(stage["id"], {})
+            seen = [r for r in target.get("runs", []) if r["fingerprint"] != fp]
+            target["runs"] = (seen + [{"fingerprint": fp, "measures": [
+                {k: m[k] for k in ("name", "value", "unit")} for m in results[-1]["measures"]]}])[-20:]
+        if reached_target and results[-1]["passed"] and first_pass:
+            problem = decision_problem(stage, solution,
+                                       [r["measures"] for r in entry["stages"][stage["id"]].get("runs", [])])
             if problem:
-                results[-1] = dict(results[-1], passed=False, message=problem)
+                results[-1] = dict(results[-1], passed=False, message=problem, needs_record=True)
 
         unlocked = None
         if reached_target:
@@ -399,7 +439,7 @@ def run_tests(slug, solution_dir, stage_id=None):
                     target["last_fingerprint"] = fp
                     later = stages[stages.index(stage) + 1:]
                     unlocked = later[0]["id"] if later else None
-            elif (was["status"] == "current" and fp != was.get("last_fingerprint")
+            elif (was["status"] == "current" and not results[-1].get("needs_record") and fp != was.get("last_fingerprint")
                   and fp != starter_fingerprint(slug)):
                 target["attempts"] += 1
                 target["last_fingerprint"] = fp

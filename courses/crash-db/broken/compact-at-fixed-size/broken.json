@@ -1,0 +1,5 @@
+{
+  "fails_stage": "compact",
+  "limit": true,
+  "why": "Compacts whenever the log is over 8 KB. With more live data than that, every write rewrites the whole database."
+}

@@ -22,6 +22,11 @@ FAULTS = Path(__file__).resolve().parent / "faults"
 # slowly. Answers to later lines keep their own, shorter limit (10 s). A slow start is not a wrong answer.
 STARTUP_TIMEOUT = 60
 
+# The cluster's network, the same in stages 7 to 10: a message takes 1 to 4 ticks, and about one in ten is lost.
+DELAY = (1, 4)
+LOSS = 0.1
+MAX_WAIT = 60     # no member may wait longer than this for a leader; far above any good waiting time
+
 KEY_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-"
 PRINTABLE = "".join(chr(c) for c in range(32, 127))
 
@@ -756,7 +761,7 @@ class Probe:
         return body
 
     # --- going through an election
-    def to_candidate(self, limit=21, others=None):
+    def to_candidate(self, limit=MAX_WAIT, others=None):
         """Tick until the node starts an election. Returns (ticks used, outputs of that tick)."""
         for used in range(1, limit + 1):
             outs = self.tick()
@@ -764,9 +769,9 @@ class Probe:
             if found:
                 return used, outs
         self.bad(f"I sent {limit} ticks and the node never became a candidate (no vote_request).",
-                 "a vote_request to every other member within 20 ticks", "nothing")
+                 f"a vote_request to every other member within {MAX_WAIT} ticks", "nothing")
 
-    def candidate(self, limit=21):
+    def candidate(self, limit=MAX_WAIT):
         """Make the node a candidate. Returns its term."""
         _, outs = self.to_candidate(limit)
         st = self.status()
@@ -775,7 +780,7 @@ class Probe:
                      fmt_out(st))
         return st["term"]
 
-    def elect(self, voters, limit=21):
+    def elect(self, voters, limit=MAX_WAIT):
         """Make the node a candidate and give it the votes of voters. Returns (term, outputs when it won)."""
         term = self.candidate(limit)
         outs = []
@@ -920,13 +925,6 @@ def compare_reply(probe, got, want, what):
         if field in want and got.get(field) != want[field]:
             probe.bad(f"{what} The reply has a wrong `{field}`.", f"{field} = {want[field]} (reply {fmt_body(want)})",
                       f"{field} = {got.get(field)} (reply {fmt_body(got)})")
-
-
-def report(name, value, unit, limit, floor):
-    """The one INFO line every decision stage prints (other courses copy this format): the measured value, the
-    limit the test enforces, the floor the learner computes, and the multiple of the floor. Printed to stderr."""
-    multiple = value / floor if floor else float("inf")
-    print(f"INFO {name}: {value} {unit} (limit {limit}, floor {floor}, {multiple:.2f}x the floor)", file=sys.stderr)
 
 
 # ======================================================================== D: linearizability

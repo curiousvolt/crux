@@ -1,0 +1,4 @@
+{
+  "stage": "timeout",
+  "design": "Waits 13 to 27 ticks: survives longer silences, and rarely splits the votes."
+}

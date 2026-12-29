@@ -1,0 +1,4 @@
+{
+  "stage": "timeout",
+  "design": "Members take turns: each waits 5 ticks longer than the one before it, so two never stand together."
+}

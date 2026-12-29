@@ -1,0 +1,4 @@
+{
+  "stage": "atomic",
+  "design": "The changes go to a journal first, then to the log: two syncs and a file more."
+}

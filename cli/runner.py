@@ -54,10 +54,13 @@ def load_test(path):
 def execute(slug, stage_id, solution, seed):
     """Returns (result dict, exit code)."""
     started = time.monotonic()
+    ctx = None
 
     def done(passed, message, expected=None, actual=None, error=False):
         result = {"stage": stage_id, "passed": passed, "message": clip(message), "expected": clip(expected),
                   "actual": clip(actual), "duration_ms": int((time.monotonic() - started) * 1000)}
+        if ctx and ctx.measures:
+            result["measures"] = ctx.measures
         if error:
             result["error"] = True
         return result, (2 if error else 0 if passed else 1)
@@ -76,11 +79,11 @@ def execute(slug, stage_id, solution, seed):
         return done(False, str(error))
 
     tmp = tempfile.mkdtemp(prefix="crux-")
-    ctx = None
     try:
         ctx = Ctx(solution, command, tmp, seed)
         with contextlib.redirect_stdout(sys.stderr):  # a test's prints must not break our JSON
             run_test(ctx)
+        ctx.check_limits()
         return done(True, "Passed.")
     except Fail as fail:
         return done(False, fail.message, fail.expected, fail.actual)

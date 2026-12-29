@@ -1,0 +1,5 @@
+{
+  "fails_stage": "replicate",
+  "limit": true,
+  "why": "Goes back 8 entries for each refusal. Good for a short break, far too many round trips for a long one."
+}

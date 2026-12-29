@@ -7,7 +7,7 @@ from pathlib import Path
 from machine import Machine
 from wal import Log
 
-HEARTBEAT = 7  # ticks: the longest period that keeps every follower from a 12-tick silence (see the lesson)
+HEARTBEAT = 3  # ticks between heartbeats (see the lesson of stage 9)
 
 
 class Member:
@@ -69,7 +69,7 @@ class Member:
         self.output.append({"type": "reply", "id": id, "ok": ok, **fields})
 
     def reset_timer(self):
-        self.timer = random.randint(12, 20)
+        self.timer = random.randint(12, 22)
 
     def handle(self, event):
         """Deal with one input line and return what to print."""

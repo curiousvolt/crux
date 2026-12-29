@@ -5,73 +5,84 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import kit  # noqa: E402
+import s07  # noqa: E402
 from crux_test import Fail  # noqa: E402
 
+IDLE_TICKS = 5000    # how long the healthy, idle cluster runs
+MESSAGE_LIMIT = 60   # decision: heartbeats to one follower in 100 ticks (see the lesson)
+ELECTION_LIMIT = 5   # decision: elections nobody needed, in the whole run
+# The cluster must have a new leader within 30 ticks of a failure (stage 7), so no follower can be left without news
+# for more than 30 ticks: that is at least 100/30, so 4, messages in 100 ticks.
+MESSAGE_FLOOR = 4
 
-HB_SILENCE = 12  # decision: a follower that hears nothing for this many ticks starts an election
-HB_LIMIT_FACTOR = 2  # decision: heartbeats sent may be at most this many times the floor
-HB_TICKS = 100
-HB_DELAY = 4  # the network delays every other message by this many ticks (0 for the others)
 
-
-def heartbeats(p, term, outs, others, ticks, ids_with_gap=3, prev=0, prev_term=0):
-    """Tick `ticks` times. Each append_request must be a valid heartbeat (its period is the learner's choice,
-    see decision_heartbeats)."""
-    last = {o: 0 for o in others}
+def heartbeats(p, term, outs, others, ticks, prev=0, prev_term=0):
+    """Tick `ticks` times. Each append_request must be a valid heartbeat; how often it comes is the learner's choice
+    (see idle_cluster), but one must come within 30 ticks."""
     for o in others:
         kit.head_check(p, outs, o, term, p.nid, prev, prev_term, [], commit=0, what="first append_request after the election")
-    for t in range(1, ticks + 1):
+    seen = set()
+    for _ in range(ticks):
         outs = p.tick()
         for o in others:
-            found = kit.sends(outs, "append_request", o)
-            if found:
-                last[o] = t
+            if kit.sends(outs, "append_request", o):
+                seen.add(o)
                 kit.head_check(p, outs, o, term, p.nid, prev, prev_term, [], what="heartbeat")
+    if seen != set(others):
+        p.bad(f"The leader sent no heartbeat to member {min(set(others) - seen)} in {ticks} ticks.",
+              "an append_request to every other member", "nothing")
 
 
-def decision_heartbeats(ctx):
-    """Decision: how often the leader sends heartbeats. The leader (member 1) is idle for 100 ticks. Each message
-    arrives after a delay of 0 or 4 ticks, alternately. A follower must never hear nothing for 12 ticks, counting
-    from the election and to the end of the run. Two counted limits per follower: the silence (in ticks) must stay
-    below 12, and the messages sent in the 100 ticks must be at most twice the floor, which the learner computes
-    from the longest period the silence rule allows."""
-    p = kit.Probe(ctx, 1, [1, 2, 3])
-    term, outs = p.elect([2])
-    arrivals = {2: [0], 3: [0]}
-    sent = {2: 0, 3: 0}
-    seen = {2: 0, 3: 0}
-    for t in range(1, HB_TICKS + 1):
-        outs = p.tick()
-        for f in (2, 3):
-            for _ in kit.sends(outs, "append_request", f):
-                delay = 0 if seen[f] % 2 == 0 else HB_DELAY
-                arrivals[f].append(t + delay)
-                seen[f] += 1
-                sent[f] += 1
-    worst = 0
-    for f in (2, 3):
-        a = sorted(arrivals[f])
-        gaps = [y - x for x, y in zip(a, a[1:])] + [HB_TICKS - a[-1]]
-        worst = max(worst, max(gaps))
-    longest_period = HB_SILENCE - 1 - HB_DELAY
-    floor = HB_TICKS // longest_period
-    most = max(sent.values())
-    kit.report("heartbeats sent to one follower in 100 ticks", most, "messages", HB_LIMIT_FACTOR * floor, floor)
-    if worst >= HB_SILENCE:
-        p.bad(f"A follower heard nothing for {worst} ticks. A follower starts an election after {HB_SILENCE} ticks "
-              "without hearing from its leader, so the leader must send more often.",
-              f"a silence below {HB_SILENCE} ticks", f"{worst} ticks")
-    if most > HB_LIMIT_FACTOR * floor:
-        p.bad(f"The leader sent {most} messages to one follower in 100 ticks. The limit is {HB_LIMIT_FACTOR * floor}, "
-              f"twice the floor. A heartbeat every few ticks is more than the silence rule needs.",
-              f"at most {HB_LIMIT_FACTOR * floor} messages", f"{most} messages")
+def idle_cluster(ctx):
+    """Decision: how often the leader sends, together with the waiting time of stage 7. Three real members run on the
+    lesson's network (1 to 4 ticks, one message in ten lost) and nobody fails. Two costs: the messages the leader
+    sends, and the elections that happen although the leader is healthy. The third cost, the time without a leader
+    after a real failure, is measured again as in stage 7, because a longer wait pays for fewer messages there."""
+    rng, ids = ctx.rng, [1, 2, 3]
+    trace = kit.Trace()
+    nodes = {i: kit.Node(ctx, i, ids, ctx.tmp / f"idle{i}", trace,
+                         env=kit.fault_env(ctx.tmp / f"idle{i}.log", seed=rng.randrange(1, 1 << 30))) for i in ids}
+    net, sent, terms, start, now, serial = [], 0, set(), None, 0, 0
+
+    def take(i, outs):
+        nonlocal sent, serial
+        for o in kit.sends(outs):
+            body = o["body"]
+            if body.get("kind") == "append_request" and start is not None:
+                sent += 1
+            if body.get("kind") == "vote_request":
+                terms.add(body.get("term"))
+            if start is None or rng.random() >= kit.LOSS:  # the first election runs on a calm network
+                serial += 1
+                net.append((now + rng.randint(*kit.DELAY), serial, i, o["to"], body))
+
+    while start is None or now < start + IDLE_TICKS:
+        now += 1
+        due = sorted((m for m in net if m[0] <= now), key=lambda m: m[1])
+        net[:] = [m for m in net if m[0] > now]
+        for _, _, frm, to, body in due:
+            take(to, nodes[to].feed({"type": "message", "from": frm, "body": body}))
+        for i in ids:
+            take(i, nodes[i].feed({"type": "tick"}))
+        if start is None:
+            if [nodes[i].status()["role"] for i in ids].count("leader") == 1:
+                start = now
+                terms.clear()
+            elif now > 20 * kit.MAX_WAIT:
+                raise Fail(trace.note(f"Three members ran for {now} ticks on a calm network and none became leader."),
+                           "one leader", "no leader")
+    ctx.measure("heartbeats to one follower in 100 ticks", sent / (IDLE_TICKS / 100) / 2, "messages", MESSAGE_FLOOR,
+                MESSAGE_LIMIT, think="Which of these messages would a follower have missed?")
+    ctx.measure(f"needless elections in {IDLE_TICKS:,} ticks", len(terms), "elections", limit=ELECTION_LIMIT,
+                think="Nobody failed in this run. How many heartbeats in a row can the network lose before a follower "
+                      "gives up, and which two numbers of yours decide that?")
 
 
 def directed(ctx):
     # 3 members: one vote besides its own is enough, and no vote is not
     p = kit.Probe(ctx, 1, [1, 2, 3])
     term = p.candidate()
-    p.tick(25)
+    p.tick(kit.MAX_WAIT)
     p.expect_status(role="candidate")  # still alone: the vote of itself is not a majority (and it started again)
     term = p.status()["term"]
     p.msg(2, {"kind": "vote_reply", "term": term, "granted": False})
@@ -94,7 +105,7 @@ def directed(ctx):
     q.expect_status(role="candidate")
     outs = q.msg(3, {"kind": "vote_reply", "term": term, "granted": True})
     q.expect_status(role="leader", term=term)
-    heartbeats(q, term, outs, [2, 3, 4, 5], 12)
+    heartbeats(q, term, outs, [2, 3, 4, 5], 30)
     # votes of an earlier election do not count in a later one
     r = kit.Probe(ctx, 1, [1, 2, 3, 4, 5])
     t1 = r.candidate()
@@ -129,9 +140,7 @@ def directed(ctx):
             f.bad("The member started an election although heartbeats kept arriving every 5 ticks. A valid "
                   "append_request starts the waiting time again.")
         f.append(2, 4, 0, 0, [])
-    used, outs = f.to_candidate()
-    if used < 10:
-        f.bad("Election after fewer than 10 ticks since the last heartbeat.")
+    f.to_candidate()
     f.expect_status(role="candidate", term=5)
     # a candidate that gets an append_request of its own term follows that leader
     body = f.append(1, 5, 0, 0, [])
@@ -193,9 +202,10 @@ def sim_run(ctx, ids, label, kills, lossy):
 
 
 def run(ctx):
-    decision_heartbeats(ctx)
     directed(ctx)
     sim_run(ctx, [1, 2, 3], "3 members", ["leader"], False)
     sim_run(ctx, [1, 2, 3, 4, 5], "5 members", ["leader", "other", "other"], False)
     sim_run(ctx, [1, 2, 3], "3 members, lossy network", [], True)
     sim_run(ctx, [1, 2, 3, 4, 5], "5 members, lossy network", [], True)
+    idle_cluster(ctx)
+    s07.waiting_time(ctx)

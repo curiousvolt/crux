@@ -1,0 +1,4 @@
+{
+  "stage": "leader",
+  "design": "A heartbeat every 2 ticks, and followers that give up early: 10 to 18 ticks."
+}

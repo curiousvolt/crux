@@ -1,0 +1,5 @@
+{
+  "fails_stage": "timeout",
+  "limit": true,
+  "why": "The shortest wait is 9 ticks, one less than a healthy leader needs when one heartbeat is lost and the next is slow."
+}

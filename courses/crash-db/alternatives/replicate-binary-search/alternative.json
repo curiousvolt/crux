@@ -1,0 +1,4 @@
+{
+  "stage": "replicate",
+  "design": "Doubles the step back with empty messages, then halves the gap until it knows exactly which entries are missing."
+}

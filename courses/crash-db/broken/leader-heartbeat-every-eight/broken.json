@@ -1,4 +1,0 @@
-{
-  "fails_stage": "leader",
-  "why": "Sends a heartbeat every 8 ticks, so with the 4-tick delay a follower hears nothing for 12 ticks and starts an election."
-}

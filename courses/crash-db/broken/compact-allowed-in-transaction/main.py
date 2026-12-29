@@ -92,6 +92,7 @@ class Store:
         for record in self.wal.read_all():
             self.apply(record)
         self.wal.open()
+        self.compacted = sum(len(Wal.encode(self.wal, [["S", k, v]])) for k, v in self.data.items())
         self.txn = None
 
     def apply(self, ops):
@@ -114,8 +115,8 @@ class Store:
             return
         self.wal.add(ops)
         self.apply(ops)
-        if os.path.getsize(self.path) > max(8192, 3 * sum(len(k) + len(v) for k, v in self.data.items()) + 4096):
-            self.compact()  # compact on our own once the log is 3 times the live data
+        if os.path.getsize(self.path) > max(8192, 3 * self.compacted):
+            self.compact()  # compact on our own once the log is 3 times what the last compaction left
 
     def compact(self):
         ops = [["S", k, v] for k, v in self.data.items()]
@@ -127,6 +128,7 @@ class Store:
             os.fsync(f.fileno())  # FSYNCNEW
         os.replace(self.tmp, self.path)  # REPLACE
         self.wal.open()
+        self.compacted = os.path.getsize(self.path)
 
     def command(self, line):
         parts = line.split(" ", 2)
@@ -246,7 +248,7 @@ class Node:
 
     # --- helpers
     def reset_timer(self):
-        self.timeout = random.randint(12, 20)
+        self.timeout = random.randint(12, 22)
         self.elapsed = 0
 
     def last_term(self):
@@ -305,7 +307,7 @@ class Node:
     def on_tick(self):
         if self.role == "leader":
             self.heartbeat += 1
-            if self.heartbeat >= 7:
+            if self.heartbeat >= 3:
                 self.broadcast()
             return
         self.elapsed += 1
@@ -402,7 +404,7 @@ class Node:
         if self.role != "leader" or body["term"] != self.term or frm not in self.next:
             return
         if not body["ok"]:
-            self.next[frm] = max(1, self.next[frm] - 4)
+            self.next[frm] = max(1, 2 * self.next[frm] - len(self.log) - 2)  # twice as far back each time
             self.send_append(frm)
             return
         self.match[frm] = max(self.match[frm], body["match"])
