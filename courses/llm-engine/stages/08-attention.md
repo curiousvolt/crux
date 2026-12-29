@@ -51,7 +51,7 @@ Write the floor in the record. Then predict, for your format, the bytes for one 
 
 Everything goes into `namespace llm`, in a header that `llm.hpp` includes.
 
-**1. Attention over plain floats.** It is the easiest version to get right, and you can check everything else against it.
+**1. Attention over plain floats.** You can check the other version against it.
 
 ```cpp
 void attention(float* out, const float* q, const float* k_cache, const float* v_cache,
@@ -104,7 +104,6 @@ Run the tests and compare the four numbers with your prediction. Then build a se
 
 - **llama.cpp** lets you choose. `--cache-type-k` and `--cache-type-v` set the format of keys and values separately, from `f32` through `f16` and `q8_0` down to `q4_0`. The default is `f16` for both ([server README](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md)).
 - **KIVI**, a research format with 2 bits, looked at the numbers first. It found a few fixed places in the keys with very large numbers, and no such pattern in the values. So it gives keys and values different scales: one for each place in the keys, one for each token in the values ([the KIVI paper](https://arxiv.org/html/2402.02750v2), sections 1 and 3.2).
-- **Hugging Face Transformers** keeps the cache as it is and offers a quantized one. Its guide warns that this "can harm latency if the context length is short" and memory is not short ([cache guide](https://github.com/huggingface/transformers/blob/main/docs/source/en/kv_cache.md)).
 
 ## Common mistakes
 
@@ -112,7 +111,6 @@ Run the tests and compare the four numbers with your prediction. Then build a se
 - Stepping through the rows by `head_dim` instead of `n_kv_head * head_dim`.
 - Adding to `out` without clearing it. The test fills it with 12345 first.
 - Dividing by a scale in 32 bits and then storing it in 16. Divide by the one that you stored.
-- Letting a vector double its memory when the number of positions was known from the start.
 
 ## Explain it back
 

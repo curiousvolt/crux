@@ -21,7 +21,7 @@ How many tokens must match before you guess, and how many do you guess? These de
 
 - **A longer match, then a long guess.** Wait until a fixed number of tokens match, then guess as many as you may. You guess rarely, and after every change in the file you wait again.
 - **The guess grows with the match.** Start early with a few tokens, and guess more as the match gets longer.
-- **Learn from the last guess.** All right: guess more next time. Wrong: guess less. The rule finds out by itself what kind of text it is in, and pays for finding out.
+- **Learn from the last guess.** All right: guess more next time. Wrong: guess less. The rule finds out by itself what kind of text it is in, and pays for that.
 
 **Shortcuts that fail:** never guessing, guessing ten tokens as soon as two match, and waiting for a match of 24.
 
@@ -81,7 +81,7 @@ Let `logits`, `generate` and later `chat` use one `forward` function. If your `f
 
 **The guesses.** On small models with random weights, the ids with and without guesses must agree. Then your `Drafter` plays through texts that are fixed in advance: a Python file that comes back with changes, five times, and three texts in plain English.
 
-The test counts passes, and does not see that a pass with many tokens takes longer than a pass with one. It cannot see whether `generate` uses your `Drafter`. A real model also repeats itself more, or less, than these texts do.
+The test counts passes, and does not see that a pass with many tokens takes longer than a pass with one. It cannot see whether `generate` uses your `Drafter`.
 
 ## Measure it, then break it
 
@@ -97,7 +97,7 @@ Run the tests and compare the numbers with your prediction. Then build a second 
 - **The author of that method** used 3 and 10, and says the values "were chosen on very little testing" ([prompt-lookup-decoding](https://github.com/apoorvumang/prompt-lookup-decoding)).
 - **llama.cpp** waits. `ngram-simple` looks for 12 matching tokens and then guesses 48, and `ngram-mod` looks for 24. By default it does not guess at all ([speculative.md](https://github.com/ggml-org/llama.cpp/blob/master/docs/speculative.md)).
 
-The same question has very different answers. The best one depends on what a wrong guess costs on the machine, and on how much the text repeats.
+The best answer depends on what a wrong guess costs on the machine, and on how much the text repeats.
 
 ## Common mistakes
 
@@ -106,7 +106,6 @@ The same question has very different answers. The best one depends on what a wro
 - Accepting a right guess that comes after a wrong one.
 - Finding the end of the text as a match for itself.
 - Printing the stop token, or going on when it is one of the guesses.
-- Running the whole text again for every token. It gives the right ids and fails the time limit.
 
 ## Explain it back
 
