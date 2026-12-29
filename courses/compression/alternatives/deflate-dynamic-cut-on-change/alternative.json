@@ -1,4 +1,4 @@
 {
   "stage": "deflate-dynamic",
-  "design": "Ends a block where the mixture of symbols changes, and nowhere else."
+  "design": "Ends a block where the mixture of symbols changes, or when it holds 12,000 tokens."
 }

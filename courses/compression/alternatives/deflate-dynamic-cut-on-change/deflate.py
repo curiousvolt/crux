@@ -7,6 +7,7 @@ from tables import CODE_LENGTH_ORDER, END_OF_BLOCK, length_code, distance_code
 
 PIECE_TOKENS = 512  # the tokens are looked at in pieces of this size
 FAR = 0.5           # how different the mixture of a piece must be for a new block to start
+MOST_TOKENS = 12000 # a block never holds more than this
 
 
 def code_lengths(counts, max_length):
@@ -127,7 +128,8 @@ def kind(token):
 
 def cut_places(tokens):
     """Where to end a block, as numbers of tokens. The tokens are read in pieces of PIECE_TOKENS. When the mixture of
-    a piece is far from the mixture of the block so far, the block ends before that piece."""
+    a piece is far from the mixture of the block so far, the block ends before that piece. It also ends before it
+    would hold more than MOST_TOKENS."""
     cuts = []
     block = [0] * 40
     block_size = 0
@@ -136,10 +138,10 @@ def cut_places(tokens):
         for token in tokens[start:start + PIECE_TOKENS]:
             piece[kind(token)] += 1
         size = sum(piece)
-        if block_size > 0 and size == PIECE_TOKENS:
+        if block_size > 0:
             # 0 when both mixtures are the same, 2 when they have nothing in common
             distance = sum(abs(a / size - b / block_size) for a, b in zip(piece, block))
-            if distance > FAR:
+            if distance > FAR or block_size + size > MOST_TOKENS:
                 cuts.append(start)
                 block = [0] * 40
                 block_size = 0

@@ -6,6 +6,7 @@ from lz77 import find_tokens
 from tables import CODE_LENGTH_ORDER, END_OF_BLOCK, length_code, distance_code
 
 PIECE_TOKENS = 512  # a cut is tried after every piece of this size
+MOST_TOKENS = 12000 # a block never holds more than this
 
 
 def code_lengths(counts, max_length):
@@ -133,7 +134,7 @@ def cut_places(tokens):
         end = place + PIECE_TOKENS
         together = block_bits(tokens[start:end])
         apart = block_bits(tokens[start:place]) + block_bits(tokens[place:end])
-        if apart < together:
+        if apart < together or end - start > MOST_TOKENS:
             cuts.append(place)
             start = place
     return cuts

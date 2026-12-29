@@ -4,7 +4,7 @@ A server receives compressed data from thousands of devices. Most of it is short
 
 **The core.** One core unpacks 1 MB of output a second. At 20 million steps a second, as in stage 6, that is **20 steps** for each byte.
 
-**The memory.** 4,096 streams are open at the same time, and 512 MB are there for them. So one stream may hold at most **128 KB**. The senders choose their own codes. Your program must stay within that also for the strangest stream that DEFLATE allows.
+**The memory.** 4,096 streams are open at the same time, and 512 MB are there for them. So one stream may hold at most **128 KB**. The senders choose their own codes. The limit must hold for any codes that DEFLATE allows.
 
 ## The idea
 
@@ -72,7 +72,7 @@ python main.py inflate IN OUT
 
 Your program reads small streams made by hand, and streams from zlib with all block types and up to 100 KB. It must refuse broken streams and streams that are cut short. Then the test counts. The steps are measured on a message of 1,000 bytes and a file of 40,000 bytes, both compressed by zlib. The memory is measured on a stream made by hand, in which both codes have the lengths 1, 2, 3 and so on up to 15.
 
-Both counts start when your program opens the file, so what it prepares once when it starts is free. The step count does not see how much a built-in writes: filling a thousand entries with one slice is one step. The memory count does see those entries.
+Both counts start when your program opens the file, so what it prepares once when it starts is free. The step count does not see how much a built-in writes: filling a thousand entries with one slice is one step. The memory count does see those entries. It also sees all of your output, which a real server would send on, keeping only the last 32,768 bytes.
 
 ## Measure it, then break it
 
