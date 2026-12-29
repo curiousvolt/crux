@@ -1,0 +1,4 @@
+{
+  "stage": "walk-forward",
+  "design": "Trains on the last 125 bars only, and again every 21 bars."
+}

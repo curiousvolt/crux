@@ -1,0 +1,5 @@
+{
+  "fails_stage": "walk-forward",
+  "limit": true,
+  "why": "Trains on the last 60 bars. That is quick to forget an old relation, but too few rows to find four numbers in the noise."
+}

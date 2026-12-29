@@ -1,0 +1,5 @@
+{
+  "fails_stage": "walk-forward",
+  "limit": true,
+  "why": "Trains on 500 bars every quarter. That wins when nothing changes, and remembers for too long when something does."
+}

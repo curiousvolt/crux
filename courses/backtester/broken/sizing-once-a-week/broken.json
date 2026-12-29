@@ -1,0 +1,5 @@
+{
+  "fails_stage": "sizing",
+  "limit": true,
+  "why": "Trades to the target on every fifth day. After a new opinion it holds the old one for two days on average."
+}

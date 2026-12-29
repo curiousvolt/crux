@@ -1,0 +1,5 @@
+{
+  "fails_stage": "sizing",
+  "limit": true,
+  "why": "Trades when the target moved by more than the band since yesterday. An opinion that turns slowly never does, so the position is left behind."
+}

@@ -1,0 +1,5 @@
+{
+  "fails_stage": "tree-model",
+  "limit": true,
+  "why": "Works out the luck of a coin for all rows. Labels that overlap repeat each other, so there are fewer separate rows than that."
+}

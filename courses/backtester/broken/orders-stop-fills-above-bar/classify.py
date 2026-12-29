@@ -1,4 +1,4 @@
-"""Stage 12: hand-written CART decision tree classifier with 5-block CV gate."""
+"""Stage 12: hand-written CART decision tree classifier, and our own gate between signal and luck."""
 import csv
 import math
 import sys
@@ -6,7 +6,7 @@ import sys
 MAX_DEPTH = 8
 MIN_SAMPLES_LEAF = 15
 NUM_BLOCKS = 5
-SIGNAL_THRESHOLD = 0.55
+SURPRISE = 1.8  # standard deviations above one half that we ask for: luck alone gets there in 1 of 28 ideas
 
 
 def load_train(path):
@@ -135,17 +135,32 @@ def contiguous_blocks(n, num_blocks=NUM_BLOCKS):
     return blocks
 
 
-def has_signal(xs, ys):
-    """Return True iff overall 5-block contiguous out-of-block accuracy > 0.55."""
+def held_out_hits(xs, ys):
+    """One 1 or 0 for each row: was it predicted right by a tree that never saw its block?"""
     n = len(xs)
-    correct = 0
+    hits = []
     for val_start, val_end in contiguous_blocks(n):
         train_idx = [i for i in range(n) if i < val_start or i >= val_end]
         tree = fit_tree(xs, ys, train_idx)
-        for i in range(val_start, val_end):
-            if predict_one(tree, xs[i]) == ys[i]:
-                correct += 1
-    return (correct / n) > SIGNAL_THRESHOLD
+        hits += ["1" if predict_one(tree, xs[i]) == ys[i] else "0" for i in range(val_start, val_end)]
+    return "".join(hits)
+
+
+def has_signal(hits, horizon):
+    """Our decision. Labels that look `horizon` bars ahead share bars, so count only one row in `horizon` as news."""
+    separate = len(hits) / horizon
+    luck = 0.5 / math.sqrt(separate)  # standard deviation of the share of hits, for a coin
+    return hits.count("1") / len(hits) - 0.5 > SURPRISE * luck
+
+
+def run_gate(args):
+    if len(args) != 1:
+        raise ValueError("usage: gate HITS")
+    with open(args[0], "r", encoding="utf-8") as handle:
+        for line in handle:
+            if line.strip():
+                horizon, hits = line.split()
+                sys.stdout.write("yes\n" if has_signal(hits, int(horizon)) else "no\n")
 
 
 def run_predict(args):
@@ -153,8 +168,9 @@ def run_predict(args):
         raise ValueError("usage: predict TRAIN TEST")
     k, train_xs, train_ys = load_train(args[0])
     test_xs = load_test(args[1], k)
-    signal = "yes" if has_signal(train_xs, train_ys) else "no"
-    sys.stdout.write(f"signal {signal}\n")
+    hits = held_out_hits(train_xs, train_ys)
+    signal = "yes" if has_signal(hits, 1) else "no"
+    sys.stdout.write(f"signal {signal}\nhits {hits}\n")
     full_tree = fit_tree(train_xs, train_ys, list(range(len(train_xs))))
     for row in test_xs:
         sys.stdout.write(f"{predict_one(full_tree, row)}\n")

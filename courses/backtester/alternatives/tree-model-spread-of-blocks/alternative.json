@@ -1,0 +1,4 @@
+{
+  "stage": "tree-model",
+  "design": "Cuts the hits into 20 blocks in time order and compares the mean of the blocks with their own spread."
+}
