@@ -1,7 +1,7 @@
 // The TCP broker: one thread, non-blocking sockets, select().
 //
 // A message is stored once, whatever the number of subscribers: an outbox is a queue of pointers to frames.
-// While any client has more than 64 KiB waiting, nothing is read, so no more can pile up.
+// While any client has more than 2 MiB waiting, nothing is read, so no more can pile up.
 //
 // Include this before anything that might include <winsock2.h>: FD_SETSIZE
 // must be set first, or select() can only watch 64 sockets.
@@ -38,7 +38,7 @@ namespace bus::broker {
 using Clock = std::chrono::steady_clock;
 
 constexpr std::size_t kMaxBody = 1 + kMaxTopicLength + 1 + kMaxPayload;  // kind, topic, 0, payload
-constexpr std::size_t kBacklog = 1 << 16;  // read nothing while a client has more than this waiting
+constexpr std::size_t kBacklog = 2 << 20;  // read nothing while a client has more than this waiting
 constexpr std::size_t kSendBlock = 1 << 16;      // small frames are copied together into sends of up to this size
 constexpr std::size_t kMaxClients = FD_SETSIZE - 2;  // minus the listening socket and one spare
 constexpr auto kLingerLimit = std::chrono::seconds(1);
@@ -104,6 +104,7 @@ struct Client {
     std::size_t sent = 0;                 // bytes of out.front() already handed to the kernel
     std::size_t pending = 0;              // bytes of out not yet handed to the kernel
     std::unordered_set<std::string> topics;
+    bool full = false;                    // the kernel took no more; wait until select() calls it writable
     bool closing = false;                 // an E frame is on its way; input is ignored
     bool write_shut = false;              // sent FIN after the last byte
     bool dead = false;                    // to be removed at the end of this loop pass
@@ -155,7 +156,8 @@ public:
             }
             const auto now = Clock::now();
             for (const auto& c : clients_) {
-                if (c->pending > 0 && !c->dead) flush(*c);
+                if (FD_ISSET(c->socket.get(), &writable)) c->full = false;
+                if (c->pending > 0 && !c->full && !c->dead) flush(*c);
                 if (c->closing && now >= c->linger_until) c->dead = true;
             }
             remove_dead_clients();
@@ -297,11 +299,13 @@ private:
             }
             const int n = send(c.socket.get(), data, static_cast<int>(size), 0);
             if (n == SOCKET_ERROR) {
+                c.full = true;
                 if (WSAGetLastError() != WSAEWOULDBLOCK) c.dead = true;
                 return;
             }
             forget_sent(c, static_cast<std::size_t>(n));
-            if (static_cast<std::size_t>(n) < size) return;  // the kernel buffer is full
+            c.full = static_cast<std::size_t>(n) < size;
+            if (c.full) return;
         }
         if (c.closing && !c.write_shut) {
             shutdown(c.socket.get(), SD_SEND);

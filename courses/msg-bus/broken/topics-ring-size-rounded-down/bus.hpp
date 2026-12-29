@@ -1,5 +1,8 @@
 #pragma once
 // Base solution written by the test author from the contract only.
+#include <algorithm>
+#include <bit>
+#include <cmath>
 #include <atomic>
 #include <chrono>
 #include <cstddef>

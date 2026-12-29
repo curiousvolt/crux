@@ -186,9 +186,9 @@ def one_pauses(ctx, exe):
         for i in range(0, 20 * MB // SIZE, step):
             for k in range(i, i + step):
                 publisher.publish("feed", make(k))
-            publisher.sync()
+            publisher.sync(30)
             broker.control.sync()
-            silent.wait_for(lambda frames: any(kind == "E" for kind, _ in frames), 0.02)
+            silent.wait_for(lambda frames: any(kind == "E" for kind, _ in frames), 0.03)
             if "E" in silent.kinds() or silent.closed.is_set():
                 break
             survived = (i + step) * SIZE
@@ -208,7 +208,7 @@ def all_pause(ctx, exe):
         for i in range(64):  # half a MB for each
             for k in range(60):
                 publisher.publish(f"feed.{k}", make(i))
-        publisher.sync()
+        publisher.sync(30)
         return broker.finish()["wait"]["held"]
     finally:
         broker.kill()
@@ -228,7 +228,7 @@ def short_pause(ctx, exe):
         for i in range(26):
             for k in range(40):
                 publisher.publish(f"feed.{k}", make(i))
-        publisher.sync()
+        publisher.sync(30)
         return len(fell_behind(broker, [far] + clients, sent))
     finally:
         broker.kill()

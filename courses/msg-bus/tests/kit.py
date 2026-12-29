@@ -333,15 +333,19 @@ void operator delete(void* p, std::size_t, std::align_val_t) noexcept { heap::gi
 """
 
 # Compiled next to the learner's main.cpp to count what the broker does. On Windows a call to send() goes through the
-# pointer __imp_send, which normally comes from ws2_32.lib. This file defines that pointer (and those of recv and
+# pointer __imp_send, which normally comes from ws2_32.lib. This file defines that pointer (and those of recv, select and
 # WSASend) itself, so the learner's own code is not changed. The file named by CRUX_HOLD holds one line, "name port port
-# ...": the socket of a client on one of these ports looks full, except for an E frame. The file is read again after
-# every successful recv, and each new line ends one phase and starts the next. CRUX_REPORT gets the numbers at the end.
+# ...": the socket of a client on one of these ports looks full, except for an E frame. select() calls such a socket
+# writable only every 5 milliseconds, so a broker does not spend its time on trying. The file is read again after every
+# successful recv, and each new line ends one phase and starts the next. CRUX_REPORT gets the numbers at the end.
 COUNT_NET = COUNT_HEAP + r"""
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+#undef FD_SETSIZE
+#define FD_SETSIZE 4096  // at least as large as the learner's
 #include <winsock2.h>
+#include <chrono>
 #include <cstdio>
 #include <cstring>
 namespace count {
@@ -351,6 +355,8 @@ inline int phase = 0;  // phases[phase] is the one that runs now
 inline char line[1024];
 inline int held[128];
 inline int held_count = 0;
+inline SOCKET refused[128];  // the sockets of those clients, from their first refused send on
+inline int refused_count = 0;
 
 inline void finish_phase() {
     phases[phase].peak = heap::peak.load();
@@ -370,7 +376,7 @@ inline void look_for_phase() {
     Phase& next = phases[++phase];
     char* word = std::strtok(now, " \n");
     std::snprintf(next.name, sizeof next.name, "%s", word ? word : "?");
-    held_count = 0;
+    held_count = refused_count = 0;
     while ((word = std::strtok(nullptr, " \n")) && held_count < 128) held[held_count++] = std::atoi(word);
     next.start = heap::live.load();
     next.calls = heap::calls.load();
@@ -385,6 +391,13 @@ inline bool is_held(SOCKET s) {
     for (int i = 0; i < held_count; ++i) if (held[i] == ntohs(a.sin_port)) return true;
     return false;
 }
+inline int refuse(SOCKET s) {
+    bool known = false;
+    for (int i = 0; i < refused_count; ++i) known = known || refused[i] == s;
+    if (!known && refused_count < 128) refused[refused_count++] = s;
+    WSASetLastError(WSAEWOULDBLOCK);
+    return SOCKET_ERROR;
+}
 template <class F> F real(const char* name) { return (F)(void*)GetProcAddress(GetModuleHandleA("ws2_32.dll"), name); }
 
 inline int WSAAPI my_recv(SOCKET s, char* data, int n, int flags) {
@@ -395,10 +408,7 @@ inline int WSAAPI my_recv(SOCKET s, char* data, int n, int flags) {
 }
 inline int WSAAPI my_send(SOCKET s, const char* data, int n, int flags) {
     static auto call = real<int(WSAAPI*)(SOCKET, const char*, int, int)>("send");
-    if (is_held(s) && !(n >= 5 && data[4] == 'E')) {
-        WSASetLastError(WSAEWOULDBLOCK);
-        return SOCKET_ERROR;
-    }
+    if (is_held(s) && !(n >= 5 && data[4] == 'E')) return refuse(s);
     const int sent = call(s, data, n, flags);
     if (sent > 0) ++phases[phase].sends;
     return sent;
@@ -407,13 +417,24 @@ inline int WSAAPI my_wsasend(SOCKET s, LPWSABUF parts, DWORD n, LPDWORD done, DW
                              LPWSAOVERLAPPED_COMPLETION_ROUTINE r) {
     static auto call = real<int(WSAAPI*)(SOCKET, LPWSABUF, DWORD, LPDWORD, DWORD, LPWSAOVERLAPPED,
                                          LPWSAOVERLAPPED_COMPLETION_ROUTINE)>("WSASend");
-    if (is_held(s) && !(n >= 1 && parts[0].len >= 5 && parts[0].buf[4] == 'E')) {
-        WSASetLastError(WSAEWOULDBLOCK);
-        return SOCKET_ERROR;
-    }
+    if (is_held(s) && !(n >= 1 && parts[0].len >= 5 && parts[0].buf[4] == 'E')) return refuse(s);
     const int result = call(s, parts, n, done, flags, o, r);
     if (result == 0) ++phases[phase].sends;
     return result;
+}
+inline int WSAAPI my_select(int n, fd_set* readable, fd_set* writable, fd_set* failed, const timeval* timeout) {
+    static auto call = real<int(WSAAPI*)(int, fd_set*, fd_set*, fd_set*, const timeval*)>("select");
+    using Clock = std::chrono::steady_clock;
+    static Clock::time_point last;
+    if (refused_count == 0 || !writable) return call(n, readable, writable, failed, timeout);
+    if (Clock::now() - last >= std::chrono::milliseconds(5)) {
+        last = Clock::now();
+        return call(n, readable, writable, failed, timeout);
+    }
+    for (int i = 0; i < refused_count; ++i) FD_CLR(refused[i], writable);
+    timeval brief{0, 5000};
+    if (timeout && timeout->tv_sec == 0 && timeout->tv_usec < brief.tv_usec) brief = *timeout;
+    return call(n, readable, writable, failed, &brief);
 }
 struct Report {
     ~Report() {
@@ -430,6 +451,7 @@ struct Report {
 extern "C" {
 void* crux_imp_recv __asm__("__imp_recv") = (void*)count::my_recv;
 void* crux_imp_send __asm__("__imp_send") = (void*)count::my_send;
+void* crux_imp_select __asm__("__imp_select") = (void*)count::my_select;
 void* crux_imp_wsasend __asm__("__imp_WSASend") = (void*)count::my_wsasend;
 }
 """

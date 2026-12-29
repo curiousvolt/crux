@@ -20,7 +20,7 @@ Tests compile the code themselves, with:
 - Stages 9 to 12: the test compiles `<solution>/main.cpp` (other `.cpp` files are not compiled; put code in headers) to `<solution>/.build/bus.exe` and runs it.
 - A compile error is a normal failure. The message shows the first 40 lines of compiler output. Warnings are not failures.
 - Each test may compile once per run (two compiles at most), because g++ takes several seconds. The compiler is found on `PATH`, else in `C:\msys64\ucrt64\bin`. If neither has `g++`, it is a tester fault with a message saying how to install it.
-- Stages 10 and 11 compile `main.cpp` a second time, into the test's own folder, together with `COUNT_NET` from `tests/kit.py`. It replaces `operator new` and `delete`, and defines the import pointers `__imp_send`, `__imp_recv` and `__imp_WSASend`, so it counts bytes and calls without changing the learner's code. It can also make the sockets of chosen clients look full. Memory from `malloc` is not counted. Stages 4 and 8 count in the harness.
+- Stages 10 and 11 compile `main.cpp` a second time, into the test's own folder, together with `COUNT_NET` from `tests/kit.py`. It replaces `operator new` and `delete`, and defines the import pointers `__imp_send`, `__imp_recv`, `__imp_select` and `__imp_WSASend`, so it counts bytes and calls without changing the learner's code. It can also make the sockets of chosen clients look full. Memory from `malloc` is not counted. Stages 4 and 8 count in the harness.
 
 Everything is in `namespace bus`. Types used by tests are given exactly below; learners may add members.
 

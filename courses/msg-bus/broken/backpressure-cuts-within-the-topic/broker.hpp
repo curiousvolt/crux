@@ -104,6 +104,7 @@ struct Client {
     std::size_t sent = 0;                 // bytes of out.front() already handed to the kernel
     std::size_t pending = 0;              // bytes of out not yet handed to the kernel
     std::unordered_set<std::string> topics;
+    bool full = false;                    // the kernel took no more; wait until select() calls it writable
     bool closing = false;                 // an E frame is on its way; input is ignored
     bool write_shut = false;              // sent FIN after the last byte
     bool dead = false;                    // to be removed at the end of this loop pass
@@ -154,7 +155,8 @@ public:
             }
             const auto now = Clock::now();
             for (const auto& c : clients_) {
-                if (c->pending > 0 && !c->dead) flush(*c);
+                if (FD_ISSET(c->socket.get(), &writable)) c->full = false;
+                if (c->pending > 0 && !c->full && !c->dead) flush(*c);
                 if (c->closing && now >= c->linger_until) c->dead = true;
             }
             remove_dead_clients();
@@ -318,11 +320,13 @@ private:
             }
             const int n = send(c.socket.get(), data, static_cast<int>(size), 0);
             if (n == SOCKET_ERROR) {
+                c.full = true;
                 if (WSAGetLastError() != WSAEWOULDBLOCK) c.dead = true;
                 return;
             }
             forget_sent(c, static_cast<std::size_t>(n));
-            if (static_cast<std::size_t>(n) < size) return;  // the kernel buffer is full
+            c.full = static_cast<std::size_t>(n) < size;
+            if (c.full) return;
         }
         if (c.closing && !c.write_shut) {
             shutdown(c.socket.get(), SD_SEND);

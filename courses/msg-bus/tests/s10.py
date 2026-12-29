@@ -70,12 +70,12 @@ def waiting(ctx, exe, name, count, size):
     try:
         screens = [broker.subscriber(f"screen{i}", topic) for i in range(SCREENS)]
         publisher = broker.connect("publisher")
-        publisher.sync()
+        publisher.sync(30)
         messages = [struct.pack("<I", i) + bytes([97 + i % 26]) * (size - 4) for i in range(count)]
         broker.phase("wait", held=screens)
         for message in messages:
             publisher.publish(topic, message)
-        publisher.sync()
+        publisher.sync(30)
         broker.phase("read")
         for screen in screens:
             wait_msgs(screen, count, f"{SCREENS} clients did not read while {count} messages of {size} bytes were "
