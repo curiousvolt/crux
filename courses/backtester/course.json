@@ -396,8 +396,8 @@
     {
       "n": 10,
       "id": "walk-forward",
-      "title": "Purged walk-forward splits",
-      "summary": "Generate rolling walk-forward folds that purge overlapping H-bar labels and leave a GAP buffer.",
+      "title": "Plan the walk-forward test",
+      "summary": "Print folds that leak nothing, then choose how far back a model looks and how often it learns again.",
       "lesson": "stages/10-walk-forward.md",
       "test": "tests/s10.py",
       "command": "python main.py splits BARS H TRAIN TEST GAP",
@@ -428,10 +428,11 @@
           "where": "Use min(s + TEST, n - H) - 1 to clamp the last test fold to the final labelled sample index n - 1 - H."
         }
       ],
-      "hint": "Let s be the first test bar of a fold. What is the last training bar you may use, once you count the horizon and the gap? Should the training window grow with each fold or stay a fixed length? What happens to a fold number when a fold has no eligible training bars: do you renumber the folds that follow? Why is every index a bar index rather than a calendar day?",
+      "hint": "What is the last bar whose label is known, with the gap, when the test window starts? How many rows does a model with 4 numbers need before it has learned more than noise? After a change, how long do old rows stay in your window, and how long does the old model stay in use?",
       "solution_files": [
         "splits.py"
-      ]
+      ],
+      "decision": true
     },
     {
       "n": 11,
@@ -476,8 +477,8 @@
     {
       "n": 12,
       "id": "tree-model",
-      "title": "Decision tree and signal gate",
-      "summary": "Build a non-linear classifier gated by 5-block contiguous out-of-block accuracy above 0.55.",
+      "title": "Tell a signal from luck",
+      "summary": "Build a non-linear classifier, score it on held-out blocks, and choose the rule that separates a signal from luck.",
       "lesson": "stages/12-tree-model.md",
       "test": "tests/s12.py",
       "command": "python main.py predict TRAIN TEST",
@@ -498,9 +499,9 @@
           "where": "Skim the Classification section for background on max_depth and min_samples_leaf regularization."
         },
         {
-          "title": "Wikipedia: Cross-validation (statistics)",
-          "url": "https://en.wikipedia.org/wiki/Cross-validation_(statistics)",
-          "where": "Compare evaluating accuracy on held-out blocks against in-sample accuracy."
+          "title": "Python docs: statistics.NormalDist",
+          "url": "https://docs.python.org/3/library/statistics.html#statistics.NormalDist",
+          "where": "Read inv_cdf and cdf: they give the line that a share of cases falls below, and the share below a line."
         },
         {
           "title": "Wikipedia: Overfitting",
@@ -508,16 +509,17 @@
           "where": "Read why deep trees memorize coin-flip noise in-sample while failing on held-out data."
         }
       ],
-      "hint": "How do you split the training rows into five contiguous blocks so that every row is held out exactly once? Why does a contiguous block matter for time series, compared with random folds? For a tree, what does each split try to make purer, and how do Gini impurity and the weighted count of misclassified rows relate? What do `max_depth` and `min_samples_leaf` do, and why might a minimum leaf size keep a tree from chasing noise? How does the final prediction for a leaf get decided?",
+      "hint": "Was each row predicted by a model that never saw its block? How far does the share of hits move for a coin with 250 tosses, and with 2,500? If one row is right, how likely is the next one to be right as well when their labels share bars? How many rows does that leave, and which of the two mistakes does your number prefer?",
       "solution_files": [
         "classify.py"
-      ]
+      ],
+      "decision": true
     },
     {
       "n": 13,
       "id": "sizing",
-      "title": "Size positions and deduct costs",
-      "summary": "Convert probability signals to bounded weights, track turnover, deduct basis-point costs, and compound net returns.",
+      "title": "Choose when to trade",
+      "summary": "Turn signals into target weights, then choose when to trade and how far, between costs, distance and orders.",
       "lesson": "stages/13-sizing.md",
       "test": "tests/s13.py",
       "command": "python main.py size BARS SIGNALS MAXPOS COST",
@@ -538,9 +540,9 @@
           "where": "Review multiplying (1 + net) across periods and subtracting 1 instead of summing returns."
         },
         {
-          "title": "Wikipedia: Kelly criterion",
-          "url": "https://en.wikipedia.org/wiki/Kelly_criterion",
-          "where": "Background reading on mapping win probability p into signed position size bounded by a risk cap."
+          "title": "pysystemtrade guide: buffering and position inertia",
+          "url": "https://github.com/robcarver17/pysystemtrade/blob/master/docs/backtesting.md#buffering-and-position-inertia",
+          "where": "Read how a no-trade buffer around the position works, and the two methods for what happens outside it."
         },
         {
           "title": "Python docs: csv.DictReader",
@@ -548,10 +550,11 @@
           "where": "Review loading date and open prices cleanly by header name."
         }
       ],
-      "hint": "How is a probability turned into a target weight, and what range should the weight stay in? When you move from yesterday's weight to today's, how much do you trade, and how is that turnover measured? Which price earns the return for a decision made on bar t, and which two bars define that move? How do costs in basis points enter the net return? How do you compound equity from net returns?",
+      "hint": "Which close is the last thing you know when you choose a weight, and which two opens make the return that it earns? What does your rule compare the target with: the weight you hold, or the target of yesterday? If the target moves a little each day in the same direction, when does your rule notice? How much of an order is a new opinion, and how much is the shaking of that day?",
       "solution_files": [
         "sizing.py"
-      ]
+      ],
+      "decision": true
     },
     {
       "n": 14,

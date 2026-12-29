@@ -1,0 +1,5 @@
+{
+  "fails_stage": "sizing",
+  "limit": true,
+  "why": "Goes half of the way on every day. The jitter costs less, but somebody has to check an order each day."
+}

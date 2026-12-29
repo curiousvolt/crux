@@ -39,7 +39,7 @@ On each bar, the **total** quantity filled across **all** orders combined cannot
 cap = (volume * PERCENT) // 100
 ```
 
-Use integer arithmetic (`//`), not floating point! In Python's binary floating point, `int(100 * (29 / 100))` evaluates to `28` instead of `29` because `0.29` is slightly below `29 / 100` in binary. Multiplying the integers first (`(volume * PERCENT) // 100`) gives the exact floor every time.
+Use integer arithmetic (`//`), not floating point! In Python's binary floating point, `int(100 * (29 / 100))` evaluates to `28` instead of `29`, because the closest binary number to 29/100 is slightly smaller than 29/100. Multiplying the integers first (`(volume * PERCENT) // 100`) gives the exact floor every time.
 
 When an eligible order triggers on a bar:
 

@@ -1,0 +1,5 @@
+{
+  "fails_stage": "tree-model",
+  "limit": true,
+  "why": "Keeps only the rows whose labels do not overlap. That is honest, and throws away part of what the other rows know."
+}

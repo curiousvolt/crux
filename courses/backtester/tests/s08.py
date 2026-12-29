@@ -156,7 +156,7 @@ def run(ctx):
     rand_bars = make_random_bars(rng, 60, datetime.date(2024, 5, 1))
 
     cases = [
-        ("the worked example (10 flat closes then 110 and 121)", worked_bars),
+        ("10 flat closes, then 95 and 88", worked_bars),
         ("an empty BARS CSV (header only, prints nothing)", []),
         ("a 1-bar BARS CSV (fewer than 11 bars, prints nothing)", rand_bars[:1]),
         ("a 10-bar BARS CSV (fewer than 11 bars, prints nothing)", rand_bars[:10]),

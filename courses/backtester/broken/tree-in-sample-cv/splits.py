@@ -1,7 +1,11 @@
-"""Stage 10: compute purged, gapped rolling walk-forward splits."""
+"""Stage 10: purged, gapped rolling walk-forward splits, and our own plan for how much to train on and how often."""
 import sys
 
 from orders import load_full_bars
+
+FIRST_TEST = 250  # the first bar we test: about a year of history to start from
+MEMORY = 250      # train on at most this many bars: older ones may come from a relation that is gone
+REFIT = 63        # and train again after this many
 
 
 def compute_splits(bars, horizon, train_size, test_size, gap):
@@ -44,3 +48,23 @@ def run_splits(args):
         bars, horizon, train_size, test_size, gap
     ):
         sys.stdout.write(f"{k} {train_first} {train_last} {test_first} {test_last}\n")
+
+
+def plan_folds(n, horizon, gap):
+    """Our decision. Return (train_first, train_last, test_first, test_last) as bar numbers."""
+    folds = []
+    last = n - 1 - horizon
+    s = FIRST_TEST
+    while s <= last:
+        train_last = s - horizon - gap
+        folds.append((max(0, train_last - MEMORY + 1), train_last, s, min(s + REFIT - 1, last)))
+        s += REFIT
+    return folds
+
+
+def run_plan(args):
+    if len(args) != 3:
+        raise ValueError("usage: plan BARS H GAP")
+    bars = load_full_bars(args[0])
+    for k, fold in enumerate(plan_folds(len(bars), int(args[1]), int(args[2]))):
+        sys.stdout.write(f"{k} " + " ".join(bars[i][0] for i in fold) + "\n")

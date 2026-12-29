@@ -1,0 +1,5 @@
+{
+  "fails_stage": "tree-model",
+  "limit": true,
+  "why": "Asks for 55 percent of hits, whatever the number of rows. That is too easy with 250 rows and too hard with 2,500."
+}

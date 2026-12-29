@@ -137,7 +137,7 @@ The test checks the worked example, an empty `ORDERS` file, zero costs, each cos
 
 ## How real systems do it
 
-Trading cost is often split into the quoted bid-ask spread (the gap between the lowest ask and the highest bid, per the Wikipedia bid-ask spread article), slippage (the price moving while the order works) and commission or fees. Market impact grows with order size, and practitioners often model it with a square-root term, while fixed basis point costs are common in quick research. Cost assumptions are one of the biggest sources of error in backtests, because a strategy that trades often can lose its whole edge to a small change in cost. Execution teams compare their own fills with these assumptions and update them over time.
+Trading cost is often split into the quoted bid-ask spread (the gap between the lowest ask and the highest bid, per the Wikipedia bid-ask spread article), slippage (the price moving while the order works) and commission or fees. Market impact grows with order size. The backtester zipline models it: by default an order may take at most 2.5 percent of a bar's volume, and the price moves against it by 0.1 times the square of that share ([slippage.py](https://github.com/quantopian/zipline/blob/master/zipline/finance/slippage.py), `VolumeShareSlippage`). Fixed basis points, as in this stage, leave order size out. The assumption matters most for a strategy that trades often, because it pays the cost many times. Execution teams compare their own fills with these assumptions and update them over time.
 
 ## Explain it back
 
