@@ -1,0 +1,4 @@
+{
+  "stage": "attention",
+  "design": "Keys as 16-bit floats, values in blocks of 32 numbers that share one scale, 8 bits for each number: three quarters of the memory, and a larger error."
+}
