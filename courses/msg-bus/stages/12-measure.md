@@ -34,17 +34,18 @@ These are from the finished program on a 16-logical-core Windows laptop, three r
 How to read it:
 
 - SPSC is about ten times faster than MPSC. Compare that with what one producer needs versus four producers sharing one counter.
+- These runs used a histogram that is exact for small values. Yours may print 202 where the time was 200, because it answers with a place in a bucket.
 - The median round trip is 200 to 300 ns, close to the clock's steps of 100 ns (stage 4), so it is good to about plus or minus 100 ns.
 - The 99th percentile is near the median, but the **maximum** is hundreds of times higher, from 40 to 213 microseconds. That is the operating system pausing a thread.
 - SPSC differed by about 30 percent between runs. Report a range, and say what you ran.
 
-For contrast, the broker of stage 10 had a median round trip of about 101 microseconds and passed about 3.2 million small messages per second. Crossing a process and the kernel costs about 500 times a round trip between two threads.
+For contrast, the test below prints the median round trip of your broker. Divide it by your `pingpong_p50_ns`: that is what it costs to cross into another process through the operating system.
 
 ### What you built, and what it is not
 
 From the standard library alone you built a ring buffer safe for two threads and tuned against false sharing, a latency histogram, a queue for many producers, a broadcast queue, a topic bus that never waits, and a TCP broker with framing, routing and a limit for slow clients.
 
-It is a teaching project. It has no passwords or encryption. It stores nothing, so a restart loses everything. It runs on one machine, IPv4 loopback only, on Windows. A slow reader loses messages, and a message to nobody vanishes. The broker uses one thread, so it uses one core. It was tested on x86, which forgives some wrong memory orders, so bugs may appear on ARM that never showed here.
+It is a teaching project. It has no passwords or encryption. It stores nothing, so a restart loses everything. It runs on one machine, IPv4 loopback only, on Windows. A slow reader loses messages or its connection, and a message to nobody vanishes. The broker uses one thread, so it uses one core. It was tested on x86, which forgives some wrong memory orders, so bugs may appear on ARM that never showed here.
 
 ### Describing it truthfully
 

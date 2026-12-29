@@ -1,7 +1,7 @@
 // The TCP broker: one thread, non-blocking sockets, select().
 //
 // A message is stored once, whatever the number of subscribers: an outbox is a queue of pointers to frames.
-// Every client has the same fixed limit. One that is further behind is cut off.
+// All outboxes share one budget. When it is used up, the client that is furthest behind is cut off.
 //
 // Include this before anything that might include <winsock2.h>: FD_SETSIZE
 // must be set first, or select() can only watch 64 sockets.
@@ -38,7 +38,7 @@ namespace bus::broker {
 using Clock = std::chrono::steady_clock;
 
 constexpr std::size_t kMaxBody = 1 + kMaxTopicLength + 1 + kMaxPayload;  // kind, topic, 0, payload
-constexpr std::size_t kOutboxLimit = 4096;  // bytes that may wait for one client
+constexpr std::size_t kOutboxBudget = 12 << 20;  // bytes of waiting frames, for all clients together
 constexpr std::size_t kSendBlock = 1 << 16;      // small frames are copied together into sends of up to this size
 constexpr std::size_t kMaxClients = FD_SETSIZE - 2;  // minus the listening socket and one spare
 constexpr auto kLingerLimit = std::chrono::seconds(1);
@@ -259,8 +259,10 @@ private:
         for (Client* c : it->second) {
             if (!c->closing) c->queue(frame);
         }
-        for (Client* c : it->second) {
-            if (c->pending > kOutboxLimit && !c->closing) drop_slow(*c);
+        while (waiting_ > kOutboxBudget) {
+            Client* behind = furthest_behind();
+            if (behind == nullptr) break;  // only half-sent frames of clients that are already closing
+            drop_slow(*behind);
         }
     }
 
@@ -271,6 +273,14 @@ private:
             waiting_ -= frame->size();
             delete frame;
         });
+    }
+
+    Client* furthest_behind() {
+        Client* most = nullptr;
+        for (const auto& c : clients_) {
+            if (!c->closing && c->pending > 0 && (most == nullptr || c->pending > most->pending)) most = c.get();
+        }
+        return most;
     }
 
     // Protocol error: queue E behind whatever is already waiting, then close this client only.

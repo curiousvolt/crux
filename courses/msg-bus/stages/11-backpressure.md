@@ -1,59 +1,100 @@
-## What you are building
+## The situation
 
-In stage 8 a slow subscriber could not stop the publisher. The network broker must give the same promise. A client can stop reading: its program froze, or its network is slow. The broker holds messages for it, and the pile grows. This stage makes the broker safe: one thread, no call that can block on one client, an upper limit on what is held for each client, and a clean way to cut off a client that falls behind.
+The small computer from stage 10 has **16 MB** for messages that wait. If the broker takes more, it is stopped, and the whole desk goes dark. There are 60 clients now, and each receives up to 2 MB a second. Three things happen:
 
-## The problem
+- **One laptop moves** to another Wi-Fi access point and is silent for 2 seconds. It must not lose its place, so it has to survive being **4 MB** behind.
+- **The switch restarts,** and all 60 clients stop reading at the same moment. The broker must stay within its 16 MB.
+- **A short pause.** One client has been silent for some time and is 7.5 MB behind. Now 40 others stop for a tenth of a second. A client that is cut off must connect again and load everything, so the desk accepts that for **one in ten: 4 clients**.
 
-Suppose the broker uses ordinary blocking sockets and loops over the subscribers calling `send`. The operating system keeps a **send buffer** for each connection, a limited amount of memory for bytes that were sent but not yet taken by the other side. If the client does not read, its buffer fills, and then `send` **blocks**: the call does not return until there is room. The broker thread is stuck, and it serves nobody else. One frozen client freezes everyone.
+## The idea
 
-Avoiding that by keeping every unsent message in memory fails differently. A client that never reads takes more and more memory. Here is a real run: a publisher sends 20,000 messages of 4,096 bytes, which is about 82 MB, to two subscribers, one that reads and one that never does. Without a limit, the broker would hold about 82 MB for the stuck one, and a longer run would hold more.
+A client that stops reading fills up from the far end. First the buffers of the operating system fill, on both sides. Then `send` takes no more bytes, and the outbox grows.
 
-## Invariants to design around
+With a blocking socket the broker would now stand still in `send`, and one frozen client would freeze everybody. With a non-blocking socket it goes on, but the outbox grows until the memory is gone. So at some point the broker must **cut off** a client: throw away what waits for it, tell it so, and close the connection.
 
-1. **No call may block on one client.** Which socket setting makes `recv` and `send` return at once? What does `send` return when it cannot take all the bytes, and what does it mean when it takes only some?
-2. **Each client has an outbox** of bytes waiting to go out, and the broker remembers how much of the outbox was already sent, so a partly sent frame resumes at the right byte. How can the loop wait until a client's socket has room again, without blocking on that client and without spinning? (The `select` call has a write set for this.)
-3. **A limit on what is held.** The outbox may hold at most 1 MiB (1,048,576 bytes) of unsent data. When one more routed message would take a client over that limit, that client is too slow.
-4. **Keep the stream well formed.** If you cut a client off, what happens to the frame that is already partly sent? Which frames may you discard, and what must the client receive last?
+This broker never skips a message for a client that stays. So cutting one off is the only way to get memory back, and the question is who has to go.
 
-Some questions about the numbers. Why 1 MiB and not 1 KB or 1 GB? What does the operating system already hold for each client before your outbox starts to fill? What does the stuck client learn when it is cut off, and when?
+## The decision
+
+- **One budget for all, and the one furthest behind goes.** As long as there is memory, nobody is cut off. When the budget is used up, the client with the most bytes waiting has to leave. A single silent client may use all of it, and the memory is found only at the moment when somebody else needs it.
+- **A limit that shrinks.** No client may have more waiting than is still free. When little waits, the limit is high. As the memory fills, the limit falls, and the client that is far behind goes early. Room is always left for the next one, and a single client gets less.
+
+**Shortcuts that fail:** the same fixed limit for every client, whether it is low or high; and one budget for all, but looking for the client to cut only among the subscribers of the message that did not fit.
+
+## The floor
+
+The material is memory, and every byte that waits must be somewhere.
+
+- **Bytes held.** A client that survives being 4 MB behind costs how much memory, at least?
+- **A fixed limit.** If one client must survive 4 MB, how much can 60 clients hold together under the same rule? Compare that with 16 MB before you write any code.
+- **Clients cut off.** Add up what waits in the short pause: 7.5 MB for one client, and 26 messages of 8 KB for each of the 40. How many clients must any design cut off?
+
+Then predict, for your rule: how far behind can one client be, how much does the broker hold when all 60 stop, and who is cut off in the short pause?
+
+## The limits
+
+| Cost | Limit | Who needs it |
+|---|---|---|
+| Pause that one client survives | at least 4 MB | the laptop that changes its access point |
+| Memory while one client is silent for good | 16 MB | the computer |
+| Memory while 60 clients pause | 16 MB | the same computer |
+| Clients cut off in a short pause of 40 | 4 | the desk, where each one has to load everything again |
+
+A MB is 1,048,576 bytes here.
+
+**Question the requirement.** The 4 MB come from 2 seconds of a feed of 2 MB a second. What could the laptop do when it comes back, so that the broker need not keep anything for it? What would the broker have to store for that, and for how long?
 
 ## Your task
 
 Extend `serve PORT`:
 
-1. One thread runs the broker loop. All sockets are non-blocking. A second thread that only watches standard input is allowed.
-2. Each client has an outbox. Frames are sent as the socket accepts them. Use `select`, or another method that never blocks on one client.
-3. When a client's unsent bytes would exceed 1 MiB (more than 1,048,576), send it the frame `E` with the text `slow`, as well as you can, and remove it. Other clients are not affected.
-4. A client that stops reading never delays delivery to the others. They keep receiving at full speed.
-5. All earlier stages still work. In particular a client that closes is removed, and a message of 65,536 bytes still reaches a healthy client whole.
+1. One thread runs the broker, and all sockets are non-blocking. A second thread that only watches standard input is allowed.
+2. When your rule says that a client has to go, throw away what waits for it, send it an `E` frame with the text `slow` as well as you can, and close the connection. The other clients notice nothing.
+3. A client that reads all the time gets every message, in order, however many others are silent.
+4. While hardly any memory is used, a client that is less than 1 MB behind is not cut off.
+5. A client that never reads is cut off at some point.
+6. A client that was not cut off gets everything when it reads again.
+7. All earlier stages still work.
 
-The `select` timeout must be short enough that the loop sees the stop flag from stage 9. A 100 ms timeout is what the author used. Remember the `FD_SETSIZE` define from stage 9.
+Keep the stream readable to the end. If half of a frame is already sent when you cut the client off, what has to follow before the `E`? And if you close the socket right after the `E`, Windows may reset the connection, and the client never sees it (stage 9).
+
+Decide what "bytes that wait" means in your program. If 60 outboxes point to one message, how much memory does that take, and how much do you get back when you cut off one of the 60?
 
 ## How it is tested
 
-The test compiles `main.cpp` (and only that; other code goes in headers) to `.build/bus.exe`:
+The test compiles `main.cpp` as before. Clients that never read are connected next to one that always reads, and 24 MB go through the topic. The reader must get every message, and the silent ones must be cut off.
 
-```
-g++ -std=c++20 -O2 -pthread -static -Wall -I <your folder> main.cpp -o .build/bus.exe -lws2_32
-```
+For the costs, the test uses the same counting program as in stage 10. The sockets of chosen clients look full, except for an `E` frame. So the numbers do not depend on how much the operating system can hold. It plays the three cases, with messages of 8 KB, and adds up what your program holds from `new`. In the first case it publishes until the client is cut off. In the second, half a MB goes to each of the 60.
 
-It connects a subscriber that never reads, and healthy subscribers, publishes a large volume, and checks that the healthy ones receive every message, in order, at a good rate. A client that falls behind by less than 1 MiB for a while must not be dropped: it gets everything later. The stuck one is cut off with `E` (text `slow`) or closed. Timing depends on the machine and on what else runs, so the test checks whether the healthy clients are held back, not an exact speed.
+The bytes that the operating system holds for each connection are not counted, and in a real machine they come on top.
+
+## Measure it, then break it
+
+Run the tests and compare with your prediction. How many bytes does your broker hold for each byte that waits?
+
+Then build the other rule and run again. The record needs the costs of both.
+
+**Delete.** Your broker keeps old messages for a client that is away. Which of them would a price screen throw away unread? Look at your rule from stage 8. Could the outbox use it, and whom would you then still have to cut off?
+
+**Break it.** Publish messages with an empty payload to a silent client. How many bytes does your program really hold when it thinks that its budget is used up? Find the message size at which it passes 16 MB.
+
+## How real systems decide
+
+- **Redis** has both kinds of rule. Each class of clients has a fixed limit: for publish and subscribe, 32 MB at once, or 8 MB for longer than 60 seconds. And `maxmemory-clients`, off by default, sets one budget for all clients. When it is reached, the connections that use the most memory are closed first ([redis.conf](https://raw.githubusercontent.com/redis/redis/unstable/redis.conf)).
+- **NATS** has a fixed limit of 64 MB for each client, and also closes a connection whose writes do not finish within 10 seconds ([const.go](https://github.com/nats-io/nats-server/blob/main/server/const.go), [slow consumers](https://github.com/nats-io/nats.docs/blob/master/running-a-nats-service/nats_admin/slow_consumers.md)). With 60 clients that is 3.75 GB in the worst case, which suits a server and not your small computer.
+- **ZeroMQ** does not cut anybody off. When the queue of a subscriber is full, it drops messages for that subscriber until there is room ([zmq_socket](https://github.com/zeromq/libzmq/blob/master/doc/zmq_socket.adoc)).
 
 ## Common mistakes
 
-- A blocking `send` anywhere. One blocked call stops everyone.
-- Treating a `send` that takes less than you asked as an error. It is normal. Keep the rest.
-- Treating `WSAEWOULDBLOCK` as a reason to close the client.
-- Not rebuilding the `fd_set`s on each pass.
-- Counting only new bytes, not what is already pending.
-- Dropping the client without its `E` frame, or cutting a frame in half and then sending `E` in the middle of it.
-- Spinning at 100 percent CPU because the write set holds clients that cannot send. Only put a client in the write set if it has bytes pending.
-- Closing a socket at once after `E`, so Windows resets it and the client never reads `E`.
-
-## How real systems do it
-
-Message brokers handle a slow consumer with a limit and a policy. NATS caps the bytes it buffers for each connection (`max_pending`, 64 MB by default) and closes a connection whose writes stay blocked longer than `write_deadline` (10 seconds by default). Kafka takes a different approach: producers never wait for consumers, and events stay in the topic after they are read, so a slow reader does not hold back the writers or the other readers. Both keep memory bounded, which is the point of this stage. The trade-off is that a disconnect is blunt: the client loses its place and must reconnect, which is why this course's broker sends an `E` frame first.
+- A blocking `send` anywhere. One call then stops everyone.
+- Treating `WSAEWOULDBLOCK`, or a `send` that takes only a part, as an error.
+- Cutting a frame in half and sending `E` in the middle of it.
+- Removing a client from the list of a topic while the message is still being handed out.
+- Keeping a client in the write set of `select` when nothing waits for it. The loop then runs without a pause.
 
 ## Explain it back
 
-What exactly blocks in the first failure, and which part of the design removes it? Why does the broker keep a limit instead of growing the outbox? How does Kafka keeping events in the topic change what a slow reader can cost the writers? What does the client lose when it is cut off, and what does it find out?
+1. How far behind could one client be under each of your rules, and how much memory was left for the others at that moment?
+2. Why can no fixed limit pass here, whatever its size?
+3. A client on a busy topic and one on a quiet topic are both silent. Who is cut off first under your rule, and is that fair?
+4. The computer gets 160 MB. Which of the four limits stops mattering, and which design would you then choose?

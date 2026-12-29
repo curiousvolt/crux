@@ -1,69 +1,101 @@
-## What you are building
+## The situation
 
-The broker from stage 9 accepts frames and throws them away. Now it does its job: when a client sends a `P` frame (publish) on a topic, the broker sends an `M` frame (message) to every client that subscribed to that topic. This is the same fan-out as the `Bus` of stage 7, now across processes.
+A trading desk has 50 screens, and all of them subscribe to the same topic. Your broker runs on a small computer next to the switch. It has 16 MB for messages that wait, and one topic may use half of that: **8 MB**.
 
-## The problem
+Two kinds of message go to the screens. In the morning, 30 full price lists of 32,000 bytes. During the day, price changes of 24 bytes. After a short network pause, 1,000 of these wait for every screen.
 
-The broker needs two pieces of memory, and each answers a different question:
+The broker has one thread. While it hands bytes to the operating system, it serves nobody else. On our Linux test machine, one `send` of a small message took about 1 microsecond. The desk gives the broker 2.5 milliseconds of such calls to bring all screens up to date. That is 2,500 calls, or **50 for each screen**.
 
-- For each client: the set of topics it subscribed to. A client that subscribes twice must not get each message twice, and a client that unsubscribes must stop getting them.
-- For each topic: the clients subscribed to it. Publishing needs this: find the topic and visit its clients.
+## The idea
 
-Both are needed. When a client closes, you must remove it from every topic it had. If you forget, the broker later sends to a socket that no longer exists, or to memory that was freed.
+When a client publishes, the broker sends the message to every client that subscribed to the topic. One message becomes many. This is called **fan-out**.
 
-## Invariants to keep
+A client may not be ready to take its message. On a non-blocking socket, `send` can take a part of the bytes, or none. So every client has an **outbox**: what it still has to get, and how much of that is already sent.
 
-- A client object must keep the same address while the broker holds pointers to it. How can you guarantee that?
-- The two structures must always agree. When one changes, what else must change with it?
-- While you walk the subscribers of a topic to add a frame, can you safely remove a client from that list? What should you do with a client that has died during the walk?
-- Messages from one publisher must reach each subscriber in the order the broker received them. A single-threaded broker that appends to each client's output in the order it handles frames gives you this. Why, and what would break it?
+Usually the outboxes are empty. They fill when the network stops for a moment, and then all 50 fill at once, with the same messages.
 
-## Behaviour of each frame
+## The decision
 
-- `S topic`: if the client is not yet subscribed to the topic, add it to both structures. A second `S` for the same topic changes nothing.
-- `U topic`: remove it from both. A `U` for a topic it was not subscribed to is harmless.
-- `P topic 0 payload`: build one `M` frame with the same topic, a zero byte and the same payload. Use the layout of stage 9: a 4-byte little-endian length, kind `M`, the topic, a zero byte, the payload. The length counts everything after the first four bytes. Give a copy to each subscribed client. That includes the sender, if it subscribed to the topic. A publish to a topic with no subscribers is dropped.
-- A client that closes (`recv` returns 0 or an error) is removed everywhere, and its socket is closed.
+A message waits for 50 clients. What lies in their outboxes?
 
-**Outbox.** Each client needs an outbox: bytes waiting to go out, plus a count of how many were already sent. On a non-blocking socket `send` may take only part of the bytes, or none (`WSAEWOULDBLOCK`). Nothing may be lost, so the rest must stay for the next pass. A 64 KiB payload may not fit in what the socket accepts in one call, so you need this even when every client is healthy. Stage 11 builds on the outbox, so write it carefully now.
+- **Pointers to one copy.** Store the message once. Each outbox holds a pointer, and the message goes away when the last client has it. You pay for a pointer and some bookkeeping for every message and client, and for calls to the heap. To send many small messages in one call, you first have to put them together.
+- **Copy the small ones, share the large ones.** Small messages are copied into a block of bytes that belongs to one client and is ready to send. Large ones are stored once. You pay with more bytes for each small message, and an outbox now holds two kinds of things.
+
+**Shortcuts that fail:** copying every message into every outbox; and storing each message once, but sending each one with a call of its own.
+
+## The floor
+
+Two materials: bytes in memory, and calls to the operating system.
+
+- **Bytes.** Whatever you build, how often must the payload of a waiting message be in memory? Work it out for the 30 lists, and for the 1,000 price changes.
+- **Calls.** If 1,000 small messages wait for one client, what is the smallest number of `send` calls that can hand them over?
+
+Now predict. For your design, write down everything that is stored for one small message and one client: the frame, the pointer, the count of its users, and what a container adds. Multiply by 1,000 and 50, and compare with the 24 bytes you started from.
+
+## The limits
+
+| Cost | Limit | Who needs it |
+|---|---|---|
+| Memory while 30 large messages wait for 50 clients | 8 MB | the small computer |
+| Memory while 1,000 small messages wait for 50 clients | 8 MB | the same computer |
+| `send` calls for each client, 1,000 small messages | 50 | everyone else, who waits while the broker calls |
+| Calls to `new` for each small message | none | nobody has set one yet |
+
+The last number is shown without a limit. A call to the heap is usually quick and sometimes slow (stage 1), and you decide what that is worth here.
+
+**Question the requirement.** Why does each screen get 1,000 price changes after a pause? If the screens need only the newest price of each product, which cost disappears, and who has to know what is in a message?
 
 ## Your task
 
 Extend `serve PORT`:
 
-1. `P` sends an `M` frame to every client subscribed to the topic, including the sender if it is subscribed. The `M` frame has the same topic and payload as the `P` frame.
-2. For each publisher, messages are delivered in the order the broker received them.
-3. `S` twice for the same topic equals `S` once. `U` stops delivery. A client gets each message exactly once.
-4. A client that disconnects is removed from every topic. The broker keeps running.
-5. Everything from stage 9 still works: framing, errors, 64 clients, `X`, closing on standard input end.
+1. A `P` frame becomes an `M` frame with the same topic and payload, for every client subscribed to the topic. That includes the sender, if it is subscribed. With no subscribers, it is dropped.
+2. Messages of one publisher reach each subscriber in the order in which the broker received them, and each one once.
+3. `S` twice is the same as `S` once. `U` stops delivery. A `U` without an `S` before it is harmless.
+4. A client that disconnects is removed from every topic, and the broker keeps running.
+5. What a `send` does not take stays in the outbox, and goes out from the right byte when the socket has room. Add a client to the write set of `select` only while something waits for it.
+6. Everything from stage 9 still works.
+
+The layout of `M` is that of `P`: publishing `hi` to `a` gives `05 00 00 00 4d 61 00 68 69`.
+
+You need two tables: the topics of each client, and the clients of each topic. Before you write them, decide how they stay in agreement. What must happen in both when a client leaves? May that happen while you walk through the subscribers of a topic? And does a client object keep its address while a table points to it?
 
 ## How it is tested
 
-The test compiles `main.cpp` in your folder (and only that file; put other code in headers) and runs the program:
+The test compiles `main.cpp`, and only that, so other code goes into headers:
 
 ```
 g++ -std=c++20 -O2 -pthread -static -Wall -I <your folder> main.cpp -o .build/bus.exe -lws2_32
 ```
 
-It starts the broker, waits for `READY` and connects several clients. They subscribe, unsubscribe, publish and read, and the test compares the `M` frames it receives with what it expects, including order, duplicate subscriptions, the sender hearing itself, and clients that quit in the middle. Tests of earlier stages run again first, so keep stage 9 working.
+Several clients subscribe, publish, leave and come back, and the test compares every `M` frame.
 
-## Check it by hand
+For the costs it compiles your program a second time, together with code that counts calls to `new`, `send` and `WSASend`. In that program the sockets of 50 clients look full until all messages are published. Then they open, and every client must get everything. Memory from `malloc` is not seen, and neither is what the operating system holds.
 
-Run a small client that subscribes to a topic twice and publishes once. It must receive exactly one `M` frame, including when it is the publisher. If a client sees nothing, check what happens to an outbox that was only partly sent. If the broker crashes after a client quits, look for a closed client that is still in a topic list.
+## Measure it, then break it
+
+Run the tests and compare with your prediction. Then build the other kind of outbox and run again. The record needs the costs of both.
+
+**Delete.** All 50 clients wait for the same messages in the same order, and you keep 50 lists that say so. What could you store once for the topic, and what would be left for each client?
+
+**Break it.** Let 49 clients read on, and one stop. What does each of your designs hold now? Then give every client a topic of its own. Which of them still saves memory?
+
+## How real systems decide
+
+- **NATS** copies each message into the outbox of every client. The outbox is made of blocks of 512, 4,096 or 65,536 bytes, and a message first fills up the last block, so many small ones leave together ([client.go](https://github.com/nats-io/nats-server/blob/main/server/client.go), `queueOutbound`). With 50 clients on one topic, it holds 50 copies.
+- **ZeroMQ** decides by size. A message object has 64 bytes, and what fits inside, 33 bytes on a 64-bit machine, is copied. A larger message is stored once with a count of its users ([msg.hpp](https://github.com/zeromq/libzmq/blob/master/src/msg.hpp), `max_vsm_size`). Before a send, it collects messages into a batch, of 8,192 bytes by default ([stream_engine_base.cpp](https://github.com/zeromq/libzmq/blob/master/src/stream_engine_base.cpp), [options.cpp](https://github.com/zeromq/libzmq/blob/master/src/options.cpp)).
 
 ## Common mistakes
 
-- Sending only to others. The sender must get its own message if it is subscribed.
-- Adding a client to a topic list twice on a repeated `S`.
-- Leaving a closed client in a topic list, then sending to freed memory.
-- Removing a client from a list while looping over it.
-- Building the `M` frame in a different layout from `P`.
-- Calling `send` once and forgetting the bytes it did not take.
-
-## How real systems do it
-
-NATS routes by subject and matches wildcard subscriptions (`*` and `>`), so it looks up a subject against patterns, not a single exact key. This course uses exact topic names and a plain map, which is enough for the protocol but not for wildcards. Real brokers also keep one outbox per connection, like this stage, because a slow connection must not stop the others. The trade-off is that a flat map is simple and fast for exact names, but matching patterns needs a tree-shaped index, and that index costs more work per publish.
+- Calling `send` once and forgetting the bytes that it did not take.
+- Adding a client to a topic twice after a second `S`.
+- Leaving a closed client in the list of a topic, and then sending to freed memory.
+- Removing a client from a list while a loop walks through it.
+- Freeing a shared message while one client has received only half of it.
 
 ## Explain it back
 
-Why does the broker keep topics for each client and clients for each topic? What stops a client getting a message twice? Why does the order of messages from one publisher survive in a single-threaded broker? If NATS-style wildcards were added, what would the topic lookup have to do for each publish?
+1. How many times the floor did each design hold, for large and for small messages? What are the extra bytes?
+2. At which message size do your two designs cost the same memory? Work it out from what you store.
+3. What changes in your answer when a topic has two subscribers and not 50?
+4. Why does the order of one publisher's messages survive in a broker with one thread? What could break it?
