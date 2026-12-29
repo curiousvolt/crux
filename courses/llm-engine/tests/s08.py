@@ -100,7 +100,11 @@ BYTES_LIMIT = MEMORY // WINDOW // LAYERS      # 4,681 bytes for each position of
 ERROR_LIMIT = 1.5                             # percent: half of what stage 9 leaves over
 HEADS, KV_HEADS, HEAD_DIM = 16, 8, 128
 SHORT, LONG = 80, 1200                        # positions in the cache
-BIG = 10.0                                    # how far the one large number of each key is from zero
+# How far the one large number of each key is from zero, where the others have size 1. Measured on Qwen3-0.6B with 145
+# tokens: in the first layer, one block of 32 in ten holds a number at least 144 times the size of the other 31 (their
+# root mean square), and it stands at the same places in every position. With 8 bits and one scale for such a block,
+# the hidden state after layer 1 was 6 to 26 percent away from the exact one; stage 9 allows 6.
+BIG = 100.0
 # A query that points at one position gets its values back. Values of size 1 with an error of 1.5 percent need
 # log2(1 / 0.015) = 6.06 bits each, however they are stored; the keys are counted as free.
 BYTES_FLOOR = math.ceil(KV_HEADS * HEAD_DIM * math.log2(100 / ERROR_LIMIT) / 8)

@@ -24,10 +24,12 @@ The keys and values of old positions never change, so a program keeps them. This
 How does the cache store a number? These designs all work:
 
 - **16-bit floats.** Every number has its own exponent and stands alone. It is stage 2 backwards.
-- **Blocks of 8 bits.** 32 numbers share one scale, like the weights in the model file. The largest number of a block sets the steps for the other 31.
-- **One format for keys, another for values.** A key only decides who is picked, and a value goes straight into the output, so an error does not do the same harm in both.
+- **One format for keys, another for values.** Keys stay 16-bit floats. Values go into blocks of 32 numbers with 8 bits each, which share one scale like the weights in the model file.
+- **Blocks of 8 bits, with the largest number apart.** Each block keeps its largest number as a 16-bit float, and where it stood. The other 31 share a scale. The least memory, and the most code.
 
-**Shortcuts that fail:** keeping the 32-bit floats, one scale for a whole head, and blocks with 4 bits.
+Why not simply blocks of 8 bits for everything? The largest number of a block sets the steps for the other 31. In the first layer of this model, a few places in every key hold a number more than 100 times as large as its neighbours.
+
+**Shortcuts that fail:** keeping the 32-bit floats, blocks of 8 bits for keys and values alike, one scale for a whole head, and blocks with 4 bits.
 
 ## The floor
 
@@ -35,7 +37,7 @@ The material is bytes. How few could any format need?
 
 Take a query that fits one position and no other. Its weight is 1, and the output is the value of that position. So the values must come back out with an error of at most 1.5 percent. Say a value lies between -1 and 1. How many steps of twice 0.015 fit in there? How many bits do you need to name one of them? Multiply by the 1,024 values of a position. We cannot prove such a number for the keys, so the floor counts them as free.
 
-Write the floor in the record. Then predict, for your format, the bytes for one position, and the error when a block holds one number that is ten times as large as the rest.
+Write the floor in the record. Then predict, for your format, the bytes for one position, and the error when a block holds one number that is a hundred times as large as the rest.
 
 ## The limits
 
@@ -88,9 +90,9 @@ void attention(float* out, const float* q, const KvCache& cache,
 
 First, six calls of the float version, compared with a plain Python version: every number within 0.0002. The shapes go from one position and one head to the shape of the real model, and one case has 6 query heads on a single key-value head. In one case the scores are so large that `exp` overflows if you do not subtract the largest first.
 
-Then the cache, in the shape of the real model, filled with random numbers. The test counts every byte that your program gets from `new` for it, so an empty reserve counts as well. The error is the size of the difference divided by the size of the exact output. In the last run, one number in each key head is about 10 where the others are about 1, always at the same place.
+Then the cache, in the shape of the real model, filled with random numbers. The test counts every byte that your program gets from `new` for it, so an empty reserve counts as well. The error is the size of the difference divided by the size of the exact output. In the last run, one number in each key head is about 100 where the others are about 1, always at the same place. We found such numbers when we printed the keys of the real model.
 
-The test cannot see how long reading your format takes, or how large the numbers of the real model are.
+The test cannot see how long reading your format takes. The numbers here are random, and stage 9 shows how your format does with the real ones.
 
 ## Measure it, then break it
 
@@ -98,7 +100,7 @@ Run the tests and compare the four numbers with your prediction. Then build a se
 
 **Delete.** Each number spends bits on a sign, on a size and on detail. Which of these can several numbers share? Share it, and see what it costs you.
 
-**Break it.** Take the scale of one block and work out how large its largest number may be until the steps are too coarse for the others. Then store a key like that and look at the error. Does the same key harm a format in which every number stands alone?
+**Break it.** Give the keys blocks of 8 bits with one scale, and nothing stored apart. How large may the largest number be until the steps are too coarse for the others? Now use what you know about the real keys: which blocks does your own format still handle badly?
 
 ## How real systems decide
 
