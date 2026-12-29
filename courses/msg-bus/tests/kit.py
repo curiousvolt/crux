@@ -685,11 +685,12 @@ class Conn:
 
     def start_reader(self):
         if self.thread is None:
+            # Not in the reader thread: while the mode of a socket changes, a send in another thread can fail and lose its data.
+            self.sock.settimeout(None)
             self.thread = threading.Thread(target=self._reader, daemon=True)
             self.thread.start()
 
     def _reader(self):
-        self.sock.settimeout(None)
         while True:
             try:
                 data = self.sock.recv(1 << 20)
