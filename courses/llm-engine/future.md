@@ -18,7 +18,7 @@ The engine knows one family. Qwen3-1.7B and Qwen3-4B have the same layout with m
 
 ## Long context
 
-The cache is kept in 32-bit floats and grows by about 230 KB per token. Store it in 16-bit floats like llama.cpp does, and measure how decode speed falls as the context grows to several thousand tokens. Then read about FlashAttention, which avoids writing the score matrix out.
+Attention reads the whole cache for every new token. Measure how decode speed falls as the context grows to several thousand tokens, and how much of that comes from the format you chose in stage 8. Then read about FlashAttention, which avoids writing the score matrix out.
 
 ## Other machines
 

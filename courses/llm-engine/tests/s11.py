@@ -134,7 +134,7 @@ def run(ctx):
 MAX_GUESS = 31        # one pass runs the last token and at most this many guesses
 PASSES_LIMIT = 25     # passes for 100 tokens of a rewritten file: a quarter of the memory traffic
 WASTE_FRESH = 20      # tokens run for nothing for 100 tokens of fresh text
-WASTE_REWRITE = 50    # the same for a rewritten file, which gets something back for it
+WASTE_REWRITE = 60    # the same for a rewritten file, which gets something back for it
 EDIT_EVERY = 60       # one place in about 60 tokens of the file is changed
 REWRITES = 5
 TEXTS = Path(__file__).resolve().parent / "texts"

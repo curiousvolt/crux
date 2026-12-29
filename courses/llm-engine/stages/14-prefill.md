@@ -57,6 +57,7 @@ Keep the order of the additions the same as in your single-token `dot_q8`: the s
 
 - **Positions.** Token `j` of the batch is at position `pos + j`. Rotate with that.
 - **The cache first, then attention.** Write the keys and values of **all** the batch tokens into the cache, and then compute attention. Token `j` attends to positions `0 .. pos + j` only. This is the causal mask: it must not see the tokens after it in the batch. You can call your stage 8 function with `n_tokens = pos + j + 1` for each token, and let threads share the (token, head) pairs.
+- **The guesses of stage 11** now run as a batch as well. Time a long answer with and without `--guess 0`.
 - **Logits only where needed.** The output matrix is 151 936 rows, about a quarter of all the arithmetic in the model. In prefill you need the logits of the last token only (and for the benchmark, none). Do not compute 128 of them.
 
 Batched code is a place for subtle bugs: a wrong position or a mask that lets a token see the future still gives plausible text. So run the earlier tests again after you change `forward`. Stages 9, 10 and 11 check exactly this, for hidden states, logits and text against llama.cpp.
@@ -113,7 +114,7 @@ This test does not check that the batched model is correct. The stage 9, 10 and 
 
 ## How real engines do it
 
-This course batches the prompt and decodes one token at a time. Servers that handle many users at once go further: Orca (OSDI 2022) schedules one model iteration at a time, so requests can join and leave a running batch. The trade-off is throughput against latency: a bigger batch gives more tokens per second overall, but each user waits for the whole batch step, so a single user sees a slower reply.
+This course batches one prompt, and the guesses of stage 11. Servers that handle many users at once go further: Orca (OSDI 2022) schedules one model iteration at a time, so requests can join and leave a running batch. The trade-off is throughput against latency: a bigger batch gives more tokens per second overall, but each user waits for the whole batch step, so a single user sees a slower reply.
 
 ## Explain it back
 

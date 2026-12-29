@@ -1,108 +1,118 @@
-## What you are building
+## The situation
 
-A chat program. You type a message, the model answers, you type another, and it remembers the conversation. The command is
+Somebody chats with your engine all day long. The laptop has 512 MB for the cache, which is 4,096 tokens. In the afternoon the chat is longer than that, and something has to go.
+
+- **Waiting.** Reading text costs time: about 90 tokens a second on the laptop of stage 14. Somebody who waits longer than 30 seconds for an answer closes the window. So at most **2,700 tokens** may be read before an answer starts.
+- **Remembering.** People come back to what was said a few messages ago. At least **1,000 tokens** of the chat must still be there.
+- **Explaining.** When an answer looks wrong, a colleague pastes the text that is left into a new chat and wants to see the same answer. Nobody has put a number on this one.
+
+## The idea
+
+For the model, a chat is one long text. Special tokens mark who speaks, and the cache holds the keys and values of all of it. A new message only has to be read itself.
+
+When the cache is full, the oldest turns must be forgotten. But the rows that stay have two marks of the old text on them:
+
+- **Their position.** Each key is rotated for the place it had. If 500 tokens in front of it go, the key can be rotated back by 500. That is cheap.
+- **What they saw.** A key was worked out in 28 layers, while the model could look at everything before it. Also at the text that you now forget. Nothing can take that out, except reading the text that stays again, from an empty cache.
+
+## The decision
+
+What do you forget, and what do you do with the rest? These designs all work:
+
+- **Forget much at once, and read the rest again.** Cut down to about half of the window. It is a long wait, but then there is room for a long time.
+- **Forget little, and move the rows.** Drop the oldest turns that are in the way, rotate the other keys back, and go on at once.
+- **Forget much, and move the rows.** Fewer moves, and each move rounds the stored keys once more. The test does not measure that.
+
+**Shortcuts that fail:** forgetting only what is in the way and reading the rest again, always keeping the newest 30 turns, and starting again with nothing.
+
+## The floor
+
+The material is **tokens read**. Every new message must be read once, so the longest message is the least that any design can reach for the longest wait.
+
+For what is remembered there is an upper end instead. The window must hold the chat, the new message and room for the longest reply. The test uses messages of up to 30 tokens with replies of up to 64, and messages of up to 300 with replies of up to 512. Work out the most that can still be there in both chats.
+
+Now take your rule and the chat with long messages. Predict how many tokens are read in the worst case, and how many are still there in the worst case. Remember that only whole turns can go.
+
+## The limits
+
+| Cost, with short and with long messages | Limit | Who needs it |
+|---|---|---|
+| Most tokens read before an answer | 2,700 | the person who waits |
+| Fewest tokens of the chat still there | at least 1,000 | the person who refers to it |
+| Answers from a cache that has seen forgotten text | none: you decide | the colleague who has to explain an answer |
+
+**Question the requirement.** Must the wait come after the message? Think of the minutes in which nobody types. What could your program do then, and what if the next message comes too early?
+
+## Your task
+
+Add the command `llm.exe chat MODEL N --ctx C`. It reads one message per line and answers each with up to `N` tokens. The cache never holds more than `C` tokens. Without `--ctx`, `C` is 4096.
+
+**The text.** One turn is exactly this, where `\n` is a real newline:
 
 ```
-llm.exe chat MODEL N      (one user message per line on stdin)
+<|im_start|>user\nMSG<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\nREPLY<|im_end|>\n
 ```
 
-For each message line the program prints three lines:
+The empty `think` block tells Qwen3 to answer at once. The model stops at `<|im_end|>`, so that token has not been run yet. Run `<|im_end|>\n` at the start of the next turn, together with the new message. If the reply was cut off after `N` tokens, run its last token as well, so that the cache holds the whole reply.
+
+**The output.** Three lines for each message, flushed before you read the next one:
 
 ```
 prefill <number of tokens>
 <the ids of the reply>
-reply <the reply text>
+reply <the text of the reply>
 ```
 
-`prefill P` says how many tokens were put through the model this turn. Then come the ids of the reply (at most `N`, without the stop token), and `reply TEXT`: the reply as text, with `\`, newline, carriage return and tab written as `\\`, `\n`, `\r` and `\t` (the same escaping as the `info` command in stage 1). The three lines for one message are printed before the next message is read (flush your output).
+`prefill` counts the tokens that were run before the reply began, also those that you read again. In `reply`, write `\`, newline, carriage return and tab as in stage 1.
 
-## The idea
+**The rule**, in a header that `llm.hpp` includes, in `namespace llm`:
 
-### A chat is still one long text
-
-The model only continues text. A chat model has been trained on text in a fixed format, with special tokens that mark who is speaking. Qwen3 uses the **ChatML** format:
-
-```
-<|im_start|>user
-What is 2+2?<|im_end|>
-<|im_start|>assistant
+```cpp
+struct Room {
+    int forget;  // how many of the oldest turns to forget
+    bool rerun;  // true: read the rest again. false: move its rows
+};
+Room make_room(const std::vector<int>& turns, int need, int window);
 ```
 
-and the model writes the reply, then `<|im_end|>`. `<|im_start|>` is token 151644 and `<|im_end|>` is token 151645. These are single tokens, so your tokenizer must turn the text `<|im_start|>` into one id (you did that in stage 4).
+`turns` has the number of tokens of each earlier turn, from its `<|im_start|>` to the `\n` at its end. `need` is the new message plus `N`. While everything fits, forget nothing. Your `chat` does what `make_room` says, so build the way that your design uses.
 
-### The empty think block
-
-Qwen3 can write a long chain of thought in `<think> ... </think>` before it answers. We turn that off, as Qwen's own instructions describe for `enable_thinking=False`: the prompt gets an empty think block after `assistant`, so the model goes straight to the answer. A turn for the message `MSG` is exactly this text:
-
-```
-<|im_start|>user\nMSG<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n
-```
-
-Here `\n` is a real newline. Count the ids of the frame yourself, with a one-token message: the test prints the number of tokens your `prefill` line reports, and it must match the template. A longer message adds more ids.
-
-### Keep the conversation in the cache
-
-After the reply, the next user message comes. The model must see the whole conversation: the first turn, its reply, and the new turn. You could run all of it again, but you already did the work: the key-value cache from stage 11 holds all of it. So you only run the **new** tokens. That is the number after `prefill`.
-
-One detail makes the second turn start differently. When the reply ends, the model has produced `<|im_end|>`. You stopped there, so it never went through the model. The next turn therefore begins by supplying it, together with the newline that follows it:
-
-```
-<|im_end|>\n<|im_start|>user\nWhat is 2+2?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n
-```
-
-For the second message `What is 2+2?` of the real run, that is 2 tokens (`151645 198`) plus 12 frame tokens plus 7 for the message, so `prefill 21`. The first turn has no leading `<|im_end|>\n`.
-
-If a reply stops because it hit `N` tokens and not because of `<|im_end|>`, the last reply token has been chosen, so it belongs to the conversation. Make sure it is in the cache before the next turn, and still count only the turn's own text tokens in `prefill`. The turn then begins with the same `<|im_end|>\n`, which closes the unfinished reply.
-
-So a conversation is a single growing token sequence, and the cache always holds its prefix. Your positions go on counting from where the last turn ended.
-
-### An honest difference from Qwen's official template
-
-Qwen publishes a chat template (a small program that builds the text from a list of messages). Its rule: when it renders the history for a new turn, it **removes** the `<think>` content of earlier assistant replies, and for `enable_thinking=False` it adds the empty think block only to the very last prompt. So with the official template, the first reply in the history looks like `<|im_start|>assistant\nHello!...<|im_end|>`, with no empty think block.
-
-Your engine cannot do that cheaply. The keys and values of the turn are already in the cache, and they were computed with the empty think block in front of them. Removing it would mean running the whole conversation again. So in your engine, earlier turns keep their empty think blocks. The model sees a history that differs slightly from what a tool using the official template shows it, and its replies can differ a little from such a tool's. That is fine for this course, and the test compares with llama.cpp on exactly **your** history, not the official one.
-
-## Your task
-
-1. Read stdin one line at a time. Remove a trailing `\r`. Each line is one user message, even an empty one.
-2. For each message, build the turn text above (starting with `<|im_end|>\n` from the second message on), tokenize it with special tokens parsed, and print `prefill P` where `P` is the number of tokens of that text.
-3. Run those tokens through the model after the existing cache, then generate greedily up to `N` tokens as in stage 11, stopping at `<|im_end|>` or `<|endoftext|>`.
-4. Print the reply ids on one line and `reply TEXT` with the escaping above. Flush.
-
-The `chat` command also accepts the sampling options from stage 12. The tests use greedy.
-
-There is no system prompt, and there is no limit handling: a very long conversation will simply run out of cache, which this engine does not manage.
+**When you move rows,** every turn begins with the same tokens, `<|im_start|>user\n`. Leave these first rows of the cache where they are and take the forgotten rows out behind them. The text is the same, and the very first rows stay. The model needs those: research has found that it fails when they are gone, even if their words mean nothing.
 
 ## How it is tested
 
-The test picks one of three conversations of three messages (for example `My name is Ada and I like tea.`, `What is my name?`, `And what do I like to drink?`) and runs `llm.exe chat MODEL 40` with the messages on stdin. It checks:
+One of three short chats runs on the real model. Each `prefill` must count only the new tokens, and the replies are compared with llama.cpp as in stage 11.
 
-- the output has 3 lines per message, in this order;
-- `prefill P` equals the number of tokens that llama-server's tokenizer gives for the turn text (with special tokens parsed) for that turn alone. A second turn that re-runs the first fails here;
-- the second line is a list of integers;
-- the ids agree with llama.cpp's greedy reply to **the same history**: all earlier turn texts and the replies you produced, as token ids. The comparison is the one from stage 11: a difference is allowed only at the first step where llama.cpp's top two choices are less than 0.6 apart in log-probability, and the comparison stops there;
-- the `reply` line equals `reply ` plus the decoded ids with the four escapes (trailing white space is ignored).
+Then 24 messages go to a small model with random weights and a window of 400. It has one layer, so there a key depends only on its own token and position. Both ways to forget must then give the same answers as your `logits` for the text that stayed.
 
-Because the history is your own, a wrong turn format fails by differing from llama.cpp's reply to the right format, or by a different `prefill` number.
+For the costs, `make_room` plays two chats in a window of 4,096: 3,000 short turns and 300 long ones.
+
+The test cannot see how good the answers are after a move, or whether you kept the first rows.
+
+## Measure it, then break it
+
+Run the tests and compare with your prediction. Then build a design that pays with something else, and run again. The record needs both.
+
+**Delete.** Each turn carries an empty `think` block. Qwen says that the history should hold only the final answers ([model card](https://huggingface.co/Qwen/Qwen3-0.6B), Best Practices). Count what leaving out the earlier blocks would save in 100 short turns. Then say what it would cost, when the cache already holds them.
+
+**Break it.** Chat with the real model in a small window, such as `--ctx 300`, until it has forgotten something three times. Paste the text that is left into a new chat. Does it give the same answer in your two designs?
+
+## How real systems decide
+
+- **llama.cpp** can move the rows. When the window is full it drops half of the tokens after the ones you asked it to keep ([completion.cpp](https://github.com/ggml-org/llama.cpp/blob/master/tools/completion/completion.cpp)). But `--context-shift` is off by default, and the server then stops at the end of the window ([server README](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md)).
+- **StreamingLLM** showed why the first rows matter. A cache with only the newest rows fails once the text is longer than the cache. With the first few tokens kept as well, most of the quality comes back ([the paper](https://arxiv.org/abs/2309.17453)). Its authors add that the model still knows only the newest tokens ([their FAQ](https://github.com/mit-han-lab/streaming-llm)).
 
 ## Common mistakes
 
-- **Running the whole conversation each turn.** It works and prints a `prefill` that is too big.
-- **Forgetting `<|im_end|>\n` from the second turn on**, or adding it to the first.
-- **Dropping the think block**, or writing `<think>` with a single newline. The exact text is `<think>\n\n</think>\n\n`.
-- **Tokenizing `<|im_start|>` as plain text** (many ids). Special tokens must be parsed.
-- **Feeding the stop token** into the cache after a reply and then also adding `<|im_end|>\n` in the next turn. It would then be in the history twice.
-- **Losing the last reply token** when the reply ends by the length limit `N`. Then your history lacks a token that llama.cpp's has.
-- **Position restart.** Each new turn continues at the position after the cache, not at 0.
-- **Windows line endings** in the stdin lines: remove `\r` before building the text.
-- **Buffering.** If output is only written at exit, interactive use looks dead. Flush after every turn.
-
-## How real engines do it
-
-Real chat servers keep the cache for a conversation and reuse the part of it that matches a new request, so a follow-up message does not pay for the whole history again. Server software such as llama.cpp's server can reuse the part of an earlier cache that matches. The trade-off is memory: every stored conversation keeps its cache until it is removed, and the template used to build the text must match exactly, or the cached part is useless.
+- Running `<|im_end|>` after the reply and again before the next message.
+- Starting the positions at 0 again after a move, or rotating the keys the wrong way.
+- Forgetting half a turn. The text must begin with `<|im_start|>`.
+- Leaving `\r` at the end of a line, or not flushing.
+- Counting the message but not the reply when you check the room.
 
 ## Explain it back
 
-What does the text of one chat turn look like, and what does the empty think block do? Why does the second turn begin with `<|im_end|>`? Why is the number after `prefill` smaller than the length of the conversation, and what is it for the first message `Hi`? In what way does your history differ from Qwen's official chat template, and why can you not simply do what the template does?
-
-Why does a chat server need the chat template to be byte-identical from one request to the next? What would happen to the cache if the template changed?
+1. How many tokens did your two designs read in the worst case, and how many times the floor is that?
+2. Why does a rule with a fixed number of turns do well in one chat and badly in the other?
+3. After a move, which two things about an old row are right, and which one is not?
+4. Your engine gets ten times as fast at reading. Which design do you choose then, and which limit did you have in mind?
