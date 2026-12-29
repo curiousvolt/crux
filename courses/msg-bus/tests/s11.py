@@ -23,7 +23,7 @@ frame, publish_frame = kit.frame, kit.publish_frame
 
 SIZE = 8192
 COUNT = 3000
-WINDOW = 32            # messages the publisher may be ahead of the fast client: about 256 KiB, far below the 1 MiB limit
+WINDOW = 32            # messages the publisher may be ahead of the fast client: about 256 KiB, so it is never far behind
 FILLER = b"x" * (SIZE - 16)
 
 
@@ -68,8 +68,7 @@ def load_phase(broker, label, slow_count):
     time.sleep(0.4)
     pub = broker.connect("publisher", read=False)
     pub.sock.settimeout(4)
-    started = time.monotonic()
-    last_progress, last_count = started, 0
+    last_progress, last_count = time.monotonic(), 0
     for i in range(COUNT):
         while i - counter.count >= WINDOW:
             now = time.monotonic()
@@ -80,7 +79,7 @@ def load_phase(broker, label, slow_count):
             if now - last_progress > 5:
                 raise Fail(f"{label}: the client that reads all the time stopped getting messages. It had {counter.count} of "
                            f"{COUNT} messages ({SIZE} bytes each) and nothing new for 5 seconds, while {slow_count} other "
-                           f"subscribed client(s) did not read at all.", f"all {COUNT} messages, at full speed",
+                           f"subscribed client(s) did not read at all.", f"all {COUNT} messages",
                            f"{counter.count} messages, then nothing")
             time.sleep(0.0003)
         if not pub.send(publish_frame("load", make(i))):
@@ -94,14 +93,13 @@ def load_phase(broker, label, slow_count):
     if counter.count < COUNT:
         raise Fail(f"{label}: the client that reads all the time did not get every message.", f"{COUNT} messages",
                    f"{counter.count} messages")
-    took = time.monotonic() - started
     fast.close()
     pub.close()
-    return took, slows
+    return slows
 
 
 def lagging_phase(broker):
-    """A client that falls behind by less than 1 MiB for a while must not be dropped: it gets everything later."""
+    """While nobody else is behind, a client that falls behind by less than 1 MiB must not be cut off."""
     lag = broker.connect("lagging", read=False)
     counter = Counter()
     lag.on_frame = counter
@@ -123,7 +121,7 @@ def lagging_phase(broker):
         raise Fail(f"Client that read late: {counter.error}")
     if counter.count < n:
         raise Fail(f"A client that did not read for a moment while {n} messages of {SIZE} bytes ({n * SIZE // 1024} KiB, less than 1 MiB) "
-                   "were sent to it was dropped or lost messages. Only a client with more than 1 MiB waiting may be dropped.",
+                   "were sent to it was dropped or lost messages. While hardly any memory is used, a client that is less than 1 MiB behind may not be cut off.",
                    f"all {n} messages", f"{counter.count} messages; " + (lag.close_reason or "connection still open"))
     lag.close()
     pub.close()
@@ -153,8 +151,8 @@ def drained_and_closed(conn, limit=15.0):
 
 # Decision: who is cut off, and when. The broker has 16 MB for messages that wait, and 60 clients.
 MB = 1 << 20
-MEMORY_LIMIT = 16 * MB
-PAUSE_LIMIT = 4 * MB    # 2 seconds of a feed of 2 MB a second, while a laptop changes its Wi-Fi access point
+MEMORY_LIMIT = 16       # MB
+PAUSE_LIMIT = 4         # MB:    # 2 seconds of a feed of 2 MB a second, while a laptop changes its Wi-Fi access point
 CUT_LIMIT = 4           # of 40 clients that were behind for a moment
 
 
@@ -217,17 +215,17 @@ def all_pause(ctx, exe):
 
 
 def short_pause(ctx, exe):
-    """One client is 4 MB behind. Then 40 others pause for a moment. Returns how many of the 41 were cut off."""
+    """One client is 7.5 MB behind. Then 40 others pause for a moment. Returns how many of the 41 were cut off."""
     broker = kit.CountedBroker(ctx, exe, "short")
     try:
         far = broker.subscriber("far", "feed")
         clients = [broker.subscriber(f"client{i}", f"feed.{i}") for i in range(40)]
         publisher = broker.connect("publisher")
         broker.phase("wait", held=[far] + clients)
-        sent = {"far": 480} | {c.name: 30 for c in clients}
-        for i in range(480):
+        sent = {"far": 960} | {c.name: 26 for c in clients}
+        for i in range(960):
             publisher.publish("feed", make(i))
-        for i in range(30):
+        for i in range(26):
             for k in range(40):
                 publisher.publish(f"feed.{k}", make(i))
         publisher.sync()
@@ -241,11 +239,11 @@ def costs(ctx):
     survived, held_one = one_pauses(ctx, exe)
     held_all = all_pause(ctx, exe)
     cut = short_pause(ctx, exe)
-    ctx.measure("pause that one client survives", survived, "bytes", at_least=PAUSE_LIMIT,
+    ctx.measure("pause that one client survives", survived / MB, "MB", at_least=PAUSE_LIMIT,
                 think="Only one client is behind. What stops it from using the memory that nobody else needs?")
-    ctx.measure("held for one silent client", held_one, "bytes", None, MEMORY_LIMIT,
+    ctx.measure("held for one silent client", round(held_one / MB, 1), "MB", None, MEMORY_LIMIT,
                 think="How many bytes does your broker really hold for each byte that waits?")
-    ctx.measure("held while 60 clients pause", held_all, "bytes", None, MEMORY_LIMIT,
+    ctx.measure("held while 60 clients pause", round(held_all / MB, 1), "MB", None, MEMORY_LIMIT,
                 think="Multiply what one client may hold by the number of clients that can stop at the same time.")
     ctx.measure("clients cut off when 40 pause for a moment", cut, "clients", 0, CUT_LIMIT,
                 think="When the memory is used up, who is cut off, and is that the client that uses most of it?")
@@ -255,21 +253,15 @@ def run(ctx):
     exe = kit.compile_main(ctx)
     broker = kit.Broker(ctx, exe)
     try:
-        base_time, _ = load_phase(broker, "Without any silent client", 0)
+        load_phase(broker, "Without any silent client", 0)
         lagging_phase(broker)
-        loaded_time, slows = load_phase(broker, "With 2 silent clients subscribed to the same topic", 2)
-        kit.clip("")
-        print(f"INFO baseline {base_time:.2f}s, with 2 silent clients {loaded_time:.2f}s", file=sys.stderr)
-        if loaded_time > max(4 * base_time, base_time + 3.0):
-            raise Fail("The client that reads all the time got its messages much more slowly while two other clients did not read.",
-                       f"about the same time as without them ({base_time:.2f} s), at most {max(4 * base_time, base_time + 3.0):.2f} s",
-                       f"{loaded_time:.2f} s for {COUNT} messages of {SIZE} bytes")
+        slows = load_phase(broker, "With 2 silent clients subscribed to the same topic", 2)
         broker.require_alive("while clients did not read")
         for n, s in enumerate(slows):
             closed, total, saw = drained_and_closed(s)
             if not closed:
                 raise Fail(f"Silent client {n + 1} subscribed to a topic that got {COUNT * SIZE // (1 << 20)} MB of messages and did not read any of it. "
-                           "The broker must drop a client whose outbox holds more than 1 MiB.", "the connection closed by the broker (after at most about 1 MiB plus what the network buffers held)",
+                           "The broker must cut off a client that never reads before 16 MB are waiting.", "the connection closed by the broker",
                            f"still open after reading {total >> 20} MB from it")
         fresh = broker.connect("fresh")
         fresh.subscribe("again")

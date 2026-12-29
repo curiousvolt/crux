@@ -1,0 +1,5 @@
+{
+  "fails_stage": "route",
+  "limit": true,
+  "why": "Copies the message into the outbox of every subscriber. 50 clients that wait for the same large messages cost 50 times the memory."
+}

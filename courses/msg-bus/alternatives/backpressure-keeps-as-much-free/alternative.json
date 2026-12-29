@@ -1,0 +1,4 @@
+{
+  "stage": "backpressure",
+  "design": "No client may hold more than what is still free, so the limit shrinks as the memory fills and there is always room for the next one."
+}

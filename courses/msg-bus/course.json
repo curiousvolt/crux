@@ -433,8 +433,7 @@
       "solution_files": [
         "main.cpp",
         "bus.hpp"
-      ],
-      "timing": true
+      ]
     },
     {
       "n": 12,

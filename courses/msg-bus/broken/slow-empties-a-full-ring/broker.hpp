@@ -1,5 +1,8 @@
 // The TCP broker: one thread, non-blocking sockets, select().
 //
+// A message is stored once, whatever the number of subscribers: an outbox is a queue of pointers to frames.
+// All outboxes share one budget. When it is used up, the client that is furthest behind is cut off.
+//
 // Include this before anything that might include <winsock2.h>: FD_SETSIZE
 // must be set first, or select() can only watch 64 sockets.
 #pragma once
@@ -14,6 +17,8 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
+#include <deque>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -33,7 +38,8 @@ namespace bus::broker {
 using Clock = std::chrono::steady_clock;
 
 constexpr std::size_t kMaxBody = 1 + kMaxTopicLength + 1 + kMaxPayload;  // kind, topic, 0, payload
-constexpr std::size_t kOutboxLimit = 1 << 20;
+constexpr std::size_t kOutboxBudget = 12 << 20;  // bytes of waiting frames, for all clients together
+constexpr std::size_t kSendBlock = 1 << 16;      // small frames are copied together into sends of up to this size
 constexpr std::size_t kMaxClients = FD_SETSIZE - 2;  // minus the listening socket and one spare
 constexpr auto kLingerLimit = std::chrono::seconds(1);
 constexpr timeval kPollInterval{0, 100'000};  // how often select() returns to check for a stop
@@ -89,18 +95,24 @@ private:
     SOCKET s_ = INVALID_SOCKET;
 };
 
+using Frame = std::shared_ptr<const std::string>;
+
 struct Client {
     Socket socket;
     std::string in;                       // bytes received, starting at a frame boundary
-    std::string out;                      // frames waiting to be sent; out[0] is a frame start
-    std::size_t sent = 0;                 // bytes of out already handed to the kernel
+    std::deque<Frame> out;                // frames waiting to be sent, shared with the other subscribers
+    std::size_t sent = 0;                 // bytes of out.front() already handed to the kernel
+    std::size_t pending = 0;              // bytes of out not yet handed to the kernel
     std::unordered_set<std::string> topics;
     bool closing = false;                 // an E frame is on its way; input is ignored
     bool write_shut = false;              // sent FIN after the last byte
     bool dead = false;                    // to be removed at the end of this loop pass
     Clock::time_point linger_until;
 
-    std::size_t pending() const { return out.size() - sent; }
+    void queue(Frame frame) {
+        pending += frame->size();
+        out.push_back(std::move(frame));
+    }
 };
 
 class Broker {
@@ -128,7 +140,7 @@ public:
             FD_SET(listener_.get(), &readable);
             for (const auto& c : clients_) {
                 FD_SET(c->socket.get(), &readable);
-                if (c->pending() > 0) FD_SET(c->socket.get(), &writable);
+                if (c->pending > 0) FD_SET(c->socket.get(), &writable);
             }
             timeval timeout = kPollInterval;
             if (select(0, &readable, &writable, nullptr, &timeout) == SOCKET_ERROR) {
@@ -142,7 +154,7 @@ public:
             }
             const auto now = Clock::now();
             for (const auto& c : clients_) {
-                if (c->pending() > 0 && !c->dead) flush(*c);
+                if (c->pending > 0 && !c->dead) flush(*c);
                 if (c->closing && now >= c->linger_until) c->dead = true;
             }
             remove_dead_clients();
@@ -243,27 +255,46 @@ private:
         std::string body(topic);
         body.push_back('\0');
         body.append(payload);
-        const std::string frame = make_frame('M', body);  // built once, copied into each outbox
+        const Frame frame = counted_frame(make_frame('M', body));
         for (Client* c : it->second) {
-            if (c->closing) continue;
-            c->out.append(frame);
-            if (c->pending() > kOutboxLimit) drop_slow(*c);
+            if (!c->closing) c->queue(frame);
         }
+        while (waiting_ > kOutboxBudget) {
+            Client* behind = furthest_behind();
+            if (behind == nullptr) break;  // only half-sent frames of clients that are already closing
+            drop_slow(*behind);
+        }
+    }
+
+    // A frame that adds its size to waiting_ now and takes it off again when the last outbox lets go of it.
+    Frame counted_frame(std::string bytes) {
+        waiting_ += bytes.size();
+        return Frame(new std::string(std::move(bytes)), [this](const std::string* frame) {
+            waiting_ -= frame->size();
+            delete frame;
+        });
+    }
+
+    Client* furthest_behind() {
+        Client* most = nullptr;
+        for (const auto& c : clients_) {
+            if (!c->closing && c->pending > 0 && (most == nullptr || c->pending > most->pending)) most = c.get();
+        }
+        return most;
     }
 
     // Protocol error: queue E behind whatever is already waiting, then close this client only.
     void reject(Client& c, std::string_view text) {
-        c.out.append(make_frame('E', text));
+        c.queue(std::make_shared<const std::string>(make_frame('E', text)));
         start_closing(c);
     }
 
     // Too far behind. Unsent frames are discarded, except the one already partly sent, so the
     // stream stays well formed up to the E frame (best effort: the client may not be reading).
     void drop_slow(Client& c) {
-        std::size_t end = 0;
-        while (end < c.sent) end += 4 + read_le32(c.out.data() + end);
-        c.out.resize(end);
-        c.out.append(make_frame('E', "slow"));
+        c.out.resize(c.sent > 0 ? 1 : 0);
+        c.pending = c.sent > 0 ? c.out.front()->size() - c.sent : 0;
+        c.queue(std::make_shared<const std::string>(make_frame('E', "slow")));
         start_closing(c);
     }
 
@@ -275,35 +306,50 @@ private:
         c.linger_until = Clock::now() + kLingerLimit;
     }
 
+    // Hands the outbox to the kernel until it is empty or the kernel buffer is full. Small frames go together:
+    // they are copied into one block, so that a thousand of them do not cost a thousand calls.
     void flush(Client& c) {
-        while (c.pending() > 0) {
-            const int want = static_cast<int>(std::min<std::size_t>(c.pending(), 1 << 20));
-            const int n = send(c.socket.get(), c.out.data() + c.sent, want, 0);
+        while (c.pending > 0) {
+            const char* data = c.out.front()->data() + c.sent;
+            std::size_t size = c.out.front()->size() - c.sent;
+            if (size < kSendBlock && c.out.size() > 1) {
+                size = gather(c);
+                data = block_.data();
+            }
+            const int n = send(c.socket.get(), data, static_cast<int>(size), 0);
             if (n == SOCKET_ERROR) {
                 if (WSAGetLastError() != WSAEWOULDBLOCK) c.dead = true;
                 return;
             }
-            c.sent += static_cast<std::size_t>(n);
-            if (n < want) break;  // the kernel buffer is full
+            forget_sent(c, static_cast<std::size_t>(n));
+            if (static_cast<std::size_t>(n) < size) return;  // the kernel buffer is full
         }
-        if (c.pending() == 0) {
-            c.out.clear();
-            c.sent = 0;
-            if (c.closing && !c.write_shut) {
-                shutdown(c.socket.get(), SD_SEND);
-                c.write_shut = true;
-            }
-        } else if (c.sent >= (1 << 16)) {
-            discard_sent_frames(c);
+        if (c.closing && !c.write_shut) {
+            shutdown(c.socket.get(), SD_SEND);
+            c.write_shut = true;
         }
     }
 
-    // Frees the front of the outbox, but only whole frames so out[0] stays a frame start.
-    void discard_sent_frames(Client& c) {
-        std::size_t end = 0;
-        while (end + 4 <= c.sent && end + 4 + read_le32(c.out.data() + end) <= c.sent) end += 4 + read_le32(c.out.data() + end);
-        c.out.erase(0, end);
-        c.sent -= end;
+    // Copies the start of the outbox into block_ and returns how many bytes that is.
+    std::size_t gather(const Client& c) {
+        std::size_t used = 0, skip = c.sent;
+        for (const Frame& frame : c.out) {
+            const std::size_t part = std::min(frame->size() - skip, kSendBlock - used);
+            std::memcpy(block_.data() + used, frame->data() + skip, part);
+            used += part;
+            skip = 0;
+            if (used == kSendBlock) break;
+        }
+        return used;
+    }
+
+    void forget_sent(Client& c, std::size_t n) {
+        c.pending -= n;
+        c.sent += n;
+        while (!c.out.empty() && c.sent >= c.out.front()->size()) {
+            c.sent -= c.out.front()->size();
+            c.out.pop_front();
+        }
     }
 
     void remove_dead_clients() {
@@ -321,7 +367,9 @@ private:
     };
 
     Socket listener_;
-    std::vector<std::unique_ptr<Client>> clients_;
+    std::size_t waiting_ = 0;                      // bytes of all frames in outboxes, each counted once
+    std::vector<char> block_ = std::vector<char>(kSendBlock);
+    std::vector<std::unique_ptr<Client>> clients_;  // after waiting_: its frames still count when they go
     std::unordered_map<std::string, std::vector<Client*>, TopicHash, std::equal_to<>> subscribers_;
     bool stop_ = false;
 };

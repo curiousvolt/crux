@@ -1,339 +1,84 @@
-// Base solution written by the test author from the contract only.
-#define FD_SETSIZE 256
-#include <winsock2.h>
-#include <ws2tcpip.h>
-#include <windows.h>
+// bus.exe serve PORT   run the broker on 127.0.0.1:PORT
+// bus.exe bench        measure the queues, no networking
+#include "broker.hpp"  // first: it sets FD_SETSIZE before winsock2.h is seen
 
-#include <algorithm>
-#include <atomic>
+#include <charconv>
 #include <cstdio>
-#include <cstdlib>
 #include <cstring>
-#include <map>
-#include <memory>
-#include <set>
-#include <string>
 #include <thread>
-#include <vector>
 
 #include "bus.hpp"
 
 namespace {
 
-constexpr std::size_t kMaxFrame = 1 + 64 + 1 + 65536;
-constexpr std::size_t kOutboxLimit = 4096;
-constexpr std::size_t kMaxClients = 200;
+using bus::now_ns;
 
-struct Client {
-    SOCKET s = INVALID_SOCKET;
-    std::string in;
-    std::size_t in_off = 0;
-    std::string out;
-    std::size_t out_off = 0;
-    std::set<std::string> topics;
-    bool dead = false;
-    std::size_t pending() const { return out.size() - out_off; }
-};
-
-std::atomic<bool> g_stdin_closed{false};
-std::atomic<bool> g_shutdown{false};
-std::map<int, std::unique_ptr<Client>> g_clients;
-std::map<std::string, std::set<int>> g_subs;  // topic -> client ids
-int g_next_id = 1;
-
-std::string frame(char kind, const std::string& body) {
-    std::string f(4, '\0');
-    std::uint32_t l = static_cast<std::uint32_t>(1 + body.size());
-    std::memcpy(&f[0], &l, 4);
-    f.push_back(kind);
-    f += body;
-    return f;
-}
-
-void enqueue(Client& c, const std::string& bytes) {
-    if (c.out_off > 0 && c.out_off >= c.out.size() / 2) {
-        c.out.erase(0, c.out_off);
-        c.out_off = 0;
-    }
-    c.out += bytes;
-}
-
-// Send what the socket takes without blocking. Returns false if the connection is broken.
-bool flush(Client& c) {
-    while (c.pending() > 0) {
-        int n = send(c.s, c.out.data() + c.out_off, static_cast<int>(std::min<std::size_t>(c.pending(), 1 << 20)), 0);
-        if (n > 0) {
-            c.out_off += static_cast<std::size_t>(n);
-        } else if (n == SOCKET_ERROR && WSAGetLastError() == WSAEWOULDBLOCK) {
-            return true;
-        } else {
-            return false;
-        }
-    }
-    c.out.clear();
-    c.out_off = 0;
-    return true;
-}
-
-void drop(Client& c, const char* error_text) {
-    if (c.dead) return;
-    if (error_text) {
-        enqueue(c, frame('E', error_text));
-        flush(c);
-    }
-    c.dead = true;
-}
-
-bool valid_topic(const std::string& t) {
-    if (t.empty() || t.size() > 64) return false;
-    for (unsigned char ch : t) {
-        bool ok = (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '_' ||
-                  ch == '.' || ch == '-';
-        if (!ok) return false;
-    }
-    return true;
-}
-
-void handle_frame(int id, Client& c, char kind, const std::string& body) {
-    switch (kind) {
-    case 'S':
-        if (!valid_topic(body)) return drop(c, "invalid topic");
-        c.topics.insert(body);
-        g_subs[body].insert(id);
-        break;
-    case 'U':
-        if (!valid_topic(body)) return drop(c, "invalid topic");
-        c.topics.erase(body);
-        g_subs[body].erase(id);
-        break;
-    case 'P': {
-        std::size_t z = body.find('\0');
-        if (z == std::string::npos) return drop(c, "bad publish");
-        std::string topic = body.substr(0, z);
-        if (!valid_topic(topic)) return drop(c, "invalid topic");
-        if (body.size() - z - 1 > 65536) return drop(c, "payload too large");
-        auto it = g_subs.find(topic);
-        if (it == g_subs.end() || it->second.empty()) break;
-        std::string m = frame('M', body);
-        for (int sid : it->second) {
-            auto cit = g_clients.find(sid);
-            if (cit == g_clients.end() || cit->second->dead) continue;
-            enqueue(*cit->second, m);
-        }
-        break;
-    }
-    case 'X':
-        if (!body.empty()) return drop(c, "X has no body");
-        g_shutdown = true;
-        break;
-    default:
-        return drop(c, "unknown kind");
-    }
-}
-
-void parse(int id, Client& c) {
-    while (!c.dead && c.in.size() - c.in_off >= 4) {
-        std::uint32_t l;
-        std::memcpy(&l, c.in.data() + c.in_off, 4);
-        if (l < 1 || l > kMaxFrame) return drop(c, "bad length");
-        if (c.in.size() - c.in_off < 4 + static_cast<std::size_t>(l)) break;
-        char kind = c.in[c.in_off + 4];
-        std::string body = c.in.substr(c.in_off + 5, l - 1);
-        c.in_off += 4 + l;
-        handle_frame(id, c, kind, body);
-    }
-    if (c.in_off > 0 && c.in_off == c.in.size()) {
-        c.in.clear();
-        c.in_off = 0;
-    } else if (c.in_off > (1 << 16)) {
-        c.in.erase(0, c.in_off);
-        c.in_off = 0;
-    }
-}
-
-void reap() {
-    for (auto it = g_clients.begin(); it != g_clients.end();) {
-        Client& c = *it->second;
-        if (c.dead) {
-            for (auto& t : c.topics) g_subs[t].erase(it->first);
-            closesocket(c.s);
-            it = g_clients.erase(it);
-        } else {
-            ++it;
-        }
-    }
-}
-
-int serve(int port) {
-    WSADATA wsa;
-    WSAStartup(MAKEWORD(2, 2), &wsa);
-    SOCKET ls = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-    sockaddr_in addr{};
-    addr.sin_family = AF_INET;
-    addr.sin_port = htons(static_cast<u_short>(port));
-    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    if (bind(ls, reinterpret_cast<sockaddr*>(&addr), sizeof addr) != 0 || listen(ls, 128) != 0) {
-        std::fprintf(stderr, "cannot listen on port %d\n", port);
-        return 1;
-    }
-    u_long nb = 1;
-    ioctlsocket(ls, FIONBIO, &nb);
-
-    std::thread([] {
-        HANDLE h = GetStdHandle(STD_INPUT_HANDLE);
-        char buf[256];
-        DWORD n;
-        while (ReadFile(h, buf, sizeof buf, &n, nullptr) && n > 0) {
-        }
-        g_stdin_closed = true;
-    }).detach();
-
-    std::printf("READY\n");
-    std::fflush(stdout);
-
-    std::vector<char> rbuf(1 << 16);
-    while (!g_shutdown && !g_stdin_closed) {
-        fd_set rs, ws;
-        FD_ZERO(&rs);
-        FD_ZERO(&ws);
-        FD_SET(ls, &rs);
-        for (auto& [id, c] : g_clients) {
-            FD_SET(c->s, &rs);
-            if (c->pending() > 0) FD_SET(c->s, &ws);
-        }
-        timeval tv{0, 20000};
-        int n = select(0, &rs, &ws, nullptr, &tv);
-        if (n < 0) {
-            Sleep(1);
-            continue;
-        }
-        if (FD_ISSET(ls, &rs)) {
-            for (;;) {
-                SOCKET cs = accept(ls, nullptr, nullptr);
-                if (cs == INVALID_SOCKET) break;
-                if (g_clients.size() >= kMaxClients) {
-                    closesocket(cs);
-                    continue;
-                }
-                u_long one = 1;
-                ioctlsocket(cs, FIONBIO, &one);
-                int nodelay = 1;
-                setsockopt(cs, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const char*>(&nodelay), sizeof nodelay);
-                auto c = std::make_unique<Client>();
-                c->s = cs;
-                g_clients[g_next_id++] = std::move(c);
+// Items per second through a queue with `producers` threads pushing and this thread popping.
+template <class Queue>
+std::uint64_t throughput(unsigned producers, std::uint64_t items_each) {
+    Queue queue;
+    const std::uint64_t total = producers * items_each;
+    std::vector<std::thread> threads;
+    const std::uint64_t start = now_ns();
+    for (unsigned p = 0; p < producers; ++p) {
+        threads.emplace_back([&queue, items_each] {
+            for (std::uint64_t i = 0; i < items_each; ++i) {
+                while (!queue.try_push(i)) {}
             }
-        }
-        for (auto& [id, cp] : g_clients) {
-            Client& c = *cp;
-            if (c.dead || !FD_ISSET(c.s, &rs)) continue;
-            int got = recv(c.s, rbuf.data(), static_cast<int>(rbuf.size()), 0);
-            if (got > 0) {
-                c.in.append(rbuf.data(), static_cast<std::size_t>(got));
-                parse(id, c);
-            } else if (got == 0 || WSAGetLastError() != WSAEWOULDBLOCK) {
-                c.dead = true;
-            }
-        }
-        for (auto& [id, cp] : g_clients) {
-            Client& c = *cp;
-            if (c.dead || c.pending() == 0) continue;
-            if (!flush(c)) {
-                c.dead = true;
-            } else if (c.pending() > kOutboxLimit) {
-                drop(c, "slow");
-            }
-        }
-        reap();
-    }
-    for (auto& [id, c] : g_clients) closesocket(c->s);
-    closesocket(ls);
-    WSACleanup();
-    return 0;
-}
-
-// ---------------------------------------------------------------- bench
-double now_sec() { return static_cast<double>(bus::now_ns()) / 1e9; }
-
-std::uint64_t bench_spsc() {
-    static bus::Ring<std::uint64_t, 1024> q;
-    const std::uint64_t total = 10'000'000;
-    double t0 = now_sec();
-    std::thread prod([&] {
-        for (std::uint64_t i = 0; i < total; ++i)
-            while (!q.try_push(i)) {
-            }
-    });
-    for (std::uint64_t got = 0; got < total;) {
-        if (q.try_pop()) ++got;
-    }
-    prod.join();
-    return static_cast<std::uint64_t>(static_cast<double>(total) / (now_sec() - t0));
-}
-
-std::uint64_t bench_mpsc() {
-    static bus::MpscQueue<std::uint64_t, 1024> q;
-    const std::uint64_t per = 1'000'000;
-    const int producers = 4;
-    double t0 = now_sec();
-    std::vector<std::thread> ts;
-    for (int p = 0; p < producers; ++p)
-        ts.emplace_back([&, p] {
-            for (std::uint64_t i = 0; i < per; ++i)
-                while (!q.try_push(i + p)) {
-                }
         });
-    for (std::uint64_t got = 0; got < per * producers;) {
-        if (q.try_pop()) ++got;
     }
-    for (auto& t : ts) t.join();
-    return static_cast<std::uint64_t>(static_cast<double>(per * producers) / (now_sec() - t0));
+    for (std::uint64_t received = 0; received < total;) {
+        if (queue.try_pop()) ++received;
+    }
+    const std::uint64_t elapsed = now_ns() - start;
+    for (auto& t : threads) t.join();
+    return total * 1'000'000'000 / std::max<std::uint64_t>(elapsed, 1);
 }
 
-void bench_pingpong(bus::Histogram& h) {
-    static bus::Ring<std::uint64_t, 64> ping, pong;
-    const int rounds = 200000;
-    std::atomic<bool> stop{false};
+// Round-trip times of a message sent to a second thread and echoed back.
+bus::Histogram ping_pong(std::uint64_t rounds) {
+    constexpr std::uint64_t kWarmup = 10'000;
+    bus::Ring<std::uint64_t, 64> there, back;
     std::thread echo([&] {
-        while (!stop.load(std::memory_order_relaxed)) {
-            if (auto v = ping.try_pop()) {
-                while (!pong.try_push(*v)) {
-                }
-            }
+        for (std::uint64_t i = 0; i < rounds + kWarmup; ++i) {
+            std::optional<std::uint64_t> v;
+            while (!(v = there.try_pop())) {}
+            while (!back.try_push(*v)) {}
         }
     });
-    for (int i = 0; i < rounds + 1000; ++i) {
-        std::uint64_t t0 = bus::now_ns();
-        while (!ping.try_push(static_cast<std::uint64_t>(i))) {
-        }
-        while (!pong.try_pop()) {
-        }
-        std::uint64_t dt = bus::now_ns() - t0;
-        if (i >= 1000) h.record(dt);
+    bus::Histogram latency;
+    for (std::uint64_t i = 0; i < rounds + kWarmup; ++i) {
+        const std::uint64_t start = now_ns();
+        while (!there.try_push(i)) {}
+        while (!back.try_pop()) {}
+        if (i >= kWarmup) latency.record(now_ns() - start);
     }
-    stop = true;
     echo.join();
+    return latency;
 }
 
 int bench() {
-    std::uint64_t spsc = bench_spsc();
-    std::uint64_t mpsc = bench_mpsc();
-    bus::Histogram h;
-    bench_pingpong(h);
+    const std::uint64_t spsc = throughput<bus::Ring<std::uint64_t, 1024>>(1, 20'000'000);
+    const std::uint64_t mpsc = throughput<bus::MpscQueue<std::uint64_t, 1024>>(4, 2'000'000);
+    const bus::Histogram rtt = ping_pong(200'000);
     std::printf("spsc_msgs_per_sec %llu\n", static_cast<unsigned long long>(spsc));
     std::printf("mpsc_msgs_per_sec %llu\n", static_cast<unsigned long long>(mpsc));
-    std::printf("pingpong_p50_ns %llu\n", static_cast<unsigned long long>(h.percentile(50)));
-    std::printf("pingpong_p99_ns %llu\n", static_cast<unsigned long long>(h.percentile(99)));
-    std::printf("pingpong_max_ns %llu\n", static_cast<unsigned long long>(h.max()));
-    std::fflush(stdout);
+    std::printf("pingpong_p50_ns %llu\n", static_cast<unsigned long long>(rtt.percentile(50)));
+    std::printf("pingpong_p99_ns %llu\n", static_cast<unsigned long long>(rtt.percentile(99)));
+    std::printf("pingpong_max_ns %llu\n", static_cast<unsigned long long>(rtt.max()));
     return 0;
 }
 
 }  // namespace
 
 int main(int argc, char** argv) {
-    if (argc >= 3 && std::strcmp(argv[1], "serve") == 0) return serve(std::atoi(argv[2]));
-    if (argc >= 2 && std::strcmp(argv[1], "bench") == 0) return bench();
+    if (argc == 2 && std::strcmp(argv[1], "bench") == 0) return bench();
+    if (argc == 3 && std::strcmp(argv[1], "serve") == 0) {
+        unsigned port = 0;
+        const char* end = argv[2] + std::strlen(argv[2]);
+        const auto [ptr, ec] = std::from_chars(argv[2], end, port);
+        if (ec == std::errc() && ptr == end && port >= 1 && port <= 65535) return bus::broker::serve(static_cast<std::uint16_t>(port));
+    }
     std::fprintf(stderr, "usage: bus serve PORT | bus bench\n");
     return 2;
 }
