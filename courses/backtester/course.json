@@ -400,7 +400,7 @@
       "summary": "Print folds that leak nothing, then choose how far back a model looks and how often it learns again.",
       "lesson": "stages/10-walk-forward.md",
       "test": "tests/s10.py",
-      "command": "python main.py splits BARS H TRAIN TEST GAP",
+      "command": "python main.py splits BARS H TRAIN TEST GAP\npython main.py plan BARS H GAP",
       "reading": [
         {
           "title": "Wikipedia: Walk forward optimization",
@@ -481,7 +481,7 @@
       "summary": "Build a non-linear classifier, score it on held-out blocks, and choose the rule that separates a signal from luck.",
       "lesson": "stages/12-tree-model.md",
       "test": "tests/s12.py",
-      "command": "python main.py predict TRAIN TEST",
+      "command": "python main.py predict TRAIN TEST\npython main.py gate HITS",
       "reading": [
         {
           "title": "Wikipedia: Decision tree learning",

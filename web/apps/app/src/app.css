@@ -211,6 +211,15 @@ input[type="checkbox"] { accent-color: var(--c-ink); }
 .sheet-row.is-bad { margin: 0 -24px; padding: 7px 22px; background: var(--c-bad-soft); }
 .sheet-row.is-bad pre { color: var(--c-bad); }
 .sheet-row.is-bad span { color: var(--c-bad); }
+.costs { display: grid; gap: 7px; }
+.costs h3 { margin: 0; font: 600 15px/22px var(--font-sans); color: var(--c-ink); }
+.costs ul { margin: 0; padding: 0; list-style: none; }
+.costs li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 11px; margin: 0; padding: 7px 0; }
+.costs li + li { border-top: 1px solid var(--c-line); }
+.costs__name { font: 400 14px/20px var(--font-sans); color: var(--c-body); }
+.costs__value { font: 500 14px/20px var(--font-mono); color: var(--c-ink); text-align: right; }
+.costs__note { grid-column: 1 / -1; font: 400 13px/18px var(--font-sans); color: var(--c-dim); }
+.costs li.is-over .costs__value, .costs li.is-over .costs__note { color: var(--c-bad); }
 .fault-box { display: grid; gap: 7px; }
 .fault-box h3 { margin: 0; font: 600 20px/25px var(--font-display); color: var(--c-ink); }
 .fault-box p { margin: 0; font: 400 14px/22px var(--font-sans); color: var(--c-body); }

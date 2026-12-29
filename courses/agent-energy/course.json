@@ -296,7 +296,7 @@
       "summary": "Price what a prompt cache saves, then choose what an agent does with its old steps: carry them, or miss them later.",
       "lesson": "stages/08-cache.md",
       "test": "tests/s08.py",
-      "command": "python main.py cache SHAPE",
+      "command": "python main.py cache SHAPE\npython main.py cache-energy RATES SPLIT_CALLS\npython main.py history RATES SHAPE",
       "reading": [
         {
           "title": "Claude docs, Prompt caching",
@@ -377,7 +377,7 @@
       "summary": "See what a batch shares, then choose when a card starts the next one: with empty places, or with visitors who wait.",
       "lesson": "stages/10-batch.md",
       "test": "tests/s10.py",
-      "command": "python main.py batch RATES TABLE B SPLIT_CALLS",
+      "command": "python main.py batch RATES TABLE B SPLIT_CALLS\npython main.py serve SERVICE TABLE ARRIVALS",
       "reading": [
         {
           "title": "Hugging Face blog, Continuous batching from first principles",
@@ -499,7 +499,7 @@
       "summary": "Pick the cheapest design that is good enough, and choose how long to test before you believe it.",
       "lesson": "stages/13-choose.md",
       "test": "tests/s13.py",
-      "command": "python main.py choose TARGET RESULTS",
+      "command": "python main.py choose TARGET RESULTS\npython main.py trial COUNTS",
       "reading": [
         {
           "title": "Wikipedia, Pareto efficiency",

@@ -74,6 +74,16 @@ if _out:
 
     if _memory:
         import tracemalloc
+        # Python 3.14 gives every opened file a buffer of 128 KB, and older versions 8 KB. That is Python's choice and
+        # not the learner's, so while memory is counted every version uses the small one.
+        import builtins
+        import io
+        _open = io.open
+
+        def _small(file, mode="r", buffering=-1, *args, **kwargs):
+            return _open(file, mode, 8192 if buffering == -1 else buffering, *args, **kwargs)
+
+        builtins.open = io.open = _small
         tracemalloc.start()
     else:
         _mon.use_tool_id(_mon.PROFILER_ID, "crux")

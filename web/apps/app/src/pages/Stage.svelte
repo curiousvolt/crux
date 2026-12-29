@@ -184,9 +184,10 @@
                   <p class="verdict__word">Passed</p>
                   <p class="verdict__text">Your program gave the right answers.{#if last.duration_ms != null}{" "}Took {(last.duration_ms / 1000).toFixed(1)} s.{/if}</p>
                 </div>
+                {@render costs(last)}
               {:else}
-                <div class="verdict verdict--bad">
-                  <p class="verdict__word">Not yet</p>
+                <div class={last.needs_record ? "verdict" : "verdict verdict--bad"}>
+                  <p class="verdict__word">{last.needs_record ? "Write it down" : "Not yet"}</p>
                   <p class="verdict__text">{rel((last.message || "Your program did not give the right answers.").replace(/`/g, ""))}</p>
                 </div>
                 {@render sheet(last)}
@@ -263,5 +264,27 @@
       {#if r.actual != null}<div class="sheet-row is-bad"><span>What your program gave</span><pre>{rel(String(r.actual))}</pre></div>{/if}
     </div>
   {/if}
+  {@render costs(r)}
   {#if r.duration_ms != null && !r.passed}<p class="small dim">Took {(r.duration_ms / 1000).toFixed(1)} s.</p>{/if}
+{/snippet}
+
+{#snippet costs(r: Result)}
+  {#if r.measures?.length}
+    <div class="costs">
+      <h3>What your design costs</h3>
+      <ul>
+        {#each r.measures as m}
+          {@const over = (m.limit != null && m.value > m.limit) || (m.at_least != null && m.value < m.at_least)}
+          <li class:is-over={over}>
+            <span class="costs__name">{m.name}</span>
+            <span class="costs__value">{m.value.toLocaleString("en-US")} {m.unit}</span>
+            <span class="costs__note">{[
+              m.limit != null ? `limit ${m.limit.toLocaleString("en-US")}` : m.at_least != null ? `at least ${m.at_least.toLocaleString("en-US")}` : "",
+              m.floor ? `floor ${m.floor.toLocaleString("en-US")}, you pay ${(m.value / m.floor).toFixed(1)} times that` : "",
+            ].filter(Boolean).join(" · ")}</span>
+          </li>
+        {/each}
+      </ul>
+    </div>
+  {/if}
 {/snippet}

@@ -97,6 +97,10 @@ Each stage runs your program as a separate process and checks its output, so the
 code is organised. A stage that measures speed compares you with the real tool on the same machine, as a ratio,
 so the bar is fair on slow and fast computers alike.
 
+Every course has a few **decision stages**. There, several designs pass, and the tests show what yours costs in bytes,
+disk syncs, messages or steps, next to a limit and the least that any design could need. You predict the cost first,
+measure two designs, and write down why you kept one.
+
 Nothing is sent anywhere. The only network use is a one-time download of the tools some tests compare against
 (plus the model for `llm-engine` and the price data for `backtester`), from pinned versions with checked SHA-256
 hashes. Installing a course's packages with `pip` also uses the network.
