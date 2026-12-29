@@ -34,7 +34,7 @@ Draw a line: `yes` above it, `no` below. For separate rows, no other rule that r
 1. Put the line where exactly 50 of 1,000 noise ideas pass. How many real signals fall below it?
 2. Put it where exactly 100 of 1,000 real signals are lost. How much noise passes?
 
-`statistics.NormalDist(0.5, 0.5 / sqrt(250))` does the arithmetic: `inv_cdf` finds a line and `cdf` tells you what lies below it. Write both floors and your prediction in the record.
+`statistics.NormalDist(0.5, 0.5 / sqrt(250))` does the arithmetic: `inv_cdf` finds a line and `cdf` tells you what lies below it. The test counts exact tosses, so its floors come out slightly lower. Write both floors and your prediction in the record.
 
 For rows that overlap there is no floor this easy to prove, so the test shows none for the larger load.
 
