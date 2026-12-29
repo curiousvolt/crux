@@ -56,7 +56,7 @@ You multiply the scale only once per block, outside the sum of 32 products. That
 
 Now the part that makes it fast later. llama.cpp does not multiply `x` as floats. It first rounds `x` to 8 bits too, block by block:
 
-Each block of 32 values of `x` gets its own scale `d_x = amax / 127`, where `amax` is the largest absolute value in that block. Each value becomes the nearest integer `q[i]` to `x[i] / d_x`, which lies between -127 and 127. Then the row multiplies integers, `d_w * d_x * (qs_w[0]*q[0] + ... + qs_w[31]*q[31])`, and then multiplies integers: `d_w * d_x * (qs_w[0]*q[0] + ... + qs_w[31]*q[31])`. Integer multiplication is much cheaper, and in stage 7 the processor does 32 of them in one instruction. The price is rounding: each `x[i]` is wrong by at most `d_x / 2 = amax / 254`.
+Each block of 32 values of `x` gets its own scale `d_x = amax / 127`, where `amax` is the largest absolute value in that block. Each value becomes the nearest integer `q[i]` to `x[i] / d_x`, which lies between -127 and 127. Then the row multiplies integers: `d_w * d_x * (qs_w[0]*q[0] + ... + qs_w[31]*q[31])`. Integer multiplication is much cheaper, and in stage 7 the processor does 32 of them in one instruction. The price is rounding: each `x[i]` is wrong by at most `d_x / 2 = amax / 254`.
 
 The test allows for it. For each row, the allowed error is
 

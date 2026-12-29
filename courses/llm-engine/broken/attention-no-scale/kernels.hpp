@@ -1,5 +1,6 @@
 // Stage 5 to 8 and 14: the math of one layer, threads and SIMD, attention, many tokens at once.
 #pragma once
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstdint>
@@ -8,7 +9,7 @@
 #include <thread>
 #include <vector>
 
-#ifdef __AVX2__
+#if defined(__x86_64__) || defined(_M_X64)
 #include <immintrin.h>
 #endif
 
@@ -261,35 +262,129 @@ inline void matmul(float* out, const BlockQ8_0* w, const float* x, int n_tok, in
     });
 }
 
-// ------------------------------------------------------------------ stage 8: attention
+// ------------------------------------------------------------------ stage 8: attention and the key-value cache
 
-// One position attends to all positions 0 .. n_tokens-1 (itself included).
-// q: n_head * head_dim. k_cache and v_cache: n_tokens rows of n_kv_head * head_dim.
-// Query head h uses key/value head h / (n_head / n_kv_head). out: n_head * head_dim.
-inline void attention(float* out, const float* q, const float* k_cache, const float* v_cache, int n_tokens,
-                      int n_head, int n_kv_head, int head_dim) {
-    int group = n_head / n_kv_head;
-    int kv_dim = n_kv_head * head_dim;
-    float scale = 1.0f / std::sqrt((float)head_dim);
-    std::vector<float> scores(n_tokens);
-    for (int h = 0; h < n_head; ++h) {
-        const float* qh = q + h * head_dim;
-        int kvh = h / group;
-        for (int t = 0; t < n_tokens; ++t) {
-            const float* kt = k_cache + (std::size_t)t * kv_dim + kvh * head_dim;
-            float s = 0;
-            for (int d = 0; d < head_dim; ++d) s += qh[d] * kt[d];
-            scores[t] = s;
-        }
-        softmax(scores.data(), n_tokens);
-        float* oh = out + h * head_dim;
-        for (int d = 0; d < head_dim; ++d) oh[d] = 0;
-        for (int t = 0; t < n_tokens; ++t) {
-            const float* vt = v_cache + (std::size_t)t * kv_dim + kvh * head_dim;
-            float p = scores[t];
-            for (int d = 0; d < head_dim; ++d) oh[d] += p * vt[d];
+// The nearest 16-bit float, the way half_to_float reads it back.
+inline std::uint16_t float_to_half(float x) {
+#ifdef __F16C__
+    return (std::uint16_t)_cvtss_sh(x, _MM_FROUND_TO_NEAREST_INT);
+#else
+    std::uint16_t sign = std::signbit(x) ? 0x8000 : 0;
+    double a = std::fabs((double)x);
+    if (std::isnan(x)) return sign | 0x7E00;
+    if (a >= 65520.0) return sign | 0x7C00;  // rounds up to infinity
+    int e = -14;  // the exponent of the smallest normal numbers; anything below them shares it
+    if (a >= std::ldexp(1.0, -14)) e = std::ilogb(a);
+    int m = (int)std::lrint(std::ldexp(a, 10 - e));  // the fraction with its leading 1, in units of 2^(e-10)
+    return (std::uint16_t)(sign | (((e + 14) << 10) + m));  // a carry out of the fraction raises the exponent
+#endif
+}
+
+// The keys and values of one layer, one row of n_kv_head * head_dim numbers per position, as 16-bit floats.
+class KvCache {
+public:
+    explicit KvCache(int n_kv_head = 0, int head_dim = 0, int positions = 0)
+        : head_dim_(head_dim), row_((std::size_t)n_kv_head * head_dim) {
+        k_.reserve(row_ * positions);
+        v_.reserve(row_ * positions);
+    }
+    int size() const { return row_ ? (int)(k_.size() / row_) : 0; }
+    void append(const float* k, const float* v) {
+        for (std::size_t j = 0; j < row_; ++j) k_.push_back(float_to_half(k[j]));
+        for (std::size_t j = 0; j < row_; ++j) v_.push_back(float_to_half(v[j]));
+    }
+    // Forget position n and everything after it.
+    void truncate(int n) {
+        k_.resize(row_ * n);
+        v_.resize(row_ * n);
+    }
+    // The dot product of qh with the key of one position and key-value head.
+    float dot(const float* qh, int pos, int kvh) const {
+        const std::uint16_t* k = &k_[row_ * pos + (std::size_t)kvh * head_dim_];
+        float sum = 0;
+        int d = 0;
+#if defined(__AVX2__) && defined(__F16C__)
+        __m256 acc = _mm256_setzero_ps();
+        for (; d + 8 <= head_dim_; d += 8)
+            acc = _mm256_fmadd_ps(_mm256_loadu_ps(qh + d), _mm256_cvtph_ps(_mm_loadu_si128((const __m128i*)(k + d))), acc);
+        float part[8];
+        _mm256_storeu_ps(part, acc);
+        for (float p : part) sum += p;
+#endif
+        for (; d < head_dim_; ++d) sum += qh[d] * half_to_float(k[d]);
+        return sum;
+    }
+    // out += weight * the value of one position and key-value head.
+    void add(float* out, float weight, int pos, int kvh) const {
+        const std::uint16_t* v = &v_[row_ * pos + (std::size_t)kvh * head_dim_];
+        int d = 0;
+#if defined(__AVX2__) && defined(__F16C__)
+        for (; d + 8 <= head_dim_; d += 8)
+            _mm256_storeu_ps(out + d, _mm256_fmadd_ps(_mm256_set1_ps(weight),
+                                                      _mm256_cvtph_ps(_mm_loadu_si128((const __m128i*)(v + d))),
+                                                      _mm256_loadu_ps(out + d)));
+#endif
+        for (; d < head_dim_; ++d) out[d] += weight * half_to_float(v[d]);
+    }
+    // Stage 13: forget the positions from .. from+count-1 and move the later ones down. A stored key is rotated for
+    // its old position, so rotate it back by count.
+    void remove(int from, int count, float theta) {
+        k_.erase(k_.begin() + row_ * from, k_.begin() + row_ * (from + count));
+        v_.erase(v_.begin() + row_ * from, v_.begin() + row_ * (from + count));
+        std::vector<float> key(head_dim_);
+        for (std::size_t at = row_ * from; at < k_.size(); at += head_dim_) {
+            for (int d = 0; d < head_dim_; ++d) key[d] = half_to_float(k_[at + d]);
+            rope(key.data(), head_dim_, -count, theta);
+            for (int d = 0; d < head_dim_; ++d) k_[at + d] = float_to_half(key[d]);
         }
     }
+
+private:
+    int head_dim_;
+    std::size_t row_;
+    std::vector<std::uint16_t> k_, v_;
+};
+
+// The same two operations over plain arrays: n_tokens rows of n_kv_head * head_dim floats.
+struct FloatRows {
+    const float *k, *v;
+    int n_kv_head, head_dim;
+    std::size_t at(int pos, int kvh) const { return ((std::size_t)pos * n_kv_head + kvh) * head_dim; }
+    float dot(const float* qh, int pos, int kvh) const {
+        const float* key = k + at(pos, kvh);
+        float sum = 0;
+        for (int d = 0; d < head_dim; ++d) sum += qh[d] * key[d];
+        return sum;
+    }
+    void add(float* out, float weight, int pos, int kvh) const {
+        const float* value = v + at(pos, kvh);
+        for (int d = 0; d < head_dim; ++d) out[d] += weight * value[d];
+    }
+};
+
+// One query head looks at positions 0 .. n_tokens-1 of key-value head kvh. Rows is a KvCache or FloatRows.
+template <class Rows>
+void attention_head(float* out, const float* qh, const Rows& rows, int n_tokens, int kvh, int head_dim) {
+    std::vector<float> scores(n_tokens);
+    for (int t = 0; t < n_tokens; ++t) scores[t] = rows.dot(qh, t, kvh);
+    softmax(scores.data(), n_tokens);
+    for (int d = 0; d < head_dim; ++d) out[d] = 0;
+    for (int t = 0; t < n_tokens; ++t) rows.add(out, scores[t], t, kvh);
+}
+
+// One position attends to all positions 0 .. n_tokens-1 (itself included).
+// q and out: n_head * head_dim. Query head h uses key-value head h / (n_head / n_kv_head).
+template <class Rows>
+void attention(float* out, const float* q, const Rows& rows, int n_tokens, int n_head, int n_kv_head, int head_dim) {
+    int group = n_head / n_kv_head;
+    for (int h = 0; h < n_head; ++h) {
+        int kvh = h / group;
+        attention_head(out + h * head_dim, q + h * head_dim, rows, n_tokens, kvh, head_dim);
+    }
+}
+inline void attention(float* out, const float* q, const float* k_cache, const float* v_cache, int n_tokens,
+                      int n_head, int n_kv_head, int head_dim) {
+    attention(out, q, FloatRows{k_cache, v_cache, n_kv_head, head_dim}, n_tokens, n_head, n_kv_head, head_dim);
 }
 
 }  // namespace llm

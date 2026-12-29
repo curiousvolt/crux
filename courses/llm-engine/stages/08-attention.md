@@ -1,124 +1,120 @@
-## What you are building
+## The situation
 
-Attention is the one place in a transformer where a token looks at other tokens. Everything else in the model works on one position at a time. In this stage you write one function in `llm.hpp`, inside `namespace llm`:
+Your engine runs on a small laptop, next to a browser with many tabs. After the model has taken its 639 MB, 512 MB of memory are left for the chat. The chat must hold 4,096 tokens, because its users paste in long letters and then ask about them. When the memory runs out, the laptop moves programs to the disk, and everything on it becomes slow.
+
+- 512 MB for 4,096 tokens is 131,072 bytes for each token. The model has 28 layers, so one layer may use **4,681 bytes** for each token.
+- The answers must stay right. Stage 9 will accept a result that is 6 percent away from the exact one. Rounding the inputs to 8 bits already uses up to 3. The memory may use half of what is left: **1.5 percent**.
+
+## The idea
+
+**Attention** is the one place in the model where a token looks at other tokens. Before it, every position gets three vectors:
+
+- a **query**: what this position is looking for,
+- a **key**: what this position offers,
+- a **value**: what it hands over when somebody picks it.
+
+The newest position compares its query with the key of every position so far. A large dot product means "this one matters". The scores become weights that add up to 1, and the output is the weighted average of the values.
+
+The model does this 16 times side by side, with 16 **heads** of 128 numbers. Keys and values have only 8 heads, and two query heads share one of them. That is called **grouped-query attention**.
+
+The keys and values of old positions never change, so a program keeps them. This store is the **key-value cache**. It holds 8 heads of 128 numbers twice, so **2,048 numbers** for each token in each layer.
+
+## The decision
+
+How does the cache store a number? These designs all work:
+
+- **16-bit floats.** Every number has its own exponent and stands alone. It is stage 2 backwards.
+- **Blocks of 8 bits.** 32 numbers share one scale, like the weights in the model file. The largest number of a block sets the steps for the other 31.
+- **One format for keys, another for values.** A key only decides who is picked, and a value goes straight into the output, so an error does not do the same harm in both.
+
+**Shortcuts that fail:** keeping the 32-bit floats, one scale for a whole head, and blocks with 4 bits.
+
+## The floor
+
+The material is bytes. How few could any format need?
+
+Take a query that fits one position and no other. Its weight is 1, and the output is the value of that position. So the values must come back out with an error of at most 1.5 percent. Say a value lies between -1 and 1. How many steps of twice 0.015 fit in there? How many bits do you need to name one of them? Multiply by the 1,024 values of a position. We cannot prove such a number for the keys, so the floor counts them as free.
+
+Write the floor in the record. Then predict, for your format, the bytes for one position, and the error when a block holds one number that is ten times as large as the rest.
+
+## The limits
+
+| Cost | Limit | Who needs it |
+|---|---|---|
+| Memory for one position of one layer, 80 and 1,200 stored | 4,681 bytes | everybody on the laptop, which has 512 MB to give |
+| Error of the attention output, ordinary keys | 1.5 percent | the reader, who trusts the answer |
+| The same, with one large number in each key head | 1.5 percent | the same reader |
+
+**Question the requirement.** Which users need 4,096 tokens? Work out the first limit again for 2,048, and say which designs it lets in and what those users would lose.
+
+## Your task
+
+Everything goes into `namespace llm`, in a header that `llm.hpp` includes.
+
+**1. Attention over plain floats.** You can check the other version against it.
 
 ```cpp
 void attention(float* out, const float* q, const float* k_cache, const float* v_cache,
                int n_tokens, int n_head, int n_kv_head, int head_dim);
 ```
 
-It computes the attention output for **one** position, the newest one, which looks back over `n_tokens` positions (positions `0` to `n_tokens-1`, itself included). The test compiles its own small program that includes your `llm.hpp`, calls `attention` on random numbers, and compares with a plain Python version.
+`k_cache` and `v_cache` have one row for each position, with `n_kv_head * head_dim` numbers. `q` and `out` have `n_head * head_dim`. For each query head `h`:
 
-For Qwen3-0.6B the numbers are `n_head = 16`, `n_kv_head = 8`, `head_dim = 128`.
+1. Its key-value head is `g = h / (n_head / n_kv_head)`, in whole numbers.
+2. The score of position `t` is the dot product of the query head with the 128 numbers from `k_cache[t * n_kv_head * head_dim + g * head_dim]` on, times `1 / sqrt(head_dim)`. Without this factor the scores grow with the length of the vectors, and one position gets all the weight.
+3. Your `softmax` from stage 5 turns the scores of all positions into weights.
+4. The output of the head is the sum of weight times value. Write it; do not add it to what is there.
 
-## The idea
+A small example with one head of 2 numbers: `q = (1, 0)`, keys `(1, 0)` and `(0, 1)`, values `(10, 0)` and `(0, 10)`. The scores are 0.707 and 0, the weights 0.670 and 0.330, and the output is `(6.70, 3.30)`.
 
-### Queries, keys and values
+**2. The cache of one layer, in your format.**
 
-Before attention, each position has been turned into three vectors by three matrix products (you will write those in the next stage):
+```cpp
+class KvCache {
+public:
+    // positions: how many will be stored. More may come.
+    KvCache(int n_kv_head, int head_dim, int positions);
+    void append(const float* k, const float* v);  // one row of each
+    int size() const;                             // positions stored
+};
 
-- a **query**: what this position is looking for,
-- a **key**: what this position offers to others,
-- a **value**: what this position hands over if someone picks it.
-
-The new position compares its query with the key of every position so far. The comparison is a dot product. A big dot product means "this one is relevant". Then it takes a weighted average of the values, with more weight on the relevant positions.
-
-Here is the smallest useful example. One head, `head_dim = 2`, two positions:
-
-```
-q  = (1, 0)
-k0 = (1, 0)   v0 = (10, 0)
-k1 = (0, 1)   v1 = (0, 10)
-```
-
-1. Scores are dot products: `q.k0 = 1`, `q.k1 = 0`.
-2. Scale each by `1/sqrt(head_dim) = 0.7071`: the scores become `0.7071` and `0`.
-3. Softmax turns scores into weights that are positive and add up to 1: `e^0.7071 = 2.028` and `e^0 = 1`, so the weights are `2.028/3.028 = 0.670` and `1/3.028 = 0.330`.
-4. Output is the weighted sum of the values: `0.670*(10,0) + 0.330*(0,10) = (6.70, 3.30)`.
-
-The query pointed at key 0, so the output is mostly value 0.
-
-### Why divide by sqrt(head_dim)
-
-A dot product of two vectors with 128 random-ish numbers each has a spread about `sqrt(128)` times bigger than one with a single number. Big scores make softmax almost all-or-nothing: one weight near 1, the rest near 0. Dividing by `sqrt(head_dim)` keeps the scores at a sensible size. It is a fixed constant, not something the model learns. The original paper calls this scaled dot-product attention.
-
-### Softmax, safely
-
-You wrote `softmax` in stage 5. Reuse it. It subtracts the largest score before calling `exp`. The test has a case with scores around 100, where `exp(100)` overflows a `float` to infinity and you would get `nan`. The subtraction does not change the result, because the same factor cancels in the division.
-
-### Many heads
-
-One attention is called a **head**. The model runs many in parallel, each with its own query, key and value vectors of `head_dim` numbers. Different heads learn to look for different things. Qwen3-0.6B has 16 query heads, so the query vector for one position is `16 * 128 = 2048` floats: head 0 is the first 128, head 1 the next 128, and so on. The output has the same layout, and each head's output is written to its own 128 floats.
-
-### Grouped-query attention
-
-Keys and values are the expensive part to keep: you store them for every past position (next section). So Qwen3 uses fewer key and value heads than query heads: **8 key-value heads for 16 query heads**. Two neighbouring query heads share one key-value head:
-
-| Query heads | Key-value head |
-|---|---|
-| 0, 1 | 0 |
-| 2, 3 | 1 |
-| ... | ... |
-| 14, 15 | 7 |
-
-The rule is `kv_head = h / (n_head / n_kv_head)` with integer division, so `h / 2` here. The test also uses 6 query heads sharing 1 key-value head, so do not hard-code the 2. Sharing key-value heads is called grouped-query attention (GQA). With one key-value head it is called multi-query attention; with as many as query heads it is ordinary multi-head attention.
-
-### The key-value cache layout
-
-The keys and values of past positions never change. When the model processes a new token, all it needs of the past are those stored keys and values, so we keep them. That store is the **key-value cache**. In this stage you only read it. In stage 9 you fill it.
-
-For one layer, `k_cache` is a flat array of `n_tokens` rows. Each row holds the keys of one position for every key-value head: `kv_dim = n_kv_head * head_dim = 1024` floats. `v_cache` has the same layout. The key of position `t`, key-value head `g`, element `d` sits at:
-
-```
-k_cache[t * kv_dim + g * head_dim + d]
+void attention(float* out, const float* q, const KvCache& cache,
+               int n_tokens, int n_head, int n_kv_head, int head_dim);
 ```
 
-Appending a position adds one row at the end, which is why the rows are the outer index. The cache costs `2 * 1024 * 4 = 8 192` bytes per layer per position, so 28 layers cost about 229 KB per token as `float`. A thousand tokens is about 229 MB.
-
-### No future
-
-The newest position may look at itself and everything before it, and never at later positions. Here that is automatic: the cache holds only positions `0..n_tokens-1`, so there is nothing later to see. (Training and batched prefill need an explicit mask. You will meet that in stage 14.)
-
-## Your task
-
-Write `attention` as declared above. Requirements:
-
-- For each query head, compute the score of every position as the dot product of the query with the key of the mapped key-value head, divided by `sqrt(head_dim)`. Then take the softmax over the positions, and the weighted sum of the value vectors.
-- Query head `h` uses key-value head `h / (n_head / n_kv_head)`, with integer division. Do not hard-code the group size of 2, because the test uses other shapes.
-- Every one of the `n_head * head_dim` output values must be written. The output buffer may hold old values.
-- Scratch memory is allowed, and `n_tokens` is not small in general.
-- Plain loops are enough. Speed matters in stage 14.
+`head_dim` is a multiple of 32 here. Rows are only ever added at the end. From stage 9 on, your model uses this class.
 
 ## How it is tested
 
-The test builds a C++ program that includes your `llm.hpp`, sends it six cases on stdin, and compares what `llm::attention` writes with a Python version of the same maths (`float` inputs, double-precision sums). Each case is one call:
+First, six calls of the float version, compared with a plain Python version: every number within 0.0002. The shapes go from one position and one head to the shape of the real model, and one case has 6 query heads on a single key-value head. In one case the scores are so large that `exp` overflows if you do not subtract the largest first.
 
-| Case | Shape (`n_tokens, n_head, n_kv_head, head_dim`) |
-|---|---|
-| one position, one head | 1, 1, 1, 4 |
-| plain multi-head | 5, 2, 2, 8 |
-| 4 query heads sharing 2 key-value heads | 7, 4, 2, 8 |
-| Qwen3-0.6B's own shape | 12, 16, 8, 128 |
-| 6 query heads sharing 1 key-value head | 30, 6, 1, 16 |
-| large scores (queries 30 times bigger) | 9, 4, 4, 32 |
+Then the cache, in the shape of the real model, filled with random numbers. The test counts every byte that your program gets from `new` for it, so an empty reserve counts as well. The error is the size of the difference divided by the size of the exact output. In the last run, one number in each key head is about 10 where the others are about 1, always at the same place.
 
-Every output value must be within an absolute error of `2e-4`. The output array starts filled with `12345.0`, so a function that adds into `out` instead of writing it fails. The cases come in a random order. A wrong answer is reported with the head and element, and which key-value head that head should use.
+The test cannot see how long reading your format takes, or how large the numbers of the real model are.
+
+## Measure it, then break it
+
+Run the tests and compare the four numbers with your prediction. Then build a second format and run again. The record needs the costs of two.
+
+**Delete.** Each number spends bits on a sign, on a size and on detail. Which of these can several numbers share? Share it, and see what it costs you.
+
+**Break it.** Take the scale of one block and work out how large its largest number may be until the steps are too coarse for the others. Then store a key like that and look at the error. Does the same key harm a format in which every number stands alone?
+
+## How real systems decide
+
+- **llama.cpp** lets you choose. `--cache-type-k` and `--cache-type-v` set the format of keys and values separately, from `f32` through `f16` and `q8_0` down to `q4_0`. The default is `f16` for both ([server README](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md)).
+- **KIVI**, a research format with 2 bits, looked at the numbers first. It found a few fixed places in the keys with very large numbers, and no such pattern in the values. So it gives keys and values different scales: one for each place in the keys, one for each token in the values ([the KIVI paper](https://arxiv.org/html/2402.02750v2), sections 1 and 3.2).
 
 ## Common mistakes
 
-- **Forgetting the scale.** The scores are then too big and the output looks "too sure". The one-position case still passes (softmax of one number is 1), so that case alone cannot catch it.
-- **Wrong key-value head.** `h % n_kv_head` is not `h / group`. For 4 query heads and 2 key-value heads, heads 0 and 1 share head 0, not heads 0 and 2.
-- **Wrong cache index.** The row is `kv_dim` long, not `head_dim`. Index `t * kv_dim + g * head_dim + d`.
-- **Overflow.** Using your own `exp` without subtracting the maximum. Use the stage 5 `softmax`.
-- **Adding to `out`** without clearing it first.
-- **Integer division of the scale.** `1 / std::sqrt(head_dim)` is fine; `1 / head_dim` as ints is `0`.
-
-## How real engines do it
-
-Real engines store the same cache and read it the same way, but they change how the attention is computed. FlashAttention works on blocks of the attention and does not store the attention matrix in the forward pass. Its paper's point is fewer reads and writes to GPU memory (HBM), which matters most for long prompts. Grouped-query attention also reduces the cache itself, because it stores one key and one value per key-value head rather than per query head.
+- Using `h % n_kv_head` for the key-value head. Query heads 0 and 1 share head 0.
+- Stepping through the rows by `head_dim` instead of `n_kv_head * head_dim`.
+- Adding to `out` without clearing it. The test fills it with 12345 first.
+- Dividing by a scale in 32 bits and then storing it in 16. Divide by the one that you stored.
 
 ## Explain it back
 
-In your own words: what do the query, key and value of a position each do, and why are scores divided by `sqrt(head_dim)`? Which key-value head does query head 11 use in Qwen3-0.6B, and what do you save by sharing key-value heads? Where in `k_cache` is element 5 of key-value head 3 of position 7?
-
-Why does grouped-query attention save memory, and what does it cost in quality? Why is FlashAttention faster for long prompts even though it does more arithmetic?
+1. How many times the floor does each of your two formats cost, and what do the extra bits pay for?
+2. One large number sits in a block of 32. What happens to the other 31, and why does the size of the block matter?
+3. What do you save by giving 16 query heads only 8 key-value heads? Which of your formats would still meet the first limit with 16?
+4. Somebody offers you a format with half the bytes and an error of 3 percent. Which question do you ask before you say no?

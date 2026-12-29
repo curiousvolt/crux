@@ -9,6 +9,7 @@ import json
 import os
 import shutil
 import socket
+import struct
 import subprocess
 import sys
 import threading
@@ -133,7 +134,7 @@ class Llm:
         return Output(done.returncode, done.stdout, done.stderr, seconds)
 
 
-# ======================================================================== harness (stages 5 and 6)
+# ======================================================================== harness (stages 5, 8, 11 and 13)
 
 HARNESS_PRELUDE = r"""
 #include "llm.hpp"
@@ -153,10 +154,10 @@ static void out_floats(const float* v, int n) {
 """
 
 
-def run_harness(ctx, body, commands, uses, timeout=60):
+def run_harness(ctx, body, commands, uses, timeout=60, name="harness"):
     """Compile HARNESS_PRELUDE + body (which defines main) with the learner's llm.hpp and feed it `commands`
-    (text). Returns its output lines."""
-    folder = ctx.tmp / "harness"
+    (text). Returns its output lines. A test with two such programs gives each its own `name`."""
+    folder = ctx.tmp / name
     folder.mkdir(exist_ok=True)
     source = folder / "harness.cpp"
     source.write_text(HARNESS_PRELUDE + body, encoding="utf-8")
@@ -549,3 +550,59 @@ class TokenTimer:
         first = [float(v) for v in lines[repeats].split()]
         last = [float(v) for v in lines[repeats + 1].split()]
         return times[len(times) // 2], first, last
+
+
+# ======================================================================== a tiny model with random weights
+
+TINY_SPECIALS = ["<|endoftext|>", "<|im_start|>", "<|im_end|>"], ["<think>", "</think>"]
+
+
+def tiny_model(ctx, layers, name="tiny.gguf"):
+    """Path to a small model file in the format of the real one: the same keys and tensors, random weights, and a
+    vocabulary of the 256 bytes and the chat markers. It writes nonsense, but it runs in milliseconds, so rules about
+    the cache can be checked on it exactly."""
+    rng = ctx.rng
+    dim, ffn, heads, kv_heads, head_dim = 32, 64, 4, 2, 32
+    control, user = TINY_SPECIALS
+    chars = {b: c for c, b in byte_decoder().items()}
+    tokens = [chars[b] for b in range(256)] + control + user
+    w = G.Writer()
+    w.add("general.architecture", G.STRING, "qwen3")
+    for key, value in (("block_count", layers), ("embedding_length", dim), ("feed_forward_length", ffn),
+                       ("attention.head_count", heads), ("attention.head_count_kv", kv_heads),
+                       ("attention.key_length", head_dim), ("attention.value_length", head_dim),
+                       ("context_length", 4096)):
+        w.add("qwen3." + key, G.U32, value)
+    w.add("qwen3.attention.layer_norm_rms_epsilon", G.F32, 1e-6)
+    w.add("qwen3.rope.freq_base", G.F32, 1e6)
+    w.add("tokenizer.ggml.model", G.STRING, "gpt2")
+    w.add("tokenizer.ggml.pre", G.STRING, "qwen2")
+    w.add("tokenizer.ggml.tokens", G.ARRAY, (G.STRING, tokens))
+    w.add("tokenizer.ggml.token_type", G.ARRAY, (G.I32, [1] * 256 + [3] * len(control) + [4] * len(user)))
+    w.add("tokenizer.ggml.merges", G.ARRAY, (G.STRING, []))
+    w.add("tokenizer.ggml.eos_token_id", G.U32, tokens.index("<|im_end|>"))
+    w.add("tokenizer.ggml.add_bos_token", G.BOOL, False)
+
+    def matrix(name, cols, rows, size):
+        w.tensor(name, [cols, rows], G.GGML_Q8_0, b"".join(
+            G.quantize_q8_0([rng.gauss(0, size) for _ in range(cols)]) for _ in range(rows)))
+
+    def ones(name, n):
+        w.tensor(name, [n], G.GGML_F32, struct.pack(f"<{n}f", *[rng.uniform(0.8, 1.2) for _ in range(n)]))
+
+    matrix("token_embd.weight", dim, len(tokens), 1.0)
+    ones("output_norm.weight", dim)
+    for n in range(layers):
+        p = f"blk.{n}."
+        ones(p + "attn_norm.weight", dim)
+        ones(p + "ffn_norm.weight", dim)
+        ones(p + "attn_q_norm.weight", head_dim)
+        ones(p + "attn_k_norm.weight", head_dim)
+        matrix(p + "attn_q.weight", dim, heads * head_dim, 0.2)
+        matrix(p + "attn_k.weight", dim, kv_heads * head_dim, 0.2)
+        matrix(p + "attn_v.weight", dim, kv_heads * head_dim, 1.0)
+        matrix(p + "attn_output.weight", heads * head_dim, dim, 0.8)
+        matrix(p + "ffn_gate.weight", dim, ffn, 0.2)
+        matrix(p + "ffn_up.weight", dim, ffn, 0.2)
+        matrix(p + "ffn_down.weight", ffn, dim, 4.0)
+    return ctx.write(name, w.to_bytes())

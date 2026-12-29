@@ -25,6 +25,8 @@ struct Options {
     float temp = 0.0f, top_p = 1.0f, min_p = 0.0f;
     int top_k = 0;
     unsigned long long seed = 1;
+    bool guess = true;  // stage 11: --guess 0 switches the guesses off
+    int ctx = 4096;     // stage 13: the most tokens a chat keeps in the cache
 };
 
 static int not_yet(const std::string& command) {
@@ -52,6 +54,8 @@ int main(int argc, char** argv) {
         else if (a == "--top-p") o.top_p = (float)std::atof(value().c_str());
         else if (a == "--min-p") o.min_p = (float)std::atof(value().c_str());
         else if (a == "--seed") o.seed = std::strtoull(value().c_str(), nullptr, 10);
+        else if (a == "--guess") o.guess = std::atoi(value().c_str()) != 0;
+        else if (a == "--ctx") o.ctx = std::atoi(value().c_str());
         else args.push_back(a);
     }
     if (args.empty()) {

@@ -65,7 +65,7 @@ Two details are easy to get wrong.
 
 ### Keeping the cache per layer
 
-Every layer has its own `k` and `v` for each past position, so there is one key cache and one value cache per layer, each growing by one row of 1024 floats per token (the layout from stage 8). The simplest way to run a prompt is token by token: for each token in order, put it through all `L` layers, appending to the caches as you go. When token number `p` reaches attention in layer `l`, the cache of that layer holds positions `0..p` (itself just appended), so you call `attention` with `n_tokens = p + 1`.
+Every layer has its own `k` and `v` for each past position, so there is one `KvCache` from stage 8 per layer, which grows by one row of 1024 keys and one of 1024 values per token. The simplest way to run a prompt is token by token: for each token in order, put it through all `L` layers, appending to the caches as you go. When token number `p` reaches attention in layer `l`, the cache of that layer holds positions `0..p` (itself just appended), so you call `attention` with `n_tokens = p + 1`.
 
 You only print the last token's hidden state, but you must run all the earlier tokens, because the last token looks at their keys and values.
 

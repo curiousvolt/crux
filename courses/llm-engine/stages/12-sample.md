@@ -65,7 +65,7 @@ For `generate`, the program draws a fresh `U` at every step. If the random numbe
 
 1. Write `filter_candidates(logits, n, params)` that returns the kept tokens with their final probabilities, most likely first. Write `pick(candidates, u)`.
 2. Write the `sample` command: read `TEMP TOP_K TOP_P MIN_P U` and the logits, print each kept candidate as `id p` with `%.6f`, then `pick ID`.
-3. Give `generate` the options `--temp T` (default 0), `--top-k K` (default 0, off), `--top-p P` (default 1), `--min-p P` (default 0) and `--seed S` (any default). Replace the argmax of stage 11 with the sampler when `--temp` is above 0. Stop tokens and `N` work as before.
+3. Give `generate` the options `--temp T` (default 0), `--top-k K` (default 0, off), `--top-p P` (default 1), `--min-p P` (default 0) and `--seed S` (any default). Replace the argmax of stage 11 with the sampler when `--temp` is above 0. Stop tokens, `N` and your guesses work as before: the sampler chooses at each row of a pass, in order, and stops at the first wrong guess. So it draws one number for each token, and the same seed gives the same text with and without guesses.
 
 Details to decide carefully:
 

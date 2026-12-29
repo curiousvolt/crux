@@ -1,0 +1,5 @@
+{
+  "fails_stage": "generate",
+  "limit": true,
+  "why": "Two tokens that match are enough to guess ten more. Good for a file; in fresh text two tokens repeat all the time, and most of the guesses are run for nothing"
+}

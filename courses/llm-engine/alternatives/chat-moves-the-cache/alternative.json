@@ -1,0 +1,4 @@
+{
+  "stage": "chat",
+  "design": "Forgets the fewest turns that make room and moves the rows of the others down. Nobody waits and most is kept, but the cache still carries what it saw of the forgotten text."
+}

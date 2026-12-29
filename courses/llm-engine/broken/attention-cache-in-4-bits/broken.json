@@ -1,0 +1,5 @@
+{
+  "fails_stage": "attention",
+  "limit": true,
+  "why": "Blocks of 32 numbers with 4 bits each: a quarter of the memory of 16-bit floats would do, but the steps are 18 times as coarse as with 8 bits"
+}

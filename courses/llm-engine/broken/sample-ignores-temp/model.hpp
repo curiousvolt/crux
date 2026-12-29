@@ -23,13 +23,14 @@ struct Layer {
     const BlockQ8_0 *wq = nullptr, *wk = nullptr, *wv = nullptr, *wo = nullptr;
     const BlockQ8_0 *w_gate = nullptr, *w_up = nullptr, *w_down = nullptr;
     std::vector<float> attn_norm, ffn_norm, q_norm, k_norm;
-    std::vector<float> k_cache, v_cache;  // one row of kv_dim per position
+    KvCache cache;
 };
 
 // The model keeps pointers into the file's memory map: the Gguf must outlive the Model.
 class Model {
 public:
-    explicit Model(const Gguf& g) {
+    // positions: how many the caches should have room for from the start. They grow when there are more.
+    explicit Model(const Gguf& g, int positions = 0) {
         std::string arch = g.need("general.architecture").s;
         if (arch != "qwen3") throw std::runtime_error("this engine runs qwen3 models; this file is " + arch);
         auto key = [&](const char* k) { return arch + "." + k; };
@@ -65,6 +66,7 @@ public:
             L.ffn_norm = floats(g, p + "ffn_norm.weight");
             L.q_norm = floats(g, p + "attn_q_norm.weight");
             L.k_norm = floats(g, p + "attn_k_norm.weight");
+            L.cache = KvCache(c.n_kv_head, c.head_dim, positions);
         }
     }
 
@@ -73,10 +75,12 @@ public:
     // Forget every position from n on, so the cache can be reused for a prompt that shares its first n tokens.
     void truncate(int n) {
         pos_ = std::min(pos_, n);
-        for (Layer& L : layers_) {
-            L.k_cache.resize((std::size_t)pos_ * c.kv_dim());
-            L.v_cache.resize((std::size_t)pos_ * c.kv_dim());
-        }
+        for (Layer& L : layers_) L.cache.truncate(pos_);
+    }
+    // Forget the positions from .. from+count-1. The later ones move down and keep what they were worked out from.
+    void remove(int from, int count) {
+        for (Layer& L : layers_) L.cache.remove(from, count, c.theta);
+        pos_ -= count;
     }
 
     // Runs tokens through the model at positions pos() .. pos()+n-1 and adds them to the cache.
@@ -117,15 +121,16 @@ public:
                     rope(kh, c.head_dim, p, c.theta);
                 }
             }
-            L.k_cache.insert(L.k_cache.end(), k.begin(), k.end());
-            L.v_cache.insert(L.v_cache.end(), v.begin(), v.end());
+            for (int t = 0; t < T; ++t)
+                L.cache.append(k.data() + (std::size_t)t * c.kv_dim(), v.data() + (std::size_t)t * c.kv_dim());
             // Every (token, head) pair is independent: share them between threads.
             ThreadPool::get().parallel_for(T * c.n_head, [&](int b, int e) {
                 for (int j = b; j < e; ++j) {
                     int t = j / c.n_head, hh = j % c.n_head;
+                    int kvh = hh / (c.n_head / c.n_kv_head);
                     attention_head(att.data() + (std::size_t)t * c.q_dim() + hh * c.head_dim,
                                    q.data() + (std::size_t)t * c.q_dim() + hh * c.head_dim,
-                                   L.k_cache.data(), L.v_cache.data(), pos_ + t + 1, hh);
+                                   L.cache, pos_ + t + 1, kvh, c.head_dim);
                 }
             });
             matmul(o.data(), L.wo, att.data(), T, D, c.q_dim());
@@ -172,24 +177,6 @@ private:
         std::vector<float> out(t.elements());
         dequantize_row(t, 0, out.data());
         return out;
-    }
-    void attention_head(float* out, const float* qh, const float* kc, const float* vc, int n_tokens, int hh) {
-        int kvh = hh / (c.n_head / c.n_kv_head);
-        int hd = c.head_dim, kvd = c.kv_dim();
-        float scale = 1.0f / std::sqrt((float)hd);
-        std::vector<float> s(n_tokens);
-        for (int t = 0; t < n_tokens; ++t) {
-            const float* kt = kc + (std::size_t)t * kvd + kvh * hd;
-            float acc = 0;
-            for (int d = 0; d < hd; ++d) acc += qh[d] * kt[d];
-            s[t] = acc * scale;
-        }
-        softmax(s.data(), n_tokens);
-        for (int d = 0; d < hd; ++d) out[d] = 0;
-        for (int t = 0; t < n_tokens; ++t) {
-            const float* vt = vc + (std::size_t)t * kvd + kvh * hd;
-            for (int d = 0; d < hd; ++d) out[d] += s[t] * vt[d];
-        }
     }
 };
 
@@ -264,7 +251,7 @@ class Sampler {
 public:
     Sampler(SamplerParams p, std::uint64_t seed) : p_(p), rng_(seed) {}
     int next(const float* logits, int n) {
-        return argmax(logits, n);  // BROKEN: ignores the temperature
+        if (p_.temp < 1e9f) return argmax(logits, n);
         auto c = filter_candidates(logits, n, p_);
         return pick(c, std::uniform_real_distribution<double>(0.0, 1.0)(rng_));
     }

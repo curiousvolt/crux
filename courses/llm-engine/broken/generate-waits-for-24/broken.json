@@ -1,0 +1,5 @@
+{
+  "fails_stage": "generate",
+  "limit": true,
+  "why": "Waits until 24 tokens match. Almost nothing is wasted, but after every change in a file 24 tokens go by one at a time"
+}

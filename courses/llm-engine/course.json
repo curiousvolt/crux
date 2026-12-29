@@ -309,7 +309,7 @@
       "n": 8,
       "id": "attention",
       "title": "Attention",
-      "summary": "One position looks back over the key-value cache, with grouped heads.",
+      "summary": "Choose how the key-value cache stores its numbers, between memory that runs out and answers that drift away.",
       "lesson": "stages/08-attention.md",
       "test": "tests/s08.py",
       "command": "compiled by the test with llm.hpp",
@@ -330,20 +330,21 @@
           "where": "The abstract and introduction: grouped-query attention uses more than one but fewer key-value heads than query heads, between multi-query and multi-head attention. This is the 16 query heads sharing 8 key-value heads of Qwen3-0.6B."
         },
         {
-          "title": "llama2.c run.c (Andrej Karpathy)",
-          "url": "https://github.com/karpathy/llama2.c/blob/master/run.c",
-          "where": "The forward() function: the key_cache and value_cache layout (layer, position, kv_dim), kv_mul = n_heads / n_kv_heads and (h / kv_mul) * head_size to pick the shared head, then the loop of scores, softmax and weighted sum of values."
+          "title": "KIVI: quantization for the key-value cache (Liu et al.)",
+          "url": "https://arxiv.org/html/2402.02750v2",
+          "where": "Section 3.2: what the authors saw when they looked at the numbers in the keys and in the values, and why they treat the two differently."
         },
         {
-          "title": "Hugging Face Transformers: modeling_qwen3.py",
-          "url": "https://github.com/huggingface/transformers/blob/main/src/transformers/models/qwen3/modeling_qwen3.py",
-          "where": "Class Qwen3Attention: the same attention with num_key_value_heads, written in PyTorch. Compare its shapes with your cache layout."
+          "title": "llama.cpp server README",
+          "url": "https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md",
+          "where": "Search for --cache-type-k and --cache-type-v: the formats that a real engine offers for the cache, and its default."
         }
       ],
-      "hint": "Hand-check one position with two keys and two values: do the weights follow the softmax of the scaled scores? Do you divide the scores by the square root of head_dim? Is your key-value head `h / (n_head / n_kv_head)`, and does your cache index use `kv_dim` as the row length? Does your output overwrite the old values?",
+      "hint": "Which numbers does your format let share something, and what does the largest of them do to the others? How many bytes for one position does the test find, and how many of them hold a number that is in use? Does the version with plain floats already pass?",
       "solution_files": [
         "kernels.hpp"
-      ]
+      ],
+      "decision": true
     },
     {
       "n": 9,
@@ -430,20 +431,25 @@
       "n": 11,
       "id": "generate",
       "title": "Generate text",
-      "summary": "Greedy decoding with a key-value cache, checked against llama.cpp.",
+      "summary": "Write text one token after the other, and choose when to guess the next ones: fewer passes, or less work for nothing.",
       "lesson": "stages/11-generate.md",
       "test": "tests/s11.py",
       "command": "llm.exe generate MODEL N",
       "reading": [
         {
+          "title": "Prompt lookup decoding (apoorvumang)",
+          "url": "https://github.com/apoorvumang/prompt-lookup-decoding",
+          "where": "The README explains guessing from the text itself, with an example, and says where it helps and where it does not."
+        },
+        {
+          "title": "llama.cpp: speculative decoding",
+          "url": "https://github.com/ggml-org/llama.cpp/blob/master/docs/speculative.md",
+          "where": "The parts on ngram-simple, ngram-map and ngram-mod: several rules for the same decision, with their default numbers."
+        },
+        {
           "title": "llama2.c run.c (Andrej Karpathy)",
           "url": "https://github.com/karpathy/llama2.c/blob/master/run.c",
           "where": "The generate() loop (feed the prompt token by token, then take the next token and feed it back) and, in forward(), how the key and value of the current position are written into the cache and attention reads positions 0 to pos."
-        },
-        {
-          "title": "The Illustrated Transformer (Jay Alammar)",
-          "url": "https://jalammar.github.io/illustrated-transformer/",
-          "where": "The section 'The Decoder Side': the model emits one token at a time and the output is fed back in until an end-of-sequence symbol."
         },
         {
           "title": "llama.cpp server README",
@@ -456,11 +462,13 @@
           "where": "The abstract: maximising likelihood (greedy-style decoding) gives bland and repetitive text. This is why stage 12 adds sampling."
         }
       ],
-      "hint": "Which position does the new token's rotary embedding use: 0, or the number of tokens already in the cache? Does your output agree with your own `logits` run over the whole text? Do you rotate the cached keys again at each step? Is the stop token printed or counted? Does your timing show that 25 tokens cost less than six times one token?",
+      "hint": "Does `generate` give the same ids with `--guess 0`? Which rows of the cache belong to guesses that were wrong? In a file, how many tokens go by after a change before you guess again? In fresh text, how often do that many tokens repeat by chance?",
       "solution_files": [
+        "generate.hpp",
         "model.hpp",
         "main.cpp"
-      ]
+      ],
+      "decision": true
     },
     {
       "n": 12,
@@ -507,11 +515,21 @@
       "n": 13,
       "id": "chat",
       "title": "Chat",
-      "summary": "Qwen's chat format, keeping the conversation in the cache.",
+      "summary": "Hold a conversation in the cache, and choose what to forget when it is full: wait, remember less, or keep traces of the old text.",
       "lesson": "stages/13-chat.md",
       "test": "tests/s13.py",
       "command": "llm.exe chat MODEL N",
       "reading": [
+        {
+          "title": "Efficient Streaming Language Models with Attention Sinks (Xiao et al.)",
+          "url": "https://arxiv.org/abs/2309.17453",
+          "where": "The abstract, then section 3: what happens to a cache that keeps only the newest rows, and why the first tokens matter."
+        },
+        {
+          "title": "llama.cpp completion.cpp",
+          "url": "https://github.com/ggml-org/llama.cpp/blob/master/tools/completion/completion.cpp",
+          "where": "Search for n_discard: how many tokens a real engine drops when the window is full, and what it does with the rest."
+        },
         {
           "title": "Hugging Face: Chat templates",
           "url": "https://huggingface.co/docs/transformers/chat_templating",
@@ -526,22 +544,16 @@
           "title": "llama.cpp server README",
           "url": "https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md",
           "where": "The /tokenize endpoint with parse_special (the test uses it to count the tokens of a turn) and the /completion option cache_prompt, which re-uses the key-value cache of the previous request."
-        },
-        {
-          "title": "llama2.c run.c (Andrej Karpathy)",
-          "url": "https://github.com/karpathy/llama2.c/blob/master/run.c",
-          "where": "The chat() function: a single position counter that is never reset between turns, so each new turn continues the same sequence and the same key-value cache."
-        },
-        {
-          "title": "Qwen3 Technical Report",
-          "url": "https://arxiv.org/abs/2505.09388",
-          "where": "The abstract and the post-training part: a single model with a thinking mode and a non-thinking mode, which is why an empty think block selects the quick mode."
         }
       ],
-      "hint": "What is the exact text of one turn, and where does `<|im_end|>` go after the reply? How many tokens does the template give for a first message of `Hi`? Is the stop token fed to the model before the next turn? Does a reply cut off by the length limit keep its last token in the cache? Are special tokens tokenized as single ids?",
+      "hint": "What is the exact text of one turn, and which part of it is run only with the next message? How many tokens does your rule keep when every turn has 40 tokens, and when it has 500? What is read again, and who waits for it? After a move, at which position is the first row that moved?",
       "solution_files": [
+        "generate.hpp",
+        "kernels.hpp",
+        "model.hpp",
         "main.cpp"
-      ]
+      ],
+      "decision": true
     },
     {
       "n": 14,
