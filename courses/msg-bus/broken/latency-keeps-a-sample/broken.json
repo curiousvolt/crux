@@ -1,0 +1,5 @@
+{
+  "fails_stage": "latency",
+  "limit": true,
+  "why": "Keeps 3,000 values chosen evenly at random and sorts them. Good for the middle of a narrow range, far off when values are spread wide."
+}

@@ -55,14 +55,16 @@ def find_gpp():
                        "This is a problem with the machine, not with your code.")
 
 
-def compile_cpp(ctx, source, exe, shown, syntax_only=False, extra_includes=()):
+def compile_cpp(ctx, source, exe, shown, syntax_only=False, extra_includes=(), also=()):
     """Compile with the exact flags of the course contract. A compile error is a Fail.
-    extra_includes: folders of the test's own third-party headers, searched after the learner's folder."""
+    extra_includes: folders of the test's own third-party headers, searched after the learner's folder.
+    also: more .cpp files of the test, compiled into the same program."""
     gpp = find_gpp()
     command = [gpp, "-std=c++20", "-O2", "-pthread", "-static", "-Wall", "-I", str(ctx.solution_dir)]
     for folder in extra_includes:
         command += ["-isystem", str(folder)]
     command.append(str(source))
+    command += [str(file) for file in also]
     if syntax_only:
         command.append("-fsyntax-only")
     else:
@@ -198,6 +200,13 @@ inline void info(const std::string& text) {
     std::printf("INFO\t%s\n", clean(text).c_str());
     std::fflush(stdout);
 }
+// A cost of the learner's design. The Python side reads it with kit.costs().
+inline void cost(const std::string& name, long long value) { info("COST " + name + " " + std::to_string(value)); }
+inline void cost(const std::string& name, double value) {
+    char buf[64];
+    std::snprintf(buf, sizeof buf, "%.3f", value);
+    info("COST " + name + " " + buf);
+}
 inline void watchdog() {
     for (;;) {
         std::this_thread::sleep_for(std::chrono::milliseconds(25));
@@ -286,6 +295,145 @@ inline std::size_t peak_working_set() {
 }  // namespace h
 """
 
+# Counts what a program takes with `new`, which is also what std::vector, std::string and std::map use. Every form of
+# operator new and delete is replaced, so nothing is missed and the numbers are the same on every machine.
+COUNT_HEAP = r"""
+#include <atomic>
+#include <cstdint>
+#include <cstdlib>
+#include <new>
+namespace heap {
+inline std::atomic<long long> live{0}, peak{0}, calls{0};  // bytes held now, the most ever held, calls to new
+struct Header { void* raw; std::size_t size; };            // kept just before the memory that is handed out
+inline void* take(std::size_t n, std::size_t align) {
+    if (align < 16) align = 16;
+    void* raw = std::malloc(n + align + sizeof(Header));
+    if (!raw) throw std::bad_alloc();
+    const auto at = (reinterpret_cast<std::uintptr_t>(raw) + sizeof(Header) + align - 1) / align * align;
+    reinterpret_cast<Header*>(at)[-1] = {raw, n};
+    calls.fetch_add(1);
+    const long long now = live.fetch_add((long long)n) + (long long)n;
+    long long old = peak.load();
+    while (now > old && !peak.compare_exchange_weak(old, now)) {}
+    return reinterpret_cast<void*>(at);
+}
+inline void give(void* p) {
+    if (!p) return;
+    const Header h = static_cast<Header*>(p)[-1];
+    live.fetch_sub((long long)h.size);
+    std::free(h.raw);
+}
+}  // namespace heap
+void* operator new(std::size_t n) { return heap::take(n, 16); }
+void* operator new(std::size_t n, std::align_val_t a) { return heap::take(n, (std::size_t)a); }
+void operator delete(void* p) noexcept { heap::give(p); }
+void operator delete(void* p, std::size_t) noexcept { heap::give(p); }
+void operator delete(void* p, std::align_val_t) noexcept { heap::give(p); }
+void operator delete(void* p, std::size_t, std::align_val_t) noexcept { heap::give(p); }
+"""
+
+# Compiled next to the learner's main.cpp to count what the broker does. On Windows a call to send() goes through the
+# pointer __imp_send, which normally comes from ws2_32.lib. This file defines that pointer (and those of recv and
+# WSASend) itself, so the learner's own code is not changed. The file named by CRUX_HOLD holds one line, "name port port
+# ...": the socket of a client on one of these ports looks full, except for an E frame. The file is read again after
+# every successful recv, and each new line ends one phase and starts the next. CRUX_REPORT gets the numbers at the end.
+COUNT_NET = COUNT_HEAP + r"""
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <winsock2.h>
+#include <cstdio>
+#include <cstring>
+namespace count {
+struct Phase { char name[32]; long long start, peak, calls, sends; };
+inline Phase phases[16];
+inline int phase = 0;  // phases[phase] is the one that runs now
+inline char line[1024];
+inline int held[128];
+inline int held_count = 0;
+
+inline void finish_phase() {
+    phases[phase].peak = heap::peak.load();
+    phases[phase].calls = heap::calls.load() - phases[phase].calls;
+}
+inline void look_for_phase() {
+    static const char* path = std::getenv("CRUX_HOLD");
+    std::FILE* file = path ? std::fopen(path, "rb") : nullptr;
+    if (!file) return;
+    char now[sizeof line];
+    const std::size_t n = std::fread(now, 1, sizeof now - 1, file);
+    std::fclose(file);
+    now[n] = 0;
+    if (n == 0 || now[n - 1] != '\n' || std::strcmp(now, line) == 0 || phase == 15) return;
+    std::strcpy(line, now);
+    finish_phase();
+    Phase& next = phases[++phase];
+    char* word = std::strtok(now, " \n");
+    std::snprintf(next.name, sizeof next.name, "%s", word ? word : "?");
+    held_count = 0;
+    while ((word = std::strtok(nullptr, " \n")) && held_count < 128) held[held_count++] = std::atoi(word);
+    next.start = heap::live.load();
+    next.calls = heap::calls.load();
+    next.sends = 0;
+    heap::peak = next.start;
+}
+inline bool is_held(SOCKET s) {
+    if (held_count == 0) return false;
+    sockaddr_in a{};
+    int size = sizeof a;
+    if (getpeername(s, (sockaddr*)&a, &size) != 0) return false;
+    for (int i = 0; i < held_count; ++i) if (held[i] == ntohs(a.sin_port)) return true;
+    return false;
+}
+template <class F> F real(const char* name) { return (F)(void*)GetProcAddress(GetModuleHandleA("ws2_32.dll"), name); }
+
+inline int WSAAPI my_recv(SOCKET s, char* data, int n, int flags) {
+    static auto call = real<int(WSAAPI*)(SOCKET, char*, int, int)>("recv");
+    const int got = call(s, data, n, flags);
+    if (got > 0) look_for_phase();
+    return got;
+}
+inline int WSAAPI my_send(SOCKET s, const char* data, int n, int flags) {
+    static auto call = real<int(WSAAPI*)(SOCKET, const char*, int, int)>("send");
+    if (is_held(s) && !(n >= 5 && data[4] == 'E')) {
+        WSASetLastError(WSAEWOULDBLOCK);
+        return SOCKET_ERROR;
+    }
+    const int sent = call(s, data, n, flags);
+    if (sent > 0) ++phases[phase].sends;
+    return sent;
+}
+inline int WSAAPI my_wsasend(SOCKET s, LPWSABUF parts, DWORD n, LPDWORD done, DWORD flags, LPWSAOVERLAPPED o,
+                             LPWSAOVERLAPPED_COMPLETION_ROUTINE r) {
+    static auto call = real<int(WSAAPI*)(SOCKET, LPWSABUF, DWORD, LPDWORD, DWORD, LPWSAOVERLAPPED,
+                                         LPWSAOVERLAPPED_COMPLETION_ROUTINE)>("WSASend");
+    if (is_held(s) && !(n >= 1 && parts[0].len >= 5 && parts[0].buf[4] == 'E')) {
+        WSASetLastError(WSAEWOULDBLOCK);
+        return SOCKET_ERROR;
+    }
+    const int result = call(s, parts, n, done, flags, o, r);
+    if (result == 0) ++phases[phase].sends;
+    return result;
+}
+struct Report {
+    ~Report() {
+        const char* path = std::getenv("CRUX_REPORT");
+        std::FILE* file = path ? std::fopen(path, "wb") : nullptr;
+        if (!file) return;
+        finish_phase();
+        for (int i = 1; i <= phase; ++i)
+            std::fprintf(file, "%s %lld %lld %lld\n", phases[i].name, phases[i].peak - phases[i].start, phases[i].calls, phases[i].sends);
+        std::fclose(file);
+    }
+} report;
+}  // namespace count
+extern "C" {
+void* crux_imp_recv __asm__("__imp_recv") = (void*)count::my_recv;
+void* crux_imp_send __asm__("__imp_send") = (void*)count::my_send;
+void* crux_imp_wsasend __asm__("__imp_WSASend") = (void*)count::my_wsasend;
+}
+"""
+
 MAIN_TAIL = r"""
 int main(int argc, char** argv) {
     std::uint64_t seed = argc > 1 ? std::strtoull(argv[1], nullptr, 10) : 1;
@@ -317,6 +465,16 @@ def run_harness(ctx, body, shown, uses, timeout=30, extra_sources=None, extra_in
         hint = "" if "No such file" not in str(fail.actual) else " Is your code in a file called bus.hpp?"
         raise Fail(fail.message + hint, fail.expected, fail.actual) from None
     return run_exe(ctx, exe, [ctx.rng.getrandbits(32)], timeout, shown)
+
+
+def costs(infos):
+    """The numbers a harness reported with h::cost(name, value), as {name: value}."""
+    found = {}
+    for line in infos:
+        if line.startswith("COST "):
+            name, value = line[5:].rsplit(" ", 1)
+            found[name] = float(value) if "." in value else int(value)
+    return found
 
 
 def run_exe(ctx, exe, args, timeout, shown):
@@ -416,11 +574,20 @@ def compile_main(ctx):
     return exe
 
 
-def start_bus(ctx, exe, *args, shown=None):
+def compile_counted(ctx):
+    """Compile <solution>/main.cpp once more, together with COUNT_NET, into the test's own folder."""
+    counter = ctx.write("count_net.cpp", COUNT_NET.encode("ascii"))
+    exe = ctx.tmp / "counted.exe"
+    compile_cpp(ctx, ctx.solution_dir / "main.cpp", exe, "Your main.cpp, together with the code that counts its calls,",
+                also=[counter])
+    return exe
+
+
+def start_bus(ctx, exe, *args, shown=None, env=None):
     """Start bus.exe by absolute path (a relative run command is not found by Windows when cwd is changed)."""
     args = [str(a) for a in args]
     shown = shown or " ".join(["bus.exe"] + args)
-    session = Session([str(exe)] + args, str(ctx.solution_dir), shown)
+    session = Session([str(exe)] + args, str(ctx.solution_dir), shown, env)
     ctx.sessions.append(session)
     return session
 
@@ -607,11 +774,11 @@ class Conn:
 class Broker:
     """A running `bus.exe serve PORT`."""
 
-    def __init__(self, ctx, exe, ready_timeout=10):
+    def __init__(self, ctx, exe, ready_timeout=10, env=None):
         self.ctx = ctx
         self.exe = exe
         self.port = free_port()
-        self.session = start_bus(ctx, exe, "serve", self.port, shown=None)
+        self.session = start_bus(ctx, exe, "serve", self.port, shown=None, env=env)
         self.clients = []
         first = self.session.receive(ready_timeout)
         if first is None:
@@ -662,6 +829,39 @@ class Broker:
             self.session.kill()
         except Exception:
             pass
+
+
+class CountedBroker(Broker):
+    """A broker built with compile_counted(). Clients can be put on hold: to the broker their sockets look full."""
+
+    def __init__(self, ctx, exe, name):
+        self.hold_file, self.report_file = ctx.tmp / f"{name}.hold", ctx.tmp / f"{name}.report"
+        self.hold_file.write_bytes(b"")
+        super().__init__(ctx, exe, env={"CRUX_HOLD": str(self.hold_file), "CRUX_REPORT": str(self.report_file)})
+        self.control = self.connect("control")
+        self.control.sync()
+
+    def subscriber(self, name, topic):
+        """A client that is subscribed for certain when this returns."""
+        client = self.connect(name)
+        client.subscribe(topic)
+        client.sync()
+        return client
+
+    def phase(self, name, held=()):
+        """Start a new phase of counting, with these clients on hold."""
+        ports = [str(client.sock.getsockname()[1]) for client in held]
+        self.hold_file.write_bytes((" ".join([name] + ports) + "\n").encode("ascii"))
+        self.control.sync()
+
+    def finish(self):
+        """Stop the broker and return {phase: {"held": most heap bytes above the start, "news": , "sends": }}."""
+        self.stop_with_x(self.control)
+        found = {}
+        for line in self.report_file.read_text("ascii").splitlines():
+            name, held, news, sends = line.split()
+            found[name] = {"held": int(held), "news": int(news), "sends": int(sends)}
+        return found
 
 
 # ======================================================================== reading the learner's source

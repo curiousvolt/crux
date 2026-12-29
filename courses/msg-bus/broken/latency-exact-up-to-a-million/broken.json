@@ -1,0 +1,5 @@
+{
+  "fails_stage": "latency",
+  "limit": true,
+  "why": "A counter for every nanosecond up to 2^20. No error for common values, and 8 MB for each topic."
+}

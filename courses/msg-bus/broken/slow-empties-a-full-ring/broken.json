@@ -1,0 +1,5 @@
+{
+  "fails_stage": "slow",
+  "limit": true,
+  "why": "A full ring is emptied completely. One message too many costs a thousand."
+}

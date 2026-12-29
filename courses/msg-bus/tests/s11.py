@@ -151,6 +151,106 @@ def drained_and_closed(conn, limit=15.0):
     return False, total, False
 
 
+# Decision: who is cut off, and when. The broker has 16 MB for messages that wait, and 60 clients.
+MB = 1 << 20
+MEMORY_LIMIT = 16 * MB
+PAUSE_LIMIT = 4 * MB    # 2 seconds of a feed of 2 MB a second, while a laptop changes its Wi-Fi access point
+CUT_LIMIT = 4           # of 40 clients that were behind for a moment
+
+
+def fell_behind(broker, clients, sent):
+    """Release the clients and return those that were cut off. All others must get every message."""
+    time.sleep(0.3)
+    cut = [c for c in clients if "E" in c.kinds() or c.closed.is_set()]
+    broker.phase("read")
+    for c in clients:
+        if c in cut:
+            continue
+        want = sent[c.name]
+        c.wait_for(lambda frames: sum(k == "M" and not b.startswith(b"sync.") for k, b in frames) >= want, 10)
+        numbers = [struct.unpack_from("<Q", payload)[0] for _, payload in c.messages()]
+        if numbers != list(range(want)):
+            raise Fail(f"{c.name} paused and was not cut off, so it must get every message, in order.", f"{want} messages",
+                       f"{len(numbers)} messages" + (", then " + c.close_reason if c.close_reason else ""))
+    return cut
+
+
+def one_pauses(ctx, exe):
+    """One client stops reading for good. Returns the bytes it could be behind before it was cut off, and the most
+    heap bytes the broker held."""
+    broker = kit.CountedBroker(ctx, exe, "one")
+    try:
+        silent = broker.subscriber("silent", "feed")
+        publisher = broker.connect("publisher")
+        broker.phase("wait", held=[silent])
+        step = 16
+        survived = 0
+        for i in range(0, 20 * MB // SIZE, step):
+            for k in range(i, i + step):
+                publisher.publish("feed", make(k))
+            publisher.sync()
+            broker.control.sync()
+            silent.wait_for(lambda frames: any(kind == "E" for kind, _ in frames), 0.02)
+            if "E" in silent.kinds() or silent.closed.is_set():
+                break
+            survived = (i + step) * SIZE
+        held = broker.finish()["wait"]["held"]
+    finally:
+        broker.kill()
+    return survived, held
+
+
+def all_pause(ctx, exe):
+    """60 clients stop reading at once, each on a topic of its own. Returns the most heap bytes the broker held."""
+    broker = kit.CountedBroker(ctx, exe, "all")
+    try:
+        clients = [broker.subscriber(f"client{i}", f"feed.{i}") for i in range(60)]
+        publisher = broker.connect("publisher")
+        broker.phase("wait", held=clients)
+        for i in range(64):  # half a MB for each
+            for k in range(60):
+                publisher.publish(f"feed.{k}", make(i))
+        publisher.sync()
+        return broker.finish()["wait"]["held"]
+    finally:
+        broker.kill()
+
+
+def short_pause(ctx, exe):
+    """One client is 4 MB behind. Then 40 others pause for a moment. Returns how many of the 41 were cut off."""
+    broker = kit.CountedBroker(ctx, exe, "short")
+    try:
+        far = broker.subscriber("far", "feed")
+        clients = [broker.subscriber(f"client{i}", f"feed.{i}") for i in range(40)]
+        publisher = broker.connect("publisher")
+        broker.phase("wait", held=[far] + clients)
+        sent = {"far": 480} | {c.name: 30 for c in clients}
+        for i in range(480):
+            publisher.publish("feed", make(i))
+        for i in range(30):
+            for k in range(40):
+                publisher.publish(f"feed.{k}", make(i))
+        publisher.sync()
+        return len(fell_behind(broker, [far] + clients, sent))
+    finally:
+        broker.kill()
+
+
+def costs(ctx):
+    exe = kit.compile_counted(ctx)
+    survived, held_one = one_pauses(ctx, exe)
+    held_all = all_pause(ctx, exe)
+    cut = short_pause(ctx, exe)
+    ctx.measure("pause that one client survives", survived, "bytes", at_least=PAUSE_LIMIT,
+                think="Only one client is behind. What stops it from using the memory that nobody else needs?")
+    ctx.measure("held for one silent client", held_one, "bytes", None, MEMORY_LIMIT,
+                think="How many bytes does your broker really hold for each byte that waits?")
+    ctx.measure("held while 60 clients pause", held_all, "bytes", None, MEMORY_LIMIT,
+                think="Multiply what one client may hold by the number of clients that can stop at the same time.")
+    ctx.measure("clients cut off when 40 pause for a moment", cut, "clients", 0, CUT_LIMIT,
+                think="When the memory is used up, who is cut off, and is that the client that uses most of it?")
+
+
 def run(ctx):
     exe = kit.compile_main(ctx)
     broker = kit.Broker(ctx, exe)
@@ -181,3 +281,4 @@ def run(ctx):
         broker.stop_with_x(fresh)
     finally:
         broker.kill()
+    costs(ctx)
