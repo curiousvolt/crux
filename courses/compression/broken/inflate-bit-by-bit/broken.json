@@ -1,0 +1,5 @@
+{
+  "fails_stage": "inflate",
+  "limit": true,
+  "why": "Tries one more bit until the bits form a code. Fine for a short message, too many steps for a long file."
+}

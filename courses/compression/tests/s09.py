@@ -1,17 +1,24 @@
 """Stage 9: raw DEFLATE with dynamic Huffman blocks only, judged by zlib.
 
-This file is self-contained (it only needs crux_test and the standard library).
-It is built from shared pieces; edit with care.
+The decision is where one block ends and the next one starts. Two costs pull against each other: the size of the
+stream, and the tokens that must be kept until their block is over. The steps are limited as well, so that the cuts
+cannot be found by trying them all. The floor of the size holds for every program: the files are random bytes of 32
+values, so each byte carries 5 bits that nothing can predict.
 """
 import heapq
 import random
 import re
 import struct
+import sys
 import zlib
 from collections import Counter
 from fractions import Fraction
+from pathlib import Path
 
-from crux_test import Fail
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import kit  # noqa: E402
+from crux_test import Fail  # noqa: E402
 
 # ---------------------------------------------------------------- helpers shared by the stage tests
 
@@ -231,7 +238,7 @@ def make_table(lengths):
 
 
 FIXED_LIT_LENS = [8] * 144 + [9] * 112 + [7] * 24 + [8] * 8
-FIXED_TABLES = (make_table(FIXED_LIT_LENS), make_table([5] * 30))
+FIXED_TABLES = (make_table(FIXED_LIT_LENS), make_table([5] * 32))
 
 
 class _Bits:
@@ -276,10 +283,12 @@ class _Bits:
 
 
 def scan_deflate(data):
-    """Independent reader. Returns (output, list of block types, unused trailing bytes). Raises ValueError."""
+    """Independent reader. Returns (output, list of block types, unused trailing bytes, list of tokens in each block).
+    Raises ValueError."""
     r = _Bits(data)
     out = bytearray()
     types = []
+    sizes = []
     while True:
         final = r.get(1)
         t = r.get(2)
@@ -322,11 +331,14 @@ def scan_deflate(data):
                     raise ValueError("bad code length table")
                 lt = make_table(lens[:hlit])
                 dt = make_table(lens[hlit:])
+            tokens = 0
             while True:
                 s = r.sym(lt)
+                tokens += s != 256
                 if s < 256:
                     out.append(s)
                 elif s == 256:
+                    sizes.append(tokens)
                     break
                 else:
                     if s > 285:
@@ -343,7 +355,7 @@ def scan_deflate(data):
                         out.append(out[-d])
         if final:
             break
-    return bytes(out), types, len(data) - (r.i - r.n // 8)
+    return bytes(out), types, len(data) - (r.i - r.n // 8), sizes
 
 
 class BitOut:
@@ -419,7 +431,7 @@ def check(ctx, label, data):
     what = label + (f" (file: {shown(data, 24)})" if len(data) <= 24 else "")
     judge_deflate(blob, data, ran, what)
     try:
-        _, types, _ = scan_deflate(blob)
+        _, types, _, _ = scan_deflate(blob)
     except ValueError as error:
         raise Fail(f"The stream `{ran}` wrote for {label} could not be read: {error}.") from None
     if set(types) != {2}:
@@ -432,6 +444,29 @@ def check(ctx, label, data):
         raise Fail(f"Your output for {label} is {len(blob)} bytes, but zlib needs only {base}. "
                    f"Are repeats replaced by matches and are the codes fitted to this file?",
                    f"at most {2 * base + 64} bytes", f"{len(blob)} bytes")
+
+
+SIZE_LIMIT = 0.75    # decision: the stream may take this share of the file (see the lesson)
+TOKEN_LIMIT = 16384  # decision: tokens in the largest block, all of which must be kept until it is over
+STEPS_LIMIT = 80     # decision: steps of the whole compressor for each byte
+
+
+def block_costs(ctx, label, name, data):
+    path = ctx.write(name, data)
+    out = fresh(ctx, "blocks")
+    ran = f"deflate {path.name} {out.name}"
+    res = kit.counted(ctx, "steps", "deflate", path, out, about=label)
+    blob = ctx.read(out, ran)
+    judge_deflate(blob, data, ran, label)
+    floor = len(data) * 5 // 8
+    ctx.measure(f"size ({label})", max(len(blob), floor), "bytes", floor, round(SIZE_LIMIT * len(data)),
+                think="Work out how many bytes of this stream are headers. Then ask which values each block holds, and "
+                      "what a code costs when it must also cover values that never appear near it.")
+    ctx.measure(f"tokens in the largest block ({label})", max(scan_deflate(blob)[3]), "tokens", limit=TOKEN_LIMIT,
+                think="No bit of a block can be written before its last token is known. What ends a block in your "
+                      "program when the data never changes?")
+    ctx.measure(f"steps for each byte ({label})", res.steps / len(data), "steps", limit=STEPS_LIMIT,
+                think="How often does your program build codes, and for how many blocks that it never writes?")
 
 
 def run(ctx):
@@ -455,3 +490,6 @@ def run(ctx):
     check(ctx, "a skewed file with many different byte values", bytes(rng.choices(range(256), [0.9 ** i for i in range(256)], k=40000)))
     check(ctx, "100000 equal bytes", bytes([rng.randrange(256)]) * 100000)
     check(ctx, "text of about 100 KB", gen_text(rng, 100000))
+    parts = [rng.randrange(4000, 8000) for _ in range(10)]
+    block_costs(ctx, "10 unlike parts", "unlike.bin", kit.letters(rng, parts))
+    block_costs(ctx, "all alike", "alike.bin", kit.letters(rng, [100000]))

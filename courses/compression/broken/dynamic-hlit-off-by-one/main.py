@@ -180,10 +180,12 @@ def lz77(data):
             cands = head.get(data[i:i + 3])
             if cands:
                 maxl = min(258, n - i)
-                for j in reversed(cands[-64:]):
+                for j in reversed(cands[-16:]):
                     d = i - j
                     if d > 32768:
                         break
+                    if best_len and data[j + best_len] != data[i + best_len]:
+                        continue
                     l = 0
                     while l < maxl and data[j + l] == data[i + l]:
                         l += 1

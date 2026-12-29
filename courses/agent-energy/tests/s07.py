@@ -324,8 +324,8 @@ def run(ctx):
         ]
         hint = next((" " + t for a, t in alts if got == [(float(x), float(y)) for x, y in a]), "")
         if len(got) != len(want):
-            hint = f" There should be steps + 1 = {steps + 1} calls: {steps} steps and then one answer."
+            hint = " Count the calls: one for each step, and one more for the answer."
         wanted = [f"{a} {b}" for a, b in want]
         first = next((i for i in range(min(len(got), len(want))) if got[i] != (float(want[i][0]), float(want[i][1]))), None)
-        where = f" Line {first + 1} should be `{wanted[first]}` but is `{lines[first]}`." if first is not None else ""
+        where = f" Line {first + 1} (`{lines[first]}`) is not right. Check its prompt, its hit and its completion." if first is not None else ""
         raise Fail(f"`{ran}` printed the wrong calls for {label}.{where}{hint}", cut_lines(wanted), cut_lines(lines))

@@ -16,9 +16,9 @@ b'hellp'   bb18ab73
 b'hello.'  0a39d4f1
 ```
 
-One changed letter, or one added character, gives a completely different number. So the plan is: when writing a record, work out the checksum of its bytes and write the checksum in front of it. When reading, work it out again and compare. If they are not equal, the record is damaged.
+One changed letter, or one added character, gives a completely different number. So the plan is: when writing a record, work out the checksum of its bytes and store it with the record. When reading, work it out again and compare. If they are not equal, the record is damaged.
 
-A log written like that looks like this. Each line is eight hex digits, a space, then the record as JSON. This is a real log from a finished version, after `SET colour blue`, `SET motto stay calm` and `DEL colour`. Your layout may differ; this is only one way:
+A log written like that can look like this. Each line is eight hex digits, a space, then the record as JSON. This is a real log from a finished version, after `SET colour blue`, `SET motto stay calm` and `DEL colour`. Your layout may differ; this is only one way:
 
 ```
 c50d6a34 [["colour","blue"]]
@@ -46,19 +46,19 @@ VALUE stay calm
 
 Why drop everything after the first bad record? Because the records after it may depend on it, and you cannot tell which. Keeping the safe, known-good prefix is the honest choice. This has a cost you should know about: **a changed byte in the middle of the log drops every record after it**, including good ones. Some real databases refuse to start in that case and ask a person to decide. Yours keeps going with what it can prove.
 
-There is one more step that people forget. After you find the damage, the bad bytes are still in the file. If you now append a new record after them, the next restart stops at the same bad bytes and never reaches your new record. So when you find damage, **cut the file off at the end of the last good record** (`file.truncate(size)`), and then add new records there.
+There is one more step that people forget. After you find the damage, the bad bytes are still in the file. If you now append a new record after them, the next restart stops at the same bad bytes and never reaches your new record. So when you find damage, **cut the file off at the end of the last good record**, and then add new records there.
 
 ## Your task
 
-1. Change how you write a record: the checksum first, then the record, one record per line. The checksum must cover the bytes of the record.
-2. Change how you read the log. Go through it from the top. For each line, check that it ends with a newline, that the checksum is well formed and equals the one you work out, and that the record itself can be read. Stop at the first line where any of this fails.
-3. Keep the records before that line and replay them. Everything from the bad line on, including later lines that look fine, is dropped.
-4. Cut the file back to the end of the last good record, then continue.
-5. A damaged log must never stop the program from starting. Do not let any exception from bad data escape. The changed byte might be inside the JSON, or turn a character into something that is not valid text.
+1. Every record is written with a checksum that covers the bytes of the record, and the checksum is in a fixed format, so that the reader always finds it in the same place.
+2. On start, read the log from the top. Each record must be complete, its checksum must match, and the record must be readable. Stop at the first record where any of this fails.
+3. Keep the records before that point and replay them. Everything from the bad record on, including later records that look fine, is dropped.
+4. Cut the file back to the end of the last good record, so that new records go right after it.
+5. A damaged log must never stop the program from starting. No exception from bad data may escape. A changed byte might be inside the JSON, or turn a character into something that is not valid text.
 
-The rule the test checks: after damage, the content must be exactly what it was after the first j changes, where j is the number of records that were undamaged before the damage. It is also accepted if it equals the state after j plus one changes. The extra one allows a damaged record that still reads correctly, for example when only its final newline was cut and your layout can live without it. Either answer passes. Never use anything after the damage.
+The rule the test checks: after damage, the content must be exactly what it was after the first j changes, where j is the number of records that were undamaged before the damage. It is also accepted if it equals the state after j plus one changes. The extra one allows a damaged record that still reads correctly, for example when only its final newline was cut and your layout can live without it. Either answer passes. Nothing after the damage may be used.
 
-New writes after such a start must survive the next restart. That is why you cut the file.
+New writes after such a start must survive the next restart.
 
 ## How it is tested
 
@@ -67,12 +67,16 @@ The test writes some changes, stops your program, then damages only `wal.log`: i
 ## Common mistakes
 
 - A checksum over the line including the checksum itself.
-- Comparing checksums as text but writing them with different widths. Use a fixed width such as `%08x`.
+- Writing checksums with different widths, so that they can not be compared as text. A fixed format keeps them the same length.
 - Only handling a cut at the end, and not a changed byte in the middle.
 - Letting `json.loads` raise on garbage and crash the program.
 - Skipping a bad record and reading on. The rule is to stop at the first bad record.
 - Forgetting to cut the file, so the next restart hides new records behind the damage.
 
+## How real systems do it
+
+SQLite stores a checksum with every frame of its WAL file, and PostgreSQL's WAL records carry checksums too. A checksum finds accidental damage such as a torn write or a bad sector, but it is not a defence against someone changing the file on purpose. The usual choice after a damaged record is to stop there and keep the good prefix, which is what this stage asks for.
+
 ## Explain it back
 
-Why does one changed letter give a very different checksum? Why is it safer to drop everything after the first damaged record than to skip only the bad one? What would be lost, and what would be safe?
+Why does one changed letter give a very different checksum? Why is it safer to drop everything after the first damaged record than to skip only the bad one? What would be lost, and what would be safe? Why would a checksum not protect you if someone edited the log on purpose?

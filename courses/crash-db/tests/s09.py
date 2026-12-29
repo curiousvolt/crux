@@ -5,31 +5,84 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import kit  # noqa: E402
+import s07  # noqa: E402
 from crux_test import Fail  # noqa: E402
 
+IDLE_TICKS = 5000    # how long the healthy, idle cluster runs
+MESSAGE_LIMIT = 60   # decision: heartbeats to one follower in 100 ticks (see the lesson)
+ELECTION_LIMIT = 5   # decision: elections nobody needed, in the whole run
+# The cluster must have a new leader within 30 ticks of a failure (stage 7), so no follower can be left without news
+# for more than 30 ticks: that is at least 100/30 messages in 100 ticks.
+MESSAGE_FLOOR = round(100 / 30, 1)
 
-def heartbeats(p, term, outs, others, ticks, ids_with_gap=3, prev=0, prev_term=0):
-    """Tick `ticks` times; every other member must get an append_request at least every 3 ticks."""
-    last = {o: 0 for o in others}
+
+def heartbeats(p, term, outs, others, ticks, prev=0, prev_term=0):
+    """Tick `ticks` times. Each append_request must be a valid heartbeat; how often it comes is the learner's choice
+    (see idle_cluster), but one must come within 30 ticks."""
     for o in others:
         kit.head_check(p, outs, o, term, p.nid, prev, prev_term, [], commit=0, what="first append_request after the election")
-    for t in range(1, ticks + 1):
+    seen = set()
+    for _ in range(ticks):
         outs = p.tick()
         for o in others:
-            found = kit.sends(outs, "append_request", o)
-            if found:
-                last[o] = t
+            if kit.sends(outs, "append_request", o):
+                seen.add(o)
                 kit.head_check(p, outs, o, term, p.nid, prev, prev_term, [], what="heartbeat")
-            elif t - last[o] >= 3:
-                p.bad(f"The leader sent no append_request to member {o} for 3 ticks. A leader must send at least one "
-                      "every 3 ticks (an empty one is the heartbeat).", "an append_request within 3 ticks", "nothing")
+    if seen != set(others):
+        p.bad(f"The leader sent no heartbeat to member {min(set(others) - seen)} in {ticks} ticks.",
+              "an append_request to every other member", "nothing")
+
+
+def idle_cluster(ctx):
+    """Decision: how often the leader sends, together with the waiting time of stage 7. Three real members run on the
+    lesson's network (1 to 4 ticks, one message in ten lost) and nobody fails. Two costs: the messages the leader
+    sends, and the elections that happen although the leader is healthy. The third cost, the time without a leader
+    after a real failure, is measured again as in stage 7, because a longer wait pays for fewer messages there."""
+    rng, ids = ctx.rng, [1, 2, 3]
+    trace = kit.Trace()
+    nodes = {i: kit.Node(ctx, i, ids, ctx.tmp / f"idle{i}", trace,
+                         env=kit.fault_env(ctx.tmp / f"idle{i}.log", seed=rng.randrange(1, 1 << 30))) for i in ids}
+    net, sent, terms, start, now, serial = [], 0, set(), None, 0, 0
+
+    def take(i, outs):
+        nonlocal sent, serial
+        for o in kit.sends(outs):
+            body = o["body"]
+            if body.get("kind") == "append_request" and start is not None:
+                sent += 1
+            if body.get("kind") == "vote_request":
+                terms.add(body.get("term"))
+            if start is None or rng.random() >= kit.LOSS:  # the first election runs on a calm network
+                serial += 1
+                net.append((now + rng.randint(*kit.DELAY), serial, i, o["to"], body))
+
+    while start is None or now < start + IDLE_TICKS:
+        now += 1
+        due = sorted((m for m in net if m[0] <= now), key=lambda m: m[1])
+        net[:] = [m for m in net if m[0] > now]
+        for _, _, frm, to, body in due:
+            take(to, nodes[to].feed({"type": "message", "from": frm, "body": body}))
+        for i in ids:
+            take(i, nodes[i].feed({"type": "tick"}))
+        if start is None:
+            if [nodes[i].status()["role"] for i in ids].count("leader") == 1:
+                start = now
+                terms.clear()
+            elif now > 20 * kit.MAX_WAIT:
+                raise Fail(trace.note(f"Three members ran for {now} ticks on a calm network and none became leader."),
+                           "one leader", "no leader")
+    ctx.measure("heartbeats to one follower in 100 ticks", sent / (IDLE_TICKS / 100) / 2, "messages", MESSAGE_FLOOR,
+                MESSAGE_LIMIT, think="Which of these messages would a follower have missed?")
+    ctx.measure(f"needless elections in {IDLE_TICKS:,} ticks", len(terms), "elections", limit=ELECTION_LIMIT,
+                think="Nobody failed in this run. How many heartbeats in a row can the network lose before a follower "
+                      "gives up, and which two numbers of yours decide that?")
 
 
 def directed(ctx):
     # 3 members: one vote besides its own is enough, and no vote is not
     p = kit.Probe(ctx, 1, [1, 2, 3])
     term = p.candidate()
-    p.tick(25)
+    p.tick(kit.MAX_WAIT)
     p.expect_status(role="candidate")  # still alone: the vote of itself is not a majority (and it started again)
     term = p.status()["term"]
     p.msg(2, {"kind": "vote_reply", "term": term, "granted": False})
@@ -52,7 +105,7 @@ def directed(ctx):
     q.expect_status(role="candidate")
     outs = q.msg(3, {"kind": "vote_reply", "term": term, "granted": True})
     q.expect_status(role="leader", term=term)
-    heartbeats(q, term, outs, [2, 3, 4, 5], 12)
+    heartbeats(q, term, outs, [2, 3, 4, 5], 30)
     # votes of an earlier election do not count in a later one
     r = kit.Probe(ctx, 1, [1, 2, 3, 4, 5])
     t1 = r.candidate()
@@ -87,9 +140,7 @@ def directed(ctx):
             f.bad("The member started an election although heartbeats kept arriving every 5 ticks. A valid "
                   "append_request starts the waiting time again.")
         f.append(2, 4, 0, 0, [])
-    used, outs = f.to_candidate()
-    if used < 10:
-        f.bad("Election after fewer than 10 ticks since the last heartbeat.")
+    f.to_candidate()
     f.expect_status(role="candidate", term=5)
     # a candidate that gets an append_request of its own term follows that leader
     body = f.append(1, 5, 0, 0, [])
@@ -156,3 +207,5 @@ def run(ctx):
     sim_run(ctx, [1, 2, 3, 4, 5], "5 members", ["leader", "other", "other"], False)
     sim_run(ctx, [1, 2, 3], "3 members, lossy network", [], True)
     sim_run(ctx, [1, 2, 3, 4, 5], "5 members, lossy network", [], True)
+    idle_cluster(ctx)
+    s07.waiting_time(ctx, "As in stage 7, a member must stay quiet for this long, however often your own leader sends. ")

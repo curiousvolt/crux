@@ -1,0 +1,4 @@
+{
+  "stage": "route",
+  "design": "Copies messages up to 256 bytes into a block of the client's own, and shares only the larger ones."
+}

@@ -92,6 +92,7 @@ class Store:
         for record in self.wal.read_all():
             self.apply(record)
         self.wal.open()
+        self.compacted = sum(len(Wal.encode(self.wal, [["S", k, v]])) for k, v in self.data.items())
         self.txn = None
 
     def apply(self, ops):
@@ -114,6 +115,8 @@ class Store:
             return
         self.wal.add(ops)
         self.apply(ops)
+        if os.path.getsize(self.path) > max(8192, 3 * self.compacted):
+            self.compact()  # compact on our own once the log is 3 times what the last compaction left
 
     def compact(self):
         ops = [["S", k, v] for k, v in self.data.items()]
@@ -125,6 +128,7 @@ class Store:
             os.fsync(f.fileno())  # FSYNCNEW
         os.replace(self.tmp, self.path)  # REPLACE
         self.wal.open()
+        self.compacted = os.path.getsize(self.path)
 
     def command(self, line):
         parts = line.split(" ", 2)
@@ -246,7 +250,7 @@ class Node:
 
     # --- helpers
     def reset_timer(self):
-        self.timeout = random.randint(10, 20)
+        self.timeout = random.randint(12, 22)
         self.elapsed = 0
 
     def last_term(self):

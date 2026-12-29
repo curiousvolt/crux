@@ -1,67 +1,104 @@
-## What you are building
+## The situation
 
-Your `Bus` from stage 7 has a hidden problem. A subscriber that reads too slowly fills its ring. What should `publish` do then? In this stage you decide, and you build the answer: the publisher never waits. If one subscriber's ring is full, that subscriber loses the message, a counter notes it, and everyone else carries on as if nothing happened.
+A trader watches prices on a screen. Your bus publishes **10,000 prices a second** on one topic, and the screen reads them from its ring of 64 KiB. That is room for about a tenth of a second. Sometimes the screen is too slow:
+
+- **A short pause.** It redraws for 0.14 seconds, and 1,400 prices come in. The chart needs every second price to look right, so at most **700** may be lost.
+- **A long pause.** Somebody drags the window for 2 seconds, and 20,000 prices come in. After that the trader looks at the screen and acts. A price older than 0.2 seconds is dangerous, and that is **2,000 messages**.
+- **An old laptop** reads four prices in the time in which five are published, all day long.
+
+The publisher must never wait. One stuck screen would stop every other one.
 
 ## The idea
 
-There are three things `publish` can do when a ring is full.
+A full ring means that something must be lost. The Broadcast of stage 6 made the publisher wait instead, which is right for bank transfers and wrong here. A ring that grows only moves the problem: a screen that never comes back would take all the memory.
 
-1. **Wait** until there is room. Every subscriber is now only as fast as the slowest one. One stuck reader freezes the publisher and so every other reader. This is what the Broadcast of stage 6 does, and it is right when no message may be lost.
-2. **Grow** the ring. A reader that has stopped reading then eats all the memory. The same trouble returns in stage 11.
-3. **Drop**: skip that one message for that one subscriber. The publisher keeps its speed, and fast subscribers lose nothing.
+So you cannot choose whether to lose something, only what. Two things matter to the screen. How much is missing? And how old is the first price that it sees when it comes back? The messages are the clock here: if the newest is number 20,000 and you read number 19,000, it is 1,000 messages old.
 
-The bus chooses 3, which suits a live feed: a screen that shows an old price is worse than a screen that skips a price. The cost is that the slow subscriber has a hole in its stream. It must be able to find out, so each subscriber gets a counter of dropped messages, `dropped()`.
+Lost messages leave a **hole** in the stream. After each hole the screen asks for a full list of all prices, because it cannot know what it missed.
 
-Here is a real run. A bus with a ring of 1024 bytes and one subscriber that does not read. A message of 100 bytes takes 104 bytes with its length, so 9 messages fit (936 bytes). The tenth needs 104 and only 88 are left. After 12 publishes, 9 reached the subscriber and `dropped()` was 3. The subscriber then read 9 messages, all 100 bytes. A new publish after that reached 1 subscriber again.
+## The decision
 
-A bigger run: one publisher sends 1,000,000 messages of 100 bytes, as fast as it can, to two subscribers with a 64 KiB ring each. One subscriber never reads. The other reads in its own thread. The publisher finished in about 119 ms, or 8 million messages per second. The silent subscriber dropped 999,370 messages, and the other received 962,332 and dropped 37,668. The last number is the surprise: even a subscriber that reads all the time can drop, if the publisher goes faster than it can read. Dropping is not only a punishment for stuck readers. It happens whenever the ring is full for a moment.
+A subscriber's ring is full, and a new message comes. What goes?
 
-Details that make this correct:
+- **Just enough of the oldest.** Throw away old messages, one at a time, until the new one fits. As few as possible are lost. A reader that is always too slow always reads the oldest messages of a full ring, and finds small holes again and again.
+- **A large part of the oldest at once.** Jump ahead: throw away, for example, half of what waits. The reader is nearer to the present and finds few, large holes. Messages are lost that still had room.
 
-- **The check comes before the write.** The publisher computes if the whole message (4 bytes of length plus payload) fits, using the reader's `head`. If not, it writes nothing at all. Never write half a message and then notice there is no room. The reader must never see a partial message.
-- **A drop is per subscriber.** Each subscriber has its own ring and its own check. A message can reach 2 of 3 subscribers.
-- **The return value counts only those who got it.** If 3 subscribers want the topic and one was full, `publish` returns 2.
-- **The counter is read by another thread.** The publisher adds to it, and the subscriber's thread or the test's main thread reads it. Use `std::atomic<std::uint64_t>` and `fetch_add(1, std::memory_order_relaxed)`. A plain integer is a data race (stage 2).
-- **A message that can never fit** (bigger than the whole ring) is dropped every time and counted like any other drop.
+**Shortcuts that fail:** refusing the new message, which is the easiest to write; emptying the whole ring; and refusing the new message while the reader skips ahead by itself when it comes back.
 
-Later messages may fit when an earlier one did not (a small one after a big one). That is allowed. What the subscriber receives is always complete and in order. Order means that for any two messages it got, the one published first comes first.
+## The floor
+
+The material is room in the ring. A message of 56 bytes needs at least 56 bytes.
+
+- **Lost in the short pause.** How many such messages fit into 64 KiB if you store nothing else? How many of the 1,400 must be lost in any design?
+- **Age.** What is the youngest message a reader could find, and what would it cost to give it that one?
+- **Holes.** The laptop reads four of five, so messages must be lost. How few holes can that make?
+
+You also store a length for each message. Work out how many messages your ring really holds. Then predict, for your rule, the messages lost in the short pause and the age after the long one.
+
+## The limits
+
+| Cost | Limit | Who needs it |
+|---|---|---|
+| Lost in a pause of 1,400 messages | 700 | the chart, which needs every second price |
+| Age of the first message after a pause of 20,000 | 2,000 messages | the trader, for whom a price of 0.2 seconds ago is the limit |
+| Average age on the slow laptop | 2,000 messages | the same trader |
+| Holes on the slow laptop | none | nobody has set one yet |
+
+The test prints the holes without a limit. Each one costs a full list of prices, and you decide what that is worth.
+
+**Question the requirement.** The first limit belongs to the chart and the second to the trader. What if each of them had a subscriber of its own? Would you still want one rule for both?
 
 ## Your task
 
 Extend `Bus` from stage 7:
 
 ```cpp
-std::uint64_t Subscriber::dropped() const;
+std::uint64_t Subscriber::dropped() const;  // messages this subscriber has lost
 ```
 
-1. `Bus::publish` never waits and never blocks. It does not spin on a full ring.
-2. If a subscriber's ring has no room for a message, that subscriber skips the message and its `dropped()` goes up by one. The message does not count in the return value of `publish`.
-3. Other subscribers of the same topic are not affected: they still get the message if they have room.
-4. Messages a subscriber does receive are complete and in publish order.
-5. `dropped()` is 0 at the start and only goes up. It counts each skipped message once.
-6. Invalid topic or oversized payload: `publish` still returns 0 and sends nothing, and nobody's `dropped()` changes. Only a message that was valid, and went to the subscriber's topic, can be dropped.
+1. `publish` never waits for a reader. It may throw old messages away, but it does not repeat a step until somebody else has done something.
+2. While a subscriber's ring has room, nothing is lost for it.
+3. When there is no room, your rule decides. Every valid message on its topic ends in exactly one of two ways: the subscriber receives it, or `dropped()` counts it. After a reader has read all that is left, received plus dropped is the number published.
+4. `publish` returns how many subscribers' rings took the message. If it is thrown away later, that does not change the number.
+5. Messages arrive complete, in order, and at most once.
+6. A message larger than the whole ring can never fit. It counts as lost and not as taken.
+7. Subscribers do not affect each other. An invalid topic or a payload over 65,536 bytes changes nobody's `dropped()`.
+
+If your publisher throws old messages away, two threads move the reading position. Before you write that, answer these questions on paper. What does the reader hold if the publisher writes over a message while it is being copied? How can the reader find out before it hands the copy on? Which operation from stage 5 lets exactly one of two threads take something?
 
 ## How it is tested
 
-The test compiles its own program that includes your `bus.hpp`:
+The test compiles a program that includes your `bus.hpp`, with the same command as in stage 7.
 
-```
-g++ -std=c++20 -O2 -pthread -static -Wall -I <your folder> <file>.cpp -o <exe> -lws2_32
-```
+It first checks the rules, with readers that never read, read now and then, or run on their own thread while a million messages go by. Then it measures the three cases of the situation on `Bus(65536)` with messages of 56 bytes. These runs use one thread and count messages, so they give the same numbers on every machine.
 
-Expect it to make a subscriber that does not read, and others that do, and to publish more than the silent ring can hold. It checks that `publish` does not wait, that `dropped()` rises for the silent subscriber, and that the subscribers that kept up got complete messages in order. A failure names the subscriber and shows the counts.
+One gap: bytes that one thread writes while another reads them must be atomic, or the program has a data race. On x86 the test will often not notice. Hold the payload in atomic words, or be able to say why you do not need them.
 
-A wait loop in `publish` shows up as a timeout. Timing depends on the machine.
+## Measure it, then break it
+
+Run the tests and compare with your prediction. Then change the rule, not only its number, and run again. The record needs the costs of two designs.
+
+**Delete.** On the slow laptop your publisher copies messages into the ring that nobody will read. What would have to be known before the copy to leave it out, and who knows it?
+
+**Break it.** Find the length of a pause for which your two designs lose the same number of messages, and one for which the difference is largest. Then make the ring four times as large. Which of your numbers get better, and which one gets worse?
+
+## How real systems decide
+
+- **ZeroMQ**'s publishing socket refuses the new message for a subscriber whose queue is full, and never blocks ([zmq_socket](https://github.com/zeromq/libzmq/blob/master/doc/zmq_socket.adoc), `ZMQ_PUB`). With `ZMQ_CONFLATE`, a socket keeps only the last message ([zmq_setsockopt](https://github.com/zeromq/libzmq/blob/master/doc/zmq_setsockopt.adoc)). That is right when only the newest value matters, and it cannot draw a chart.
+- **Agrona**, the library under the Aeron message system, has a broadcast buffer whose sender never looks at its readers. A reader that was overtaken notices it and jumps to the latest message ([BroadcastReceiver](https://github.com/aeron-io/agrona/blob/master/agrona/src/main/java/org/agrona/concurrent/broadcast/BroadcastReceiver.java)).
+- **The NATS client** drops messages when too many wait for a subscription, by default 65,536 in its guide, and leaves it to the application to notice ([slow consumers](https://github.com/nats-io/nats.docs/blob/master/running-a-nats-service/nats_admin/slow_consumers.md)).
 
 ## Common mistakes
 
-- Writing the length and then finding the payload does not fit. The reader now sees a length with no payload.
-- A loop in `publish` that retries the push until it works. That is waiting.
-- Counting a drop twice, once in the ring and once in `publish`.
-- Counting a skipped message in the return value.
-- A plain `std::uint64_t dropped`. It may work today and be a race.
-- Letting a full ring of one subscriber cancel the message for the others, for example by returning from the loop early.
+- Writing the length and then finding that the payload does not fit.
+- Trying again in `publish` until there is room. That is waiting.
+- Counting a lost message twice, or counting one that the reader took at the last moment.
+- Leaving the loop over the subscribers when one ring is full, so the others miss the message.
+- A plain integer for `dropped()`, which two threads use.
 
 ## Explain it back
 
-Why is dropping better than waiting for a bus that serves a price screen, and worse for a bus that carries bank transfers? Why must the room check come before the write? Why can a fast subscriber still show dropped messages?
+1. How far above the floor was each design in the short pause? Where did the extra messages go?
+2. Why is refusing the new message good enough for the short pause and useless after the long one?
+3. Every hole costs the server a list of 32,000 bytes. Which design do you choose for a thousand slow laptops, and what do the traders give up?
+4. The reader and the publisher want the same old message at the same moment. Walk through both outcomes.

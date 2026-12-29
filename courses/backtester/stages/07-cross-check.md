@@ -1,6 +1,6 @@
 ## What you are building
 
-Testing your simulator only against hand-written expectations can miss a blind spot you built into both your code and your mental model. In this final stage you combine your order book from stage 6 (without a volume cap) with your commission and cash/equity ledger from stages 4 and 5 into a single `backtest` command — and the test checks your output directly against **backtrader**, an established Python backtesting library.
+Testing your simulator only against hand-written expectations can miss a blind spot you built into both your code and your mental model. In this stage you combine your order book from stage 6 (without a volume cap) with your commission and cash/equity ledger from stages 4 and 5 into a single `backtest` command, and the test checks your output directly against **backtrader**, an established Python backtesting library.
 
 ## The idea
 
@@ -131,6 +131,10 @@ Scenarios include the worked example, an empty `ORDERS` file, a single-bar `BARS
 - Keeping a volume cap from stage 6 when `backtest` has no volume cap.
 - Formatting `price` to 4 decimal places (as in stage 5) instead of 2 decimal places.
 - Dividing `COMMISSION` by `100` (percent) instead of `10000` (basis points).
+
+## How real systems do it
+
+Teams check a new engine by running the same strategy through a trusted engine and comparing the results trade by trade, which is called a differential test. It quickly catches sign errors, timing errors and rounding mistakes. Agreement does not prove the strategy is sound, because two engines can share the same wrong assumption about costs or fills. For that reason the comparison is usually run on simple orders first and then on the full strategy.
 
 ## Explain it back
 

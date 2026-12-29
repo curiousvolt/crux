@@ -1,0 +1,4 @@
+{
+  "fails_stage": "sample",
+  "why": "Ignores --temp, so generate always takes the greedy argmax"
+}

@@ -4,40 +4,32 @@ A message bus passes small messages from one part of a program to another, very 
 
 Only one thread uses it in this stage. Everything goes in `namespace bus`.
 
-## The idea
+## The problem
 
-Start with the obvious queue: a `std::vector`. Taking an item from the front means every other item moves one place to the left. With 1000 items waiting, one pop moves 999 of them. A `std::deque` avoids that, but it asks the memory allocator for new blocks as it grows, which takes an unpredictable time. A message bus wants every call to take about the same short time.
+A queue must take each item in and out in about the same short time, however many items are waiting. Two obvious choices fall short:
 
-A ring buffer does no moving and no allocating after it is built. It is a fixed array of `N` slots, used as a circle. Two counters track where you are:
+- A `std::vector` used as a queue moves every other item one place when you take the first one. With 1000 items waiting, one pop moves 999 of them.
+- A `std::deque` avoids the moving, but it asks the memory allocator for new blocks as it grows. That takes an unpredictable time.
 
-- `tail` counts how many items were ever pushed. The next item goes in slot `tail`.
-- `head` counts how many items were ever popped. The next item comes out of slot `head`.
+A ring buffer avoids both problems. It is a fixed array of `N` slots, used as a circle. It does not move items and does not allocate after it is built.
 
-The counters only go up. They are never reset. Then:
+## Invariants to keep in mind
 
-- the number of items inside is `tail - head`,
-- the queue is empty when `tail - head` is 0,
-- the queue is full when `tail - head` is `N`.
+Use two counters that only ever go up:
 
-Because the counters keep growing but the array has only `N` slots, the slot for a counter value `i` is `i` modulo `N`, which means "the remainder after dividing by `N`". If `N` is a power of two (2, 4, 8, 16 and so on) the remainder is simply the lowest bits of `i`, and you can get it with a fast bit mask: `i & (N - 1)`. That is why this course always uses a power of two for `N`.
+- `tail` counts how many items were ever pushed. The next item goes into the slot for `tail`.
+- `head` counts how many items were ever popped. The next item comes out of the slot for `head`.
 
-Why not wrap the counters back to 0 yourself? Then `head == tail` could mean empty or full, and you would need an extra flag. With counters that only grow, the difference tells the truth. They are `std::size_t`, an unsigned type, so after about 1.8e19 pushes they wrap to 0 by themselves, and `tail - head` is still right: with `head` at the largest value minus 1 and `tail` three further on, past the wrap, it is 3.
+Some questions to answer before you write code:
 
-A worked example with `N = 8`. This is the real output of a finished ring:
+- How many items are inside, in terms of the two counters?
+- When the counters never reset, how can `head == tail` mean empty but never mean full? What tells full apart from empty?
+- If `N` is a power of two, which bits of a counter give the slot number? Why is that the same as taking the remainder after dividing by `N`?
+- The counters are `std::size_t`. What happens to them after about 1.8e19 pushes, and does your "how many inside" answer still hold?
 
-```
-push 0..7   -> true each time, size grows 1,2,...,8
-push 8      -> false (full)
-push 9      -> false (full)
-pop         -> 0 (the first item in)
-push 100    -> true (one slot is free again)
-```
+On the author's machine one push plus one pop on one thread took about 3.7 nanoseconds (billionths of a second). Your number will differ.
 
-Slot 0 held item 0, and it is reused by the item with `tail` value 8, since 8 & 7 is 0.
-
-On this machine one push plus one pop, on one thread, takes about 3.7 nanoseconds (billionths of a second). Your number will differ.
-
-`std::optional<T>` holds either a `T` or nothing. `try_pop` returns it so that "empty" can be told apart from every real value.
+`std::optional<T>` holds either a `T` or nothing. `try_pop` returns it, so that "empty" can be told apart from every real value.
 
 ## Your task
 
@@ -57,12 +49,11 @@ template <class T, std::size_t N> class Ring
 More rules:
 
 1. The ring holds exactly `N` items.
-2. `N` must be a power of two from 2 to 2^20 (1,048,576). Anything else must fail to compile, with `static_assert`. `std::has_single_bit(N)` from `<bit>` tells you if `N` is a power of two.
-3. Items come out in the order they went in (first in, first out), also after the counters have gone around the circle many times.
+2. `N` must be a power of two from 2 to 2^20 (1,048,576). Anything else must fail to compile, using `static_assert`. `std::has_single_bit(N)` from `<bit>` tells you whether `N` is a power of two.
+3. Items come out in the order they went in (first in, first out), also after the counters have gone round the circle many times.
 4. After the constructor, `try_push` and `try_pop` must not allocate memory. Allocating in the constructor is fine.
 5. Only one thread uses the ring in this stage.
-
-A tip: a ring of 2^20 eight-byte items is 8 MB, too big for a local variable on a stack of a few megabytes. Keep the slots on the heap, for example in a `std::unique_ptr<T[]>` made in the constructor. This needs `T` to be default constructible and copyable, as numbers and small structs are.
+6. A ring of 2^20 eight-byte items is 8 MB, too big for a local variable. The slots must live on the heap, and `T` may be assumed default constructible and copyable.
 
 `bus.hpp` must include every standard header it uses, because the test includes it first in a fresh file.
 
@@ -74,17 +65,25 @@ The test writes a small program that does `#include "bus.hpp"`, compiles it in a
 g++ -std=c++20 -O2 -pthread -static -Wall -I <your folder> <file>.cpp -o <exe> -lws2_32
 ```
 
-`-O2` turns on the optimizer. `-I` tells g++ to look for `bus.hpp` in your folder. Warnings are not failures, but a compile error is: the test shows the first 40 lines of compiler output. You can run the same command on a small program of your own. The compiler is `g++` from MSYS2 UCRT64, found on `PATH` or in `C:\msys64\ucrt64\bin`.
+`-O2` turns on the optimizer. `-I` tells g++ to look for `bus.hpp` in your folder. Warnings are not failures, but a compile error is: the test shows the first 40 lines of compiler output. The compiler is `g++` from MSYS2 UCRT64, found on `PATH` or in `C:\msys64\ucrt64\bin`.
 
-The test calls `try_push`, `try_pop`, `size()` and `capacity()` on rings of different sizes, including a ring of 2^20 items, and compares every answer with what a correct queue would give. Every failure tells you which call it made, with what, what was expected and what came back. The test only uses one thread in this stage.
+The test calls `try_push`, `try_pop`, `size()` and `capacity()` on rings of different sizes, including a ring of 2^20 items, and compares every answer with what a correct queue would give. Every failure tells you which call it made, with what, what was expected and what came back. It also counts calls to `operator new` while the ring is in use.
+
+## Check your ring by hand
+
+Take `N = 8`. Before you run anything, write down what each call returns: push the numbers 0 to 7, push 8, push 9, pop once, then push 100. Then run your code and compare. If the two differ, find out which invariant your code breaks.
 
 ## Common mistakes
 
 - A ring that holds `N - 1` items because "full" was mixed up with "empty".
-- Forgetting the `- 1` in the mask.
-- Resetting a counter to 0 when it reaches `N`. Let it keep growing.
-- Forgetting a header such as `<optional>` or `<cstddef>`. It may work in your file and fail in the test's.
+- A mask that is one short (`N` instead of `N - 1`).
+- Resetting a counter to 0 when it reaches `N`. The counters must keep growing.
+- A header such as `<optional>` or `<cstddef>` that works in your file but not in the test's, because the test includes `bus.hpp` first in a fresh file.
+
+## How real systems do it
+
+Real ring buffers are fixed in size and built once. The LMAX Disruptor paper (section 3.1, Memory Allocation) explains why the Disruptor allocates every slot up front: pre-allocated entries avoid garbage-collection problems in managed runtimes, and the entries are reused for the life of the instance. The trade-off is that a full ring has to be handled by the caller, either by waiting, dropping or growing, a choice that later stages of this course return to. Many real queues use a power-of-two size for exactly the reason in this stage: the slot is a cheap bit mask, not a division.
 
 ## Explain it back
 
-Why can `head == tail` not mean both empty and full in your design? Why is the mask `i & (N - 1)` the same as `i % N` only for powers of two? What happens to `tail - head` when `tail` wraps past the biggest `std::size_t`?
+Why can `head == tail` not mean both empty and full in your design? Why is the mask `i & (N - 1)` the same as `i % N` only for powers of two? Why do real systems such as the Disruptor choose a fixed size instead of growing like a `std::vector`?

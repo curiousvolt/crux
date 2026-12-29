@@ -6,8 +6,22 @@
   "title": "Build a crash-proof database",
   "summary": "Start with a small key-value store and finish with three copies that keep every confirmed write when one of them dies.",
   "language": "Python",
-  "checked_against": ["SQLite", "Porcupine"],
-  "parts": [{"title": "One machine", "from": 1, "hours": 10}, {"title": "A replicated cluster", "from": 7, "hours": 20}],
+  "checked_against": [
+    "SQLite",
+    "Porcupine"
+  ],
+  "parts": [
+    {
+      "title": "One machine",
+      "from": 1,
+      "hours": 10
+    },
+    {
+      "title": "A replicated cluster",
+      "from": 7,
+      "hours": 20
+    }
+  ],
   "stages": [
     {
       "n": 1,
@@ -44,7 +58,7 @@
           "where": "Read the entry for sys.stdin, sys.stdout and sys.stderr: stdin is a text file object you can loop over line by line."
         }
       ],
-      "hint": "Two mistakes cause most failures here. First, splitting the whole line on spaces, which cuts a value that contains spaces. Split once, after the key. Second, forgetting to flush, so no answer appears. Check by hand: run `python main.py serve test_dir`, type `SET a b c`, then `GET a`. You should see `OK`, then `VALUE b c`. Then type `GET` alone, `SET a` and `SET a  b` (two spaces before b). Each must print a line starting with `ERR`, and the program must keep running. If nothing prints at all, add `flush=True` to every `print`.",
+      "hint": "Before you split the line, ask what the answer depends on: where does the key end and where does the value begin? What must happen to a value with spaces inside? Which lines must give ERR, and what must the program do after giving one? Try the examples of the lesson by hand, and also an empty line, a value that starts with a space, and a value of 1001 characters. If nothing shows up on screen at all, ask when your output is flushed.",
       "solution_files": [
         "store.py"
       ]
@@ -84,7 +98,7 @@
           "where": "Read the opening and the Functionality section on writing the log first so a change can be redone after a crash."
         }
       ],
-      "hint": "The usual mistake is answering OK before the record is flushed, or opening the log with mode w, which empties it at every start. Check by hand: start the program on a new folder, type `SET a 1`, wait for OK, then kill it hard (close the window or end the process in Task Manager, do not just end the input). Open DIR/wal.log in a text editor. If it is empty, flush is missing or comes after the answer. If the data is there but `GET a` says NONE after a restart, print each record your replay reads and see which one is skipped. DEL must be in the log too.",
+      "hint": "Ask when the record is written, relative to the OK. Which steps must finish before the answer is printed? How should the file be opened so that old records survive a start? After a hard kill, open DIR/wal.log and read it: does it hold every change you were told is done? If a change is missing after a restart, print each record the replay reads and see which one is skipped. Is DEL in the log too?",
       "solution_files": [
         "wal.py",
         "store.py"
@@ -125,7 +139,7 @@
           "where": "Read the entry for truncate(size): it resizes the file to size bytes, which cuts off a damaged tail."
         }
       ],
-      "hint": "Check the second half of the rule first: after a start with a damaged log, write `SET x 1`, stop the program, start it again and ask `GET x`. If it says NONE, you did not cut the damaged tail off the file, so the new record sits behind the bad bytes and is never reached. Then test the damage itself by hand: make a log with three SETs, stop the program, and in Python run `d = open('wal.log','rb').read()` then write back `d[:-3]`, or change one byte in the middle. Start the program: it must not crash, and nothing after the first bad record may appear. An exception from json.loads or from decoding bytes is also a likely cause.",
+      "hint": "Think about what the reader does with a record it cannot verify. What does the checksum cover, and does it cover the checksum itself? After you find damage, what happens to the bytes after the last good record? What would a new record appended after them run into on the next start? Test with damaged copies of wal.log: must the program start, show only the changes before the damage, and keep new writes across another restart? Can any exception from a bad byte escape and end the program?",
       "solution_files": [
         "wal.py"
       ]
@@ -142,7 +156,7 @@
         {
           "title": "PRAGMA synchronous - SQLite",
           "url": "https://www.sqlite.org/pragma.html#pragma_synchronous",
-          "where": "The section PRAGMA synchronous: what FULL promises, and why WAL mode needs fewer syncs."
+          "where": "The section PRAGMA synchronous: what FULL promises in WAL mode, and what the lower settings give up."
         },
         {
           "title": "Python docs: os.fsync",
@@ -170,17 +184,16 @@
           "where": "Read section 9.2, Incomplete Disk Flushes: what goes wrong when a disk or system lies about a flush."
         }
       ],
-      "hint": "The order must be write, flush, fsync, then print OK, and it must hold on every code path that changes a file. Check by hand: temporarily wrap the call, for example `real = os.fsync` and then `os.fsync = lambda fd: (print('fsync', file=sys.stderr), real(fd))[1]`. Run `serve`, type three SETs and watch stderr. You should see one fsync line before each OK. If a SET shows none, a path skips the sync. Also check the code that cuts off a damaged tail: it must sync too. Syncing without flush first can leave data in your own buffer.",
+      "hint": "Ask at which point the bytes are safe on the disk and not only in a buffer, and which two calls move them there, in which order. Does every path that changes a file need this, including cutting a damaged tail off the log? Do reads and bad commands need it? Can you show it by counting the sync calls: one per OK? Syncing without flushing first, what can be left behind?",
       "solution_files": [
         "wal.py"
-      ],
-      "timing": true
+      ]
     },
     {
       "n": 5,
       "id": "atomic",
       "title": "All or nothing",
-      "summary": "Group changes so that a crash never leaves half of them.",
+      "summary": "Make a group of changes all-or-nothing, for a single disk sync.",
       "lesson": "stages/05-atomic.md",
       "test": "tests/s05.py",
       "command": "python main.py serve DIR",
@@ -211,7 +224,7 @@
           "where": "Read section 4.1, When Something Goes Wrong, to see how an unfinished change is undone after a crash."
         }
       ],
-      "hint": "The likely mistake is that a transaction reaches the log in more than one piece. Check by hand: run `serve` on a new folder, type `BEGIN`, `SET a 1`, `SET b 2` and look at the size of wal.log: it must not have grown. Type `COMMIT` and look again: one record (one write and one sync) must have been added. Then stop the program, cut a few bytes off the end of wal.log and restart: `a` and `b` must both be missing, never just one. Also check that a second BEGIN and a COMMIT with nothing open both print ERR and leave the open transaction as it was.",
+      "hint": "What must be on the disk before OK, and what would a crash halfway leave behind? In stage 3 you met something that is always either whole or gone. How could a whole group of changes be one of those?",
       "solution_files": [
         "store.py"
       ]
@@ -220,7 +233,7 @@
       "n": 6,
       "id": "compact",
       "title": "Throw away old versions",
-      "summary": "Shrink the log without a moment of danger.",
+      "summary": "Choose when to throw old versions away, between a disk that fills up and a flash chip that wears out.",
       "lesson": "stages/06-compact.md",
       "test": "tests/s06.py",
       "command": "python main.py serve DIR",
@@ -251,16 +264,17 @@
           "where": "Read the entry for unlink and its missing_ok parameter, useful for deleting a leftover file at start."
         }
       ],
-      "hint": "Look at three things. One: do you write the new data to a separate file, not into the old log? Two: do you sync that new file and close every open handle on the old log before os.replace? On Windows the replace fails or loses data if you skip this. Three: do you reopen the log afterwards and delete any leftover temporary file at start? Check by hand: write 100 SETs of one key with values of 30 characters, note the folder size, run COMPACT, then add up all files in the folder: they must be at most 4 times the size of the live key and value plus 4096. Then put a junk file named like your temporary file in the folder and start the program: it must start and answer correctly.",
+      "hint": "What is on the disk at the worst moment of a compaction? How many new records arrive before the next one, and how many old ones does it write again? If those two numbers do not change together when the live data grows, what is your rule comparing?",
       "solution_files": [
         "store.py"
-      ]
+      ],
+      "decision": true
     },
     {
       "n": 7,
       "id": "timeout",
       "title": "Notice a missing leader",
-      "summary": "Start a cluster member that asks for votes.",
+      "summary": "Choose how long a member waits before it stands for election, between a slow reaction and a split vote.",
       "lesson": "stages/07-timeout.md",
       "test": "tests/s07.py",
       "command": "python main.py node ID IDS DIR",
@@ -291,10 +305,11 @@
           "where": "Read the entries for json.dumps and json.loads, and the separators note on compact output."
         }
       ],
-      "hint": "Test by hand without any test program. Start `python main.py node 1 1,2,3 d1`, then paste one line `{\"type\": \"tick\"}` at a time. After each line you must see `{\"type\": \"done\"}`. Count the ticks until two vote_request lines appear: it must be a number from 10 to 20, and the next election must come after another 10 to 20 ticks with term higher by one. Repeat the whole run several times: the counts should differ. If the program prints nothing, check that `ready` and every line are flushed. If the first request comes too early or late, check if you count a tick before or after the check.",
+      "hint": "How long can a healthy leader be silent when one heartbeat is lost and the next is slow? When two members stand within a few ticks of each other, what happens to both, and how likely does your range make that?",
       "solution_files": [
         "raft.py"
-      ]
+      ],
+      "decision": true
     },
     {
       "n": 8,
@@ -331,7 +346,7 @@
           "where": "Open the visualization and press A to align election timers and encourage a split vote, then watch the candidates split the votes."
         }
       ],
-      "hint": "Run these lines by hand against a fresh member 2 and compare the answers. A vote_request with term 1, candidate 1 should be granted. The same line again should be granted again. Term 1, candidate 3 should be refused. Term 2, candidate 3 should be granted. A late term 1, candidate 1 should be refused, with your term (2) in the reply. If the term 2 request is refused, you did not clear your vote when the term went up. If the reply shows the old term, update your term before you build the reply. Also check that a grant restarts the election timer.",
+      "hint": "Think about what a vote is worth. How many votes can a member give in one term? What must it forget when a higher term arrives, and what must it check about the candidate's log before saying yes? Run these lines by hand against member 2 and compare: vote_request term 1 candidate 1 is granted, the same again is granted, term 1 candidate 3 is refused, term 2 candidate 3 is granted, and a late term 1 candidate 1 is refused, with the reply showing term 2. Which of these would fail if you forgot to clear the vote when the term went up?",
       "solution_files": [
         "raft.py"
       ]
@@ -340,7 +355,7 @@
       "n": 9,
       "id": "leader",
       "title": "Elect a leader",
-      "summary": "Win a majority and keep the others informed.",
+      "summary": "Win an election, then choose how to stay leader: with more messages, or with more patience.",
       "lesson": "stages/09-leader.md",
       "test": "tests/s09.py",
       "command": "python main.py node ID IDS DIR",
@@ -371,16 +386,17 @@
           "where": "Read section 5.6, Timing and availability: why timeouts must be well above message time."
         }
       ],
-      "hint": "If elections never stop, look at what resets the election timer: a follower must reset it on every valid append_request, and a leader must send heartbeats at least every 3 ticks. If two leaders appear in one term, you are counting votes from old terms or the same voter twice. Check by hand with `python cluster.py`: type `status` and note the leader and term. Type `kill N` for the leader, wait a few seconds, then `status`: a new leader with a higher term should appear, and the term must stop rising after that. Then `start N`: it must come back as a follower in the same term as the others.",
+      "hint": "How many heartbeats in a row can be lost before a follower gives up? Which two of your numbers decide that, and who pays for each of them?",
       "solution_files": [
         "raft.py"
-      ]
+      ],
+      "decision": true
     },
     {
       "n": 10,
       "id": "replicate",
       "title": "Copy the log",
-      "summary": "Give every member the same history.",
+      "summary": "Copy the log to every member, and choose how to find the place where a member fell behind.",
       "lesson": "stages/10-replicate.md",
       "test": "tests/s10.py",
       "command": "python main.py node ID IDS DIR",
@@ -411,10 +427,11 @@
           "where": "Read the introduction and Part 3B: log, to see how a log and its indexes are expected to behave."
         }
       ],
-      "hint": "The classic mistake is removing entries that should stay. Check by hand with one fresh follower. Send an append_request with prev_index 0 and two entries of term 1: expect ok true and match 2, and status last_index 2. Send one with prev_index 5: expect ok false and match 0. Send the first message again but with only the first entry: expect ok true, match 1 and last_index still 2. If last_index fell to 1, you cut the log without a real conflict. Only remove an entry if the term at the same index is different. On the leader side, after an ok false reply of its term you must see a new append_request at once with prev_index one lower.",
+      "hint": "What does a refusal tell the leader, and what does it not tell? How many questions does your design need for a gap of 5, of 50 and of 500? What did the follower do with the entries in a message it refused?",
       "solution_files": [
         "raft.py"
-      ]
+      ],
+      "decision": true
     },
     {
       "n": 11,
@@ -451,7 +468,7 @@
           "where": "Open the visualization, press C to send a client request to the leader and watch the entry spread and commit."
         }
       ],
-      "hint": "Check three things by hand. One: in a cluster of 3, a reply must not come before one follower has said ok true. Use `python cluster.py`, `set a 1` and then `get a`: they should answer, and `status` should show committed equal to entries on every member after a moment. Two: a follower's commit must never be above its last_index. Print both on each append_request you handle. Three: the commit rule needs the entry at the new commit index to have the leader's current term. If your leader commits an entry of an older term by counting copies, change the rule. Also check you apply with one counter that only moves up.",
+      "hint": "Ask how many members must hold an entry before the leader may call it safe. Can an entry from an older term be counted the same way as one from the current term? Which sorted number gives the majority point? How far may a follower's commit go, and what limits it? Check by hand: in a cluster of 3, can a client get an answer before one follower has said ok true? Can a follower's commit ever be above its last_index? Apply each entry once, in order, and never move the counter back.",
       "solution_files": [
         "raft.py",
         "machine.py"
@@ -492,7 +509,7 @@
           "where": "Read When Should You Fsync? to decide which saves need a sync before you answer."
         }
       ],
-      "hint": "The mistake is nearly always the order: save and sync first, print after. Check by hand: start a member, send a vote_request with term 5 for candidate 1 and see granted true. Kill the process hard. Start it again on the same folder and send term 5 for candidate 3: the answer must be granted false, and `status` must show term 5. If it shows term 0, the term and vote were not saved, or were saved after the print, or you never called fsync. Look inside the folder: records must appear after every input line that changed term, vote or log. After a restart, status must show commit 0, then the leader's next message must bring it back.",
+      "hint": "Ask what each member must remember after a kill, and what could go wrong if it forgot each thing. Which must reach the disk before which message is sent? Check by hand: vote for candidate 1 in term 5, kill the process hard, restart it on the same folder, and ask for candidate 3 in term 5. Should the answer change? What term should status show? Look inside the folder: is there a record after each input line that changed the term, the vote or the log?",
       "solution_files": [
         "raft.py",
         "wal.py"
@@ -533,7 +550,7 @@
           "where": "In Figure 2 read the Rules for Servers, All Servers: if commitIndex is above lastApplied, apply the next entry. Then read State Machine Safety in Figure 3."
         }
       ],
-      "hint": "Use ADD, since a double effect shows plainly. Check by hand: send `ADD n 5` with client c1, seq 1, then send the same request again with a new id and the same seq. The value must stay 5 and the second reply must say 5. Then the harder case: with a leader and followers driven by hand, send seq 2 twice before the first is committed, so the log gets two entries for the same request. After both are applied, n must have grown once. If it grew twice, you check for repeats only when the request arrives. The check that counts is the one when an entry is applied. After a restart, the table of latest seq per client must be rebuilt by applying the log again.",
+      "hint": "Ask how the cluster can tell a repeat from a new request. Which fields name the request, and which name one try of it? When in the life of an entry is the check safe: when the request arrives, or when the entry is applied? Test: send ADD n 5 with client c1 and seq 1, then the same request with a new id. The value must stay 5 and the second answer must also say 5. Then send seq 2 twice before the first is committed: does n grow once? What must survive a restart so that a repeat still gets the first answer?",
       "solution_files": [
         "raft.py",
         "machine.py"
@@ -574,7 +591,7 @@
           "where": "Read Popen Objects: Popen.stdin, Popen.stdout and Popen.kill, which is how cluster.py starts and stops your members."
         }
       ],
-      "hint": "Do not guess. Read the failure message to see what was run, then repeat it by hand with `python cluster.py` using kill and start. Check the usual causes one by one: is every vote, term and entry saved and synced before the message that depends on it; does a leader step down when it sees a higher term; is an old-term entry never committed by counting copies; are stale replies from old terms ignored; is a repeated request applied only once. Print one line to stderr for every change of role, term and commit, and read the lines before the failure. After each fix run all earlier stages again, because a fix can break one of them.",
+      "hint": "Do not guess. Reproduce the failure by hand with cluster.py: kill and start members, then ask which earlier rule broke. Is every vote, term and entry on disk before the message that depends on it? Does a leader step down at a higher term? Can an entry of an older term be committed by counting copies? Are stale replies from old terms ignored? Is a repeated request applied once? Print one stderr line for each change of role, term and commit, and read those lines before the failure. After each fix, run the earlier stages again.",
       "solution_files": [
         "raft.py",
         "machine.py",

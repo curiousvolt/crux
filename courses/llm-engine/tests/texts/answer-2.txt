@@ -1,0 +1,63 @@
+Huffman codes have lengths like 1, 3 or 7 bits. A file can only be written in whole bytes of 8 bits. To save space, you must put many short codes side by side inside the same byte. This stage builds the tool for that: a program that packs a row of single bits into bytes, and one that takes them out again.
+
+To keep things easy to test, the bits are written as text. The characters 0 and 1 stand for bits.
+
+A byte is 8 bits. Each bit has a place value, from the right: 1, 2, 4, 8, 16, 32, 64, 128. The byte 00000101 has a 1 in the places worth 1 and 4, so it is the number 5. The rightmost bit is the lowest bit (also called the least significant bit). The leftmost is the highest.
+
+The rule for this course is the one used by DEFLATE: the first bit goes into the lowest bit of the first byte, the second bit into the next place, and so on. When a byte is full, the next bit starts a new byte.
+
+The bits 101 become 00000101, which is the number 5. The first bit is the 1 at place value 1, the second bit 0 is at place value 2, the third bit 1 is at place value 4. The rest of the byte, the unused high bits, is filled with 0.
+
+Ten bits 1000000011: the first 8 bits 10000000 become 00000001 (the first bit is lowest, so only the place worth 1 is set), which is 1. The last two bits 11 go into a new byte: 00000011, which is 3. The output is the two bytes 1 and 3.
+
+Python has operators to work on single bits of whole numbers. Read the section "Bitwise Operations on Integer Types" in the docs. You need four ideas:
+
+By hand: the byte 5 is 00000101. To read the bit at place 2 (counting places from 0 at the right), shift right by 2 to get 00000001 and mask with 1. The answer is 1. The bit at place 1 gives 0.
+
+A bytes object is an unchangeable row of numbers from 0 to 255. A bytearray is the same but you can add to it with append. You write either to a file opened with "wb". Reading a file opened with "rb" gives bytes, and looping over it gives numbers.
+
+The program receives its arguments as text. In unpack IN OUT N the value N arrives as the string "10". Use int(...) to turn it into a number.
+
+Add two commands.
+
+Examples:
+
+Edge cases:
+
+The test packs many bit strings: a single 1, a single 0, one bit set at each end of a byte, three bits, nine ones, a long run of ones, random strings with lengths that are and are not multiples of 8, and 100000 random bits. It compares your bytes with the correct ones exactly. Then it runs unpack on known bytes and on your own packed forms, with N equal to the full length and with N smaller, and compares the text. A trailing line break in the unpack output is ignored.
+
+zlib keeps a small bit buffer (bi_buf in trees.c) and writes whole bytes only when enough bits have built up, instead of writing one bit at a time. DEFLATE packs data elements other than Huffman codes starting with the least-significant bit, and packs Huffman codes starting with the most-significant bit (RFC 1951 section 3.1.1). The two orders are fixed by the format; an encoder or decoder has no choice between them.
+
+Why does unpack need N? What would you get back from pack then unpack if the number of bits was 5 and you ignored N? Why does DEFLATE use two bit orders in the same stream?
+
+Stage 2 gave you code lengths. A length alone is not a code. In this stage you turn lengths into the actual bit strings, using one fixed recipe. The recipe is the one DEFLATE (the format inside gzip) uses.
+
+The payoff is large. If the recipe is fixed, a compressed file does not need to store the codes. It only stores the lengths, and the decoder rebuilds exactly the same codes. This is called a canonical Huffman code.
+
+Take lengths 1, 2, 3, 3 for four symbols. Several prefix codes have these lengths. 0, 10, 110, 111 is one. 1, 01, 001, 000 is another. If the encoder and decoder pick differently, the file is garbage. So the rule must be exact.
+
+The rules from RFC 1951 section 3.2.2 are:
+
+Those two rules, together with one more detail about where a new length starts, give exactly one answer. The detail is the heart of this stage. The RFC states it as a short procedure in three steps. Read it, and try it by hand on the example in the RFC (symbols A to H with lengths 3, 3, 3, 3, 3, 2, 4, 4) before you write code. In the RFC's code, bl_count[n] is how many symbols have length n, next_code[n] is the next code to hand out for length n, and << 1 means times 2, which adds a 0 at the end of the code. The page "Canonical Huffman code" on Wikipedia explains it in words, with another example.
+
+A code is a pattern of bits, and zeros at the front count. The code 010 of length 3 is not the same as 10 of length 2. When you handle a code as a number in Python, you must remember its length too. To print the number 2 as the 3 bit string 010, use the format format(2, "03b"). The length can be a variable: look at the "Format Specification Mini-Language" part of the Python docs for a way to put it in.
+
+Add the command
+
+Print symbol code for each symbol with a length above 0, in increasing symbol order, with the code written as a string of 0 and 1 of exactly its length:
+
+Check this one by hand with the rules above. The symbol with length 1 comes first and gets the code 0. Next comes the symbol with length 2. Work out for yourself how its code follows from the previous one, and compare with 10.
+
+A second example with unused symbols. Input 0 0, 1 2, 2 0, 3 2, 4 1 prints:
+
+Edge cases:
+
+The test writes length lists and compares each printed line with the codes of the RFC procedure. It includes the example from RFC 1951, one symbol, two symbols, lengths 1 2 3 3, a list with gaps and zeros, the fixed DEFLATE literal code with 286 symbols, six random complete codes with up to 286 symbols, and one deep code with lengths 1 to 15. It reports the first line that differs. Spaces and carriage returns at the end of a line are ignored.
+
+Canonical codes are how DEFLATE avoids storing a table of codes. It sends only the code lengths, and the decoder rebuilds the same codes with the rule in RFC 1951 section 3.2.2. The price is that the encoder and decoder must follow that rule exactly, so the format is fixed in detail.
+
+Why can a compressed file store only the lengths and not the codes themselves? What must the encoder and decoder both do for this to work? What does a format gain by fixing the rule, and what does it lose if a later version wants a different one?
+
+You now have the four parts of a compressor: counting bytes, choosing code lengths, packing bits and turning lengths into codes. In this stage you join them. Your program compresses a whole file into a smaller one, and a second command restores the original.
+
+This is not yet a gzip file. The layout is your own. But it is a true compressor, and the later stages swap its pieces for the DEFLATE ones.

@@ -6,7 +6,7 @@ Features describe what you know at the close of bar `t`; **labels** describe wha
 
 ### Matching labels to real fills
 
-If a strategy computes its features at the close of bar `t`, it cannot magically fill at `c[t]` — by the time you know `c[t]`, the closing bell has already rung. The earliest honest entry price is the **next bar's open**, `o[t + 1]`.
+If a strategy computes its features at the close of bar `t`, it cannot magically fill at `c[t]`, by the time you know `c[t]`, the closing bell has already rung. The earliest honest entry price is the **next bar's open**, `o[t + 1]`.
 
 Over an `H`-bar horizon (`H >= 1`), the trade exits at the close of bar `t + H`, price `c[t + H]`:
 
@@ -21,7 +21,7 @@ A bar `t` has a label only when bar `t + H` exists in `BARS`, meaning `t + H <= 
 
 Horizons count **bars**, never calendar days. Across a weekend or market holiday, bar `t + 2` is simply two rows later in `BARS`.
 
-As in stage 8, you may use the Python standard library, NumPy, or pandas — as long as each label aligns the decision date `t` with `o[t + 1]` and `c[t + H]` cleanly.
+As in stage 8, you may use the Python standard library, NumPy, or pandas, as long as each label aligns the decision date `t` with `o[t + 1]` and `c[t + H]` cleanly.
 
 ## Your task
 
@@ -90,6 +90,10 @@ The test checks exact dates, exact `up` values (`0` or `1`), exact 6-decimal for
 - Setting `up = 1 if ret >= 0 else 0`, which mislabels flat (`0.000000`) returns as `1`.
 - Printing `exit_date` as `date + timedelta(days=H)` instead of taking the date of bar `t + H` (breaking across weekends and holidays).
 - Printing `date` as bar `t + 1` instead of the decision bar `t`.
+
+## How real systems do it
+
+Labels that use future prices are the targets a supervised model learns, so a training row's label window must not overlap the test period. Researchers also use other label designs, such as ones that stop at a profit target, a loss limit or a time limit. Fixed horizons are simple to audit, but they treat a quiet day and a crash day the same way. The trade-off is simplicity against how closely the label matches what a trader would actually do.
 
 ## Explain it back
 

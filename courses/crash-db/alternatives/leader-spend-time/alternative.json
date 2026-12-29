@@ -1,0 +1,4 @@
+{
+  "stage": "leader",
+  "design": "A heartbeat every 4 ticks, and patient followers: 13 to 25 ticks."
+}

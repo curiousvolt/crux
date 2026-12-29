@@ -1,0 +1,4 @@
+{
+  "stage": "inflate",
+  "design": "A table for codes of up to 8 bits, and a search through the lengths for the rare longer ones."
+}

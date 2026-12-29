@@ -1,0 +1,5 @@
+{
+  "fails_stage": "leader",
+  "limit": true,
+  "why": "Sends as rarely as a network without loss allows. One lost heartbeat is then enough to start an election."
+}

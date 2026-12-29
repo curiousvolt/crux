@@ -209,7 +209,7 @@ def check(ctx, bt, index, label, bars, orders, starting_cash, comm_bps):
         if abs(got_comm - want_comm) > TOL + 1e-9:
             raise Fail(
                 f"`{ran}` printed commission {got_comm:.2f} on line {line_no} for {label}, "
-                f"backtrader charged {want_comm:.2f}. Commission must be computed from fill price, not order target price.",
+                f"backtrader charged {want_comm:.2f}. Your commission differs from backtrader on the same fill.",
                 cut_lines(want_lines),
                 cut_lines(lines),
             )
@@ -253,16 +253,16 @@ def run(ctx):
     rng = ctx.rng
 
     worked_bars = [
-        ("2024-01-02", 100.00, 103.00, 99.00, 101.00, 1000),
-        ("2024-01-03", 95.00, 99.00, 94.00, 98.00, 1000),
-        ("2024-01-04", 104.00, 106.00, 102.00, 103.00, 1000),
-        ("2024-01-05", 100.00, 102.00, 96.00, 99.00, 1000),
+        ("2024-01-02", 104.00, 107.00, 103.00, 105.00, 1000),
+        ("2024-01-03", 99.00, 103.00, 98.00, 102.00, 1000),
+        ("2024-01-04", 108.00, 110.00, 106.00, 107.00, 1000),
+        ("2024-01-05", 104.00, 106.00, 100.00, 103.00, 1000),
     ]
     worked_orders = [
         ("2024-01-02", "buy", 50, "market"),
-        ("2024-01-02", "buy", 100, "limit", 98.00),
-        ("2024-01-02", "sell", 60, "stop", 97.00),
-        ("2024-01-03", "buy", 40, "stop", 102.00),
+        ("2024-01-02", "buy", 100, "limit", 102.00),
+        ("2024-01-02", "sell", 60, "stop", 101.00),
+        ("2024-01-03", "buy", 40, "stop", 106.00),
         ("2024-01-05", "sell", 20, "market"),
     ]
 
@@ -333,7 +333,7 @@ def run(ctx):
     rng.shuffle(rand_orders)
 
     cases = [
-        ("the worked example (market, gap limit, gap stop, last-bar order, 10 bps)", worked_bars, worked_orders, LARGE_CASH, 10),
+        ("a small example (market, gap limit, gap stop, last-bar order, 10 bps)", worked_bars, worked_orders, LARGE_CASH, 10),
         ("an empty ORDERS file (no fills, cash and equity unchanged)", worked_bars, [], LARGE_CASH, 10),
         ("a single-bar BARS file (orders never become eligible)", single_bar, single_bar_orders, LARGE_CASH, 15),
         ("all limit and stop trigger rules with 15 bps commission", triggers_bars, triggers_orders, LARGE_CASH, 15),

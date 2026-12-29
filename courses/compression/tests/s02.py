@@ -233,7 +233,8 @@ def check(ctx, label, data, show_input=False):
     if cost != best:
         raise Fail(f"The lengths for {label} are valid but not the best: they cost {cost} bits in total "
                    f"(count x length added up), the best possible is {best}.{inp} "
-                   f"Huffman always joins the two SMALLEST counts.", want, cut_lines(lines))
+                   f"Ask which groups each step of the Huffman method joins, and what that does to the total.",
+                   f"lengths with a total cost of {best} bits", cut_lines(lines))
 
 
 def run(ctx):

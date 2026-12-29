@@ -49,30 +49,15 @@ Going all the way to the batched order has its own problem. For one weight row y
 
 The inputs are rounded to 8 bits as before. Do that once per token and matrix, not once per row.
 
-The shape of the 4-token kernel, with the same AVX2 steps as stage 7:
+The four-token kernel loads each block of a weight row once, and uses it for all four token inputs, with one float accumulator per token. For each block, use the same steps as in stage 7 for each token's block. At the end, add up each accumulator into that token's output.
 
-```cpp
-// One weight row against 4 tokens' rounded inputs: the row's blocks are loaded once, used 4 times.
-void dot_q8_x4(const BlockQ8_0* w, const BlockQ8x* const x[4], int n, float out[4]) {
-    __m256 acc[4] = {};  // one accumulator per token
-    for (int b = 0; b < n / 32; ++b) {
-        __m256i wq = /* load w[b].qs */, wa = _mm256_sign_epi8(wq, wq);
-        float dw = half_to_float(w[b].d);
-        for (int t = 0; t < 4; ++t) {
-            // the stage 7 steps for x[t][b]: sign, maddubs, madd, convert, then
-            // acc[t] = fmadd(set1(dw * x[t][b].d), products, acc[t])
-        }
-    }
-    // add up each acc[t] into out[t], exactly as your single-token dot product does
-}
-```
-
-Keep the order of the additions the same as in your single-token `dot_q8`: the same blocks in the same order into one accumulator, and the same final sum. Then a token gives exactly the same numbers in a batch as alone. If the orders differ, the hidden state moves by a percent or two, which is harmless in itself but can flip a close call between two tokens, and stage 11 compares your `generate` (one token at a time) with your `logits` (a batch).
+Keep the order of the additions the same as in your single-token `dot_q8`: the same blocks in the same order into one accumulator, and the same final sum. Then a token gives exactly the same numbers in a batch as alone. Changing the order of float additions changes each sum by about one part in ten million. That is harmless in itself, but it can flip a very close call between two tokens. Stage 11 compares your `generate` (one token at a time) with your `logits` (a batch), so keep the order the same.
 
 ### What else changes in a batch
 
 - **Positions.** Token `j` of the batch is at position `pos + j`. Rotate with that.
 - **The cache first, then attention.** Write the keys and values of **all** the batch tokens into the cache, and then compute attention. Token `j` attends to positions `0 .. pos + j` only. This is the causal mask: it must not see the tokens after it in the batch. You can call your stage 8 function with `n_tokens = pos + j + 1` for each token, and let threads share the (token, head) pairs.
+- **The guesses of stage 11** now run as a batch as well. Time a long answer with and without `--guess 0`.
 - **Logits only where needed.** The output matrix is 151 936 rows, about a quarter of all the arithmetic in the model. In prefill you need the logits of the last token only (and for the benchmark, none). Do not compute 128 of them.
 
 Batched code is a place for subtle bugs: a wrong position or a mask that lets a token see the future still gives plausible text. So run the earlier tests again after you change `forward`. Stages 9, 10 and 11 check exactly this, for hidden states, logits and text against llama.cpp.
@@ -127,6 +112,12 @@ This test does not check that the batched model is correct. The stage 9, 10 and 
 - **Judging by a loaded machine.** A browser, a build or an antivirus scan changes both numbers. Measure on a quiet machine, and compare with the `stderr` rounds that the test prints.
 - **Allocating memory in the inner loop.** A `std::vector` made for every row is slower than the arithmetic it feeds.
 
+## How real engines do it
+
+This course batches one prompt, and the guesses of stage 11. Servers that handle many users at once go further: Orca (OSDI 2022) schedules one model iteration at a time, so requests can join and leave a running batch. The trade-off is throughput against latency: a bigger batch gives more tokens per second overall, but each user waits for the whole batch step, so a single user sees a slower reply.
+
 ## Explain it back
 
 Why is decode limited by memory and prefill by arithmetic, and what is the same 0.6 GB doing in each? Describe the two loop orders for a matrix product, and say what tiling adds. Why is attention in a batch run after writing the whole batch's keys and values to the cache, and what stops a token from seeing the future? Why does the test compare with llama.cpp on your machine in the same run instead of using fixed numbers, and what do the numbers depend on?
+
+Why does batching the prompt raise the speed of prefill but not of decode? What would a server gain by mixing requests in one batch, and what would one user lose?

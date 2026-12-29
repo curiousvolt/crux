@@ -113,8 +113,8 @@
      "n": 8,
      "id": "cache",
      "title": "Reuse what was read",
-     "summary": "See what a prompt cache saves.",
-     "command": "python main.py cache SHAPE",
+     "summary": "Price what a prompt cache saves, then choose what an agent does with its old steps: carry them, or miss them later.",
+     "command": "python main.py cache SHAPE\npython main.py cache-energy RATES SPLIT_CALLS\npython main.py history RATES SHAPE",
      "part": "Agent designs",
      "has_lesson": true,
      "reading": 5
@@ -133,8 +133,8 @@
      "n": 10,
      "id": "batch",
      "title": "Share the GPU",
-     "summary": "See how serving many requests at once changes where energy goes.",
-     "command": "python main.py batch RATES TABLE B SPLIT_CALLS",
+     "summary": "See what a batch shares, then choose when a card starts the next one: with empty places, or with visitors who wait.",
+     "command": "python main.py batch RATES TABLE B SPLIT_CALLS\npython main.py serve SERVICE TABLE ARRIVALS",
      "part": "Agent designs",
      "has_lesson": true,
      "reading": 5
@@ -163,8 +163,8 @@
      "n": 13,
      "id": "choose",
      "title": "Choose a design",
-     "summary": "Drop the designs that lose on both counts, then pick the cheapest one that is good enough.",
-     "command": "python main.py choose TARGET RESULTS",
+     "summary": "Pick the cheapest design that is good enough, and choose how long to test before you believe it.",
+     "command": "python main.py choose TARGET RESULTS\npython main.py trial COUNTS",
      "part": "Choose",
      "has_lesson": true,
      "reading": 5
@@ -195,6 +195,26 @@
       "why": "Shares are fractions (0 to 1) instead of percent"
      },
      {
+      "name": "batch-start-at-once",
+      "fails_stage": "batch",
+      "why": "Starts with whatever is there as soon as the card is free. Good in the busy hour, but in the quiet one most places of the batch stay empty."
+     },
+     {
+      "name": "batch-wait-for-eight",
+      "fails_stage": "batch",
+      "why": "Waits for 8 requests, and has a clock of a minute that never rings. In the quiet hour the first of the eight waits too long."
+     },
+     {
+      "name": "batch-wait-for-thirty-two",
+      "fails_stage": "batch",
+      "why": "Waits for 32 requests, a size that suits the busy hour. In the quiet hour that takes half a minute."
+     },
+     {
+      "name": "cache-forget-early",
+      "fails_stage": "cache",
+      "why": "Clears in blocks, but down to 5 steps whenever there are more than 20. That is the cheapest in energy, and four searches in ten have to be made again."
+     },
+     {
       "name": "cache-hit-left-out-of-k",
       "fails_stage": "cache",
       "why": "K is computed from the new tokens only, the cached tokens are left out"
@@ -205,9 +225,19 @@
       "why": "Cached tokens are priced as new and again as hit"
      },
      {
+      "name": "cache-keep-everything",
+      "fails_stage": "cache",
+      "why": "Never clears anything. Fine for 30 steps, but in a job of 300 every call reads and looks back at up to 285,000 tokens."
+     },
+     {
       "name": "cache-new-is-whole-prompt",
       "fails_stage": "cache",
       "why": "`new` is the whole prompt, so the cached part is counted twice"
+     },
+     {
+      "name": "cache-sliding-window",
+      "fails_stage": "cache",
+      "why": "Always sends the last 30 steps. The text then starts in another place at every call, so nothing after the prompt is ever a hit, and a long job costs more than with everything kept."
      },
      {
       "name": "call-context-no-own-tokens",
@@ -240,6 +270,16 @@
       "why": "Crashes when no design reaches the target"
      },
      {
+      "name": "choose-one-task-a-night",
+      "fails_stage": "choose",
+      "why": "Keeps a score and looks after every single task. That needs the fewest tasks for a gain of 20 points, and more than a month of nights."
+     },
+     {
+      "name": "choose-peek-every-ten",
+      "fails_stage": "choose",
+      "why": "Looks after every 10 tasks and ships as soon as the 95 percent range lies above one half. Each look is right 95 times in 100, but twenty looks are not."
+     },
+     {
       "name": "choose-picks-best-rate",
       "fails_stage": "choose",
       "why": "Picks the design with the best rate instead of the lowest energy"
@@ -253,6 +293,11 @@
       "name": "choose-sure-by-rate",
       "fails_stage": "choose",
       "why": "Judges sure by the rate instead of the low end of the range"
+     },
+     {
+      "name": "choose-test-twenty",
+      "fails_stage": "choose",
+      "why": "Tests 20 tasks, once. Enough to see a gain of 40 points, but it misses more than half of the gains of 20 points."
      },
      {
       "name": "compare-most-expensive-first",
@@ -383,6 +428,11 @@
       "name": "quality-zero-prints-0",
       "fails_stage": "quality",
       "why": "Prints 0 instead of none when nothing passed"
+     },
+     {
+      "name": "score-error-floor-denominator",
+      "fails_stage": "score",
+      "why": "The error is divided by max(E, 1) instead of E, so it changes when every energy is scaled below 1"
      },
      {
       "name": "score-mean-not-median",
@@ -546,9 +596,9 @@
     {
      "n": 10,
      "id": "walk-forward",
-     "title": "Purged walk-forward splits",
-     "summary": "Generate rolling walk-forward folds that purge overlapping H-bar labels and leave a GAP buffer.",
-     "command": "python main.py splits BARS H TRAIN TEST GAP",
+     "title": "Plan the walk-forward test",
+     "summary": "Print folds that leak nothing, then choose how far back a model looks and how often it learns again.",
+     "command": "python main.py splits BARS H TRAIN TEST GAP\npython main.py plan BARS H GAP",
      "part": "Leak-free data",
      "has_lesson": true,
      "reading": 5
@@ -566,9 +616,9 @@
     {
      "n": 12,
      "id": "tree-model",
-     "title": "Decision tree and signal gate",
-     "summary": "Build a non-linear classifier gated by 5-block contiguous out-of-block accuracy above 0.55.",
-     "command": "python main.py predict TRAIN TEST",
+     "title": "Tell a signal from luck",
+     "summary": "Build a non-linear classifier, score it on held-out blocks, and choose the rule that separates a signal from luck.",
+     "command": "python main.py predict TRAIN TEST\npython main.py gate HITS",
      "part": "Machine learning",
      "has_lesson": true,
      "reading": 5
@@ -576,8 +626,8 @@
     {
      "n": 13,
      "id": "sizing",
-     "title": "Size positions and deduct costs",
-     "summary": "Convert probability signals to bounded weights, track turnover, deduct basis-point costs, and compound net returns.",
+     "title": "Choose when to trade",
+     "summary": "Turn signals into target weights, then choose when to trade and how far, between costs, distance and orders.",
      "command": "python main.py size BARS SIGNALS MAXPOS COST",
      "part": "Machine learning",
      "has_lesson": true,
@@ -591,7 +641,7 @@
      "command": "python main.py dsr RETURNS",
      "part": "Machine learning",
      "has_lesson": true,
-     "reading": 5
+     "reading": 6
     },
     {
      "n": 15,
@@ -601,7 +651,7 @@
      "command": "python main.py pipeline BARS HOLDOUT COST TRAIN TEST ALPHA ALPHA [ALPHA ...]",
      "part": "Machine learning",
      "has_lesson": true,
-     "reading": 5
+     "reading": 6
     }
    ],
    "has_future": true,
@@ -654,6 +704,11 @@
       "why": "Subtracts 3 to use excess kurtosis instead of raw kurtosis m4/m2^2 in the (kurt - 1)/4 term"
      },
      {
+      "name": "dsr-flipped-tail",
+      "fails_stage": "deflated-sharpe",
+      "why": "Reports the upper tail of the test statistic, so a strategy with a clear edge gets a low DSR"
+     },
+     {
       "name": "dsr-no-deflation",
       "fails_stage": "deflated-sharpe",
       "why": "Sets the hurdle SR0 to 0 instead of computing the expected maximum Sharpe across N trials"
@@ -687,6 +742,11 @@
       "name": "full-spread",
       "fails_stage": "costs",
       "why": "Applies the full bid-ask spread on each side instead of spread / 2"
+     },
+     {
+      "name": "labels-future-exit",
+      "fails_stage": "labels",
+      "why": "Uses the bar after the exit when one exists, so a label changes depending on bars that have not happened yet"
      },
      {
       "name": "labels-off-by-one-exit",
@@ -744,6 +804,11 @@
       "why": "Forgets to multiply volatility and Sharpe ratio by sqrt(252)"
      },
      {
+      "name": "orders-stop-fills-above-bar",
+      "fails_stage": "orders",
+      "why": "Buy stop fills above the bar high, at a price the market never traded at"
+     },
+     {
       "name": "partial-becomes-market",
       "fails_stage": "orders",
       "why": "Converts a partially filled limit or stop order into a market order for the remaining shares"
@@ -762,6 +827,11 @@
       "name": "pipeline-label-leak",
       "fails_stage": "real-data",
       "why": "Includes training bar i == s in walk-forward folds (i <= s instead of i + 1 <= s), leaking an unknown label"
+     },
+     {
+      "name": "portfolio-short-equity-sign",
+      "fails_stage": "portfolio",
+      "why": "Marks the position with the wrong sign, so equity no longer equals cash plus position times the close"
      },
      {
       "name": "ridge-no-alpha",
@@ -784,9 +854,29 @@
       "why": "Uses abs(weight) instead of abs(weight - previous_weight) for turnover"
      },
      {
+      "name": "sizing-every-day",
+      "fails_stage": "sizing",
+      "why": "Follows the target on every day, so it pays for all the jitter."
+     },
+     {
+      "name": "sizing-half-way-every-day",
+      "fails_stage": "sizing",
+      "why": "Goes half of the way on every day. The jitter costs less, but somebody has to check an order each day."
+     },
+     {
       "name": "sizing-no-cost",
       "fails_stage": "sizing",
       "why": "Computes turnover but forgets to subtract COST/10000 * turnover from net return"
+     },
+     {
+      "name": "sizing-once-a-week",
+      "fails_stage": "sizing",
+      "why": "Trades to the target on every fifth day. After a new opinion it holds the old one for two days on average."
+     },
+     {
+      "name": "sizing-when-the-target-moves",
+      "fails_stage": "sizing",
+      "why": "Trades when the target moved by more than the band since yesterday. An opinion that turns slowly never does, so the position is left behind."
      },
      {
       "name": "sizing-wrong-bar",
@@ -802,6 +892,11 @@
       "name": "splits-expanding",
       "fails_stage": "walk-forward",
       "why": "Uses an expanding training window from bar 0 instead of the rolling last TRAIN eligible samples"
+     },
+     {
+      "name": "splits-leaky-train-end",
+      "fails_stage": "walk-forward",
+      "why": "Lets the last training sample end one bar too late, so the label window overlaps the test window"
      },
      {
       "name": "splits-no-gap",
@@ -829,9 +924,44 @@
       "why": "Uses a linear model on raw features instead of a non-linear model, so it misses the symmetric abs(f1) < 0.5 band"
      },
      {
+      "name": "tree-model-counts-every-row",
+      "fails_stage": "tree-model",
+      "why": "Works out the luck of a coin for all rows. Labels that overlap repeat each other, so there are fewer separate rows than that."
+     },
+     {
+      "name": "tree-model-fixed-55-percent",
+      "fails_stage": "tree-model",
+      "why": "Asks for 55 percent of hits, whatever the number of rows. That is too easy with 250 rows and too hard with 2,500."
+     },
+     {
+      "name": "tree-model-one-row-in-five",
+      "fails_stage": "tree-model",
+      "why": "Keeps only the rows whose labels do not overlap. That is honest, and throws away part of what the other rows know."
+     },
+     {
       "name": "volume-cap-per-order",
       "fails_stage": "orders",
       "why": "Applies the volume cap separately to each order instead of sharing one cap per bar"
+     },
+     {
+      "name": "walk-forward-every-day",
+      "fails_stage": "walk-forward",
+      "why": "Trains again after every bar, although all but one row of the window were there the day before."
+     },
+     {
+      "name": "walk-forward-growing-window",
+      "fails_stage": "walk-forward",
+      "why": "Trains on all the history there is, once a year. After a change most rows of the window come from a relation that is gone."
+     },
+     {
+      "name": "walk-forward-last-60-bars",
+      "fails_stage": "walk-forward",
+      "why": "Trains on the last 60 bars. That is quick to forget an old relation, but too few rows to find four numbers in the noise."
+     },
+     {
+      "name": "walk-forward-two-years",
+      "fails_stage": "walk-forward",
+      "why": "Trains on 500 bars every quarter. That wins when nothing changes, and remembers for too long when something does."
      }
     ]
    }
@@ -921,7 +1051,7 @@
      "n": 6,
      "id": "lz77",
      "title": "Find repeats",
-     "summary": "Replace repeated text with a pointer to the earlier copy.",
+     "summary": "Replace repeated text with a pointer to an earlier copy, and choose how hard to search for the best one.",
      "command": "python main.py lz77 IN",
      "part": "DEFLATE",
      "has_lesson": true,
@@ -951,7 +1081,7 @@
      "n": 9,
      "id": "deflate-dynamic",
      "title": "Send your own codes",
-     "summary": "Fit the codes to the file and store them in the stream.",
+     "summary": "Fit the codes to the data, store them in the stream, and choose where one block ends and the next begins.",
      "command": "python main.py deflate IN OUT",
      "part": "DEFLATE",
      "has_lesson": true,
@@ -961,7 +1091,7 @@
      "n": 10,
      "id": "inflate",
      "title": "Decompress",
-     "summary": "Read streams made by zlib.",
+     "summary": "Read streams made by zlib, and choose how to find the next symbol: with more steps, or with more memory.",
      "command": "python main.py inflate IN OUT",
      "part": "Reading it back",
      "has_lesson": true,
@@ -1003,14 +1133,34 @@
       "why": "Prints each code with its bits in reverse order"
      },
      {
+      "name": "codes-no-shift",
+      "fails_stage": "codes",
+      "why": "Forgets to shift when the length grows, so one code can be the start of another (not prefix-free)"
+     },
+     {
       "name": "codes-symbol-order",
       "fails_stage": "codes",
       "why": "Hands out codes in symbol order instead of by length first"
      },
      {
+      "name": "dynamic-block-every-16384",
+      "fails_stage": "deflate-dynamic",
+      "why": "A new block after 16,384 tokens, as large as in some real tools. Each block still holds two or three kinds of data."
+     },
+     {
+      "name": "dynamic-block-every-256",
+      "fails_stage": "deflate-dynamic",
+      "why": "A new block after 256 tokens. The codes fit well, but every block pays for a header."
+     },
+     {
       "name": "dynamic-code-length-order",
       "fails_stage": "deflate-dynamic",
       "why": "Writes the code length code lengths in plain order 0 to 18 instead of 16, 17, 18, 0, 8, 7..."
+     },
+     {
+      "name": "dynamic-cut-only-on-change",
+      "fails_stage": "deflate-dynamic",
+      "why": "Ends a block only where the mixture changes. The size is excellent, but a file that is all alike becomes one block, however long it is."
      },
      {
       "name": "dynamic-empty-file-fixed",
@@ -1026,6 +1176,16 @@
       "name": "dynamic-hlit-off-by-one",
       "fails_stage": "deflate-dynamic",
       "why": "Stores HLIT as the number of codes minus 256 instead of minus 257"
+     },
+     {
+      "name": "dynamic-one-block",
+      "fails_stage": "deflate-dynamic",
+      "why": "Writes the whole file as one block. One code then has to serve every kind of data in the file."
+     },
+     {
+      "name": "dynamic-tries-every-cut",
+      "fails_stage": "deflate-dynamic",
+      "why": "Writes the block with and without a cut after every 512 tokens and keeps the smaller one. The size is excellent and the steps are not."
      },
      {
       "name": "fixed-code-bit-order",
@@ -1098,6 +1258,16 @@
       "why": "Does not check the complement length of a stored block"
      },
      {
+      "name": "inflate-bit-by-bit",
+      "fails_stage": "inflate",
+      "why": "Tries one more bit until the bits form a code. Fine for a short message, too many steps for a long file."
+     },
+     {
+      "name": "inflate-full-table-every-time",
+      "fails_stage": "inflate",
+      "why": "Fills a table of 32,768 entries one by one for each code of each block, also for a message of 1,000 bytes."
+     },
+     {
       "name": "inflate-ignores-truncation",
       "fails_stage": "inflate",
       "why": "Treats data that ends too early as the end of the output and exits 0"
@@ -1106,6 +1276,11 @@
       "name": "inflate-no-overlap",
       "fails_stage": "inflate",
       "why": "Copies a match with one slice, so a match longer than its distance comes out short"
+     },
+     {
+      "name": "inflate-one-table",
+      "fails_stage": "inflate",
+      "why": "One table as wide as the longest code. Few steps, but a stream with codes of 15 bits needs 32,768 entries for each code."
      },
      {
       "name": "inflate-stored-not-aligned",
@@ -1136,6 +1311,16 @@
       "name": "lz77-distance-zero-based",
       "fails_stage": "lz77",
       "why": "Reports the distance as 'bytes back minus one'"
+     },
+     {
+      "name": "lz77-every-place",
+      "fails_stage": "lz77",
+      "why": "Compares every earlier place in the window. Cheap in the access log, but a run of spaces has thousands of them."
+     },
+     {
+      "name": "lz77-latest-place-only",
+      "fails_stage": "lz77",
+      "why": "Remembers one place for each 3 bytes. In the access log, the longer copies are nearly always further back."
      },
      {
       "name": "lz77-length-off-by-one",
@@ -1220,7 +1405,7 @@
      "n": 5,
      "id": "atomic",
      "title": "All or nothing",
-     "summary": "Group changes so that a crash never leaves half of them.",
+     "summary": "Make a group of changes all-or-nothing, for a single disk sync.",
      "command": "python main.py serve DIR",
      "part": "One machine",
      "has_lesson": true,
@@ -1230,7 +1415,7 @@
      "n": 6,
      "id": "compact",
      "title": "Throw away old versions",
-     "summary": "Shrink the log without a moment of danger.",
+     "summary": "Choose when to throw old versions away, between a disk that fills up and a flash chip that wears out.",
      "command": "python main.py serve DIR",
      "part": "One machine",
      "has_lesson": true,
@@ -1240,7 +1425,7 @@
      "n": 7,
      "id": "timeout",
      "title": "Notice a missing leader",
-     "summary": "Start a cluster member that asks for votes.",
+     "summary": "Choose how long a member waits before it stands for election, between a slow reaction and a split vote.",
      "command": "python main.py node ID IDS DIR",
      "part": "A replicated cluster",
      "has_lesson": true,
@@ -1260,7 +1445,7 @@
      "n": 9,
      "id": "leader",
      "title": "Elect a leader",
-     "summary": "Win a majority and keep the others informed.",
+     "summary": "Win an election, then choose how to stay leader: with more messages, or with more patience.",
      "command": "python main.py node ID IDS DIR",
      "part": "A replicated cluster",
      "has_lesson": true,
@@ -1270,7 +1455,7 @@
      "n": 10,
      "id": "replicate",
      "title": "Copy the log",
-     "summary": "Give every member the same history.",
+     "summary": "Copy the log to every member, and choose how to find the place where a member fell behind.",
      "command": "python main.py node ID IDS DIR",
      "part": "A replicated cluster",
      "has_lesson": true,
@@ -1337,6 +1522,11 @@
       "why": "When the input ends inside a transaction it commits it"
      },
      {
+      "name": "atomic-sync-every-set",
+      "fails_stage": "atomic",
+      "why": "Syncs after every SET inside a transaction, so a COMMIT of three SETs costs four syncs, over the limit of three."
+     },
+     {
       "name": "atomic-write-at-set",
       "fails_stage": "atomic",
       "why": "Writes the changes of a transaction to the log as they arrive, so a crash before COMMIT leaves them there"
@@ -1382,9 +1572,24 @@
       "why": "COMPACT only adds a snapshot to the end of the log, so the old versions stay"
      },
      {
+      "name": "compact-at-fixed-size",
+      "fails_stage": "compact",
+      "why": "Compacts whenever the log is over 8 KB. With more live data than that, every write rewrites the whole database."
+     },
+     {
       "name": "compact-delete-then-rename",
       "fails_stage": "compact",
       "why": "Deletes the old log before it renames the new one into place"
+     },
+     {
+      "name": "compact-forgets-record-overhead",
+      "fails_stage": "compact",
+      "why": "Compares the log with the keys and values alone. With small values the checksum and brackets weigh more than the data, so a fresh log is already nearly over the limit."
+     },
+     {
+      "name": "compact-never-on-its-own",
+      "fails_stage": "compact",
+      "why": "Never compacts on its own, so the log keeps every old version and the disk fills up."
      },
      {
       "name": "compact-new-file-not-synced",
@@ -1427,6 +1632,21 @@
       "why": "Counts votes that were given in an earlier term"
      },
      {
+      "name": "leader-heartbeat-every-seven",
+      "fails_stage": "leader",
+      "why": "Sends as rarely as a network without loss allows. One lost heartbeat is then enough to start an election."
+     },
+     {
+      "name": "leader-heartbeat-every-tick",
+      "fails_stage": "leader",
+      "why": "Sends a heartbeat on every tick. No follower ever gives up, and the link carries more than it can spare."
+     },
+     {
+      "name": "leader-impatient-followers",
+      "fails_stage": "leader",
+      "why": "A heartbeat every 5 ticks and a waiting time from 10 ticks on. Two lost in a row, which happens many times in the run, start an election."
+     },
+     {
       "name": "leader-majority-too-small",
       "fails_stage": "leader",
       "why": "Counts a majority as half of the members instead of more than half"
@@ -1467,6 +1687,11 @@
       "why": "Answers ERR when DEL names a key that does not exist"
      },
      {
+      "name": "memory-empty-line-crash",
+      "fails_stage": "memory",
+      "why": "Splits an empty line without checking it, so the program crashes instead of answering ERR"
+     },
+     {
       "name": "memory-no-key-check",
       "fails_stage": "memory",
       "why": "Accepts any text as a key, so a key with a slash or 101 letters is stored"
@@ -1475,6 +1700,16 @@
       "name": "memory-value-first-word",
       "fails_stage": "memory",
       "why": "Splits the line on every space, so a value with spaces keeps only its first word"
+     },
+     {
+      "name": "memory-value-leading-space",
+      "fails_stage": "memory",
+      "why": "Accepts a value that starts with a space, such as SET a  b"
+     },
+     {
+      "name": "memory-value-too-long",
+      "fails_stage": "memory",
+      "why": "Has no length limit on values, so a value of 1001 characters is stored"
      },
      {
       "name": "once-no-dedup",
@@ -1490,6 +1725,16 @@
       "name": "once-wrong-repeat-answer",
       "fails_stage": "once",
       "why": "A repeated request is not run again, but it is answered with null instead of the first answer"
+     },
+     {
+      "name": "replicate-fixed-step-100",
+      "fails_stage": "replicate",
+      "why": "Goes back 100 entries for each refusal. Good for a long break, but a member 5 entries behind is sent 100."
+     },
+     {
+      "name": "replicate-fixed-step-8",
+      "fails_stage": "replicate",
+      "why": "Goes back 8 entries for each refusal. Good for a short break, far too many round trips for a long one."
      },
      {
       "name": "replicate-keeps-conflicts",
@@ -1515,6 +1760,16 @@
       "name": "replicate-no-step-back",
       "fails_stage": "replicate",
       "why": "After a refused append_request it sends the same thing again instead of stepping back"
+     },
+     {
+      "name": "replicate-one-step-back",
+      "fails_stage": "replicate",
+      "why": "Goes back one entry for each refusal: a round trip for every missing entry."
+     },
+     {
+      "name": "replicate-restart-from-start",
+      "fails_stage": "replicate",
+      "why": "Sends the whole log after the first refusal, whatever the member already has."
      },
      {
       "name": "restart-log-not-saved",
@@ -1559,12 +1814,22 @@
      {
       "name": "sync-reopen-every-write",
       "fails_stage": "sync",
-      "why": "Opens the log again for every record and syncs twice per write: safe, but about half as fast as it needs to be"
+      "why": "Opens the log again for every record and syncs twice per write, so one SET costs two disk syncs. Safe, but the limit is one sync per SET."
      },
      {
       "name": "timeout-asks-only-one",
       "fails_stage": "timeout",
       "why": "Sends the vote_request to the first other member only"
+     },
+     {
+      "name": "timeout-fixed-ten",
+      "fails_stage": "timeout",
+      "why": "Always waits 10 ticks. Every member stands at the same moment, every time, so the votes are split for ever."
+     },
+     {
+      "name": "timeout-narrow-window",
+      "fails_stage": "timeout",
+      "why": "Waits 10 to 12 ticks. That is safe, but two members often stand together, split the votes and wait again."
      },
      {
       "name": "timeout-not-random",
@@ -1580,6 +1845,16 @@
       "name": "timeout-too-early",
       "fails_stage": "timeout",
       "why": "Waits only 3 to 8 ticks before starting an election"
+     },
+     {
+      "name": "timeout-too-late",
+      "fails_stage": "timeout",
+      "why": "Starts the election after exactly 21 ticks (an off-by-one in the count), one more than the 10 to 20 the stage allows"
+     },
+     {
+      "name": "timeout-window-9-to-20",
+      "fails_stage": "timeout",
+      "why": "The shortest wait is 9 ticks, one less than a healthy leader needs when one heartbeat is lost and the next is slow."
      },
      {
       "name": "vote-grant-keeps-timer",
@@ -1729,7 +2004,7 @@
      "n": 8,
      "id": "attention",
      "title": "Attention",
-     "summary": "One position looks back over the key-value cache, with grouped heads.",
+     "summary": "Choose how the key-value cache stores its numbers, between memory that runs out and answers that drift away.",
      "command": "compiled by the test with llm.hpp",
      "part": "The model",
      "has_lesson": true,
@@ -1759,11 +2034,11 @@
      "n": 11,
      "id": "generate",
      "title": "Generate text",
-     "summary": "Greedy decoding with a key-value cache, checked against llama.cpp.",
+     "summary": "Write text one token after the other, and choose when to guess the next ones: fewer passes, or less work for nothing.",
      "command": "llm.exe generate MODEL N",
      "part": "Talking",
      "has_lesson": true,
-     "reading": 4
+     "reading": 5
     },
     {
      "n": 12,
@@ -1779,7 +2054,7 @@
      "n": 13,
      "id": "chat",
      "title": "Chat",
-     "summary": "Qwen's chat format, keeping the conversation in the cache.",
+     "summary": "Hold a conversation in the cache, and choose what to forget when it is full: wait, remember less, or keep traces of the old text.",
      "command": "llm.exe chat MODEL N",
      "part": "Talking",
      "has_lesson": true,
@@ -1801,6 +2076,21 @@
     "reference_stages": 14,
     "broken_versions": [
      {
+      "name": "attention-blocks-of-8-bits",
+      "fails_stage": "attention",
+      "why": "Keys and values in blocks of 32 numbers with 8 bits each and one scale. Fine for ordinary keys; the one very large number in a key makes the steps too coarse for the other 31"
+     },
+     {
+      "name": "attention-cache-as-floats",
+      "fails_stage": "attention",
+      "why": "Keeps every number as a 32-bit float: exact, and nearly twice the memory there is"
+     },
+     {
+      "name": "attention-cache-in-4-bits",
+      "fails_stage": "attention",
+      "why": "Blocks of 32 numbers with 4 bits each: a quarter of the memory of 16-bit floats would do, but the steps are 18 times as coarse as with 8 bits"
+     },
+     {
       "name": "attention-group-modulo",
       "fails_stage": "attention",
       "why": "Picks key-value head h % n_kv_head instead of h / (n_head / n_kv_head)"
@@ -1809,6 +2099,21 @@
       "name": "attention-no-scale",
       "fails_stage": "attention",
       "why": "Forgets to divide the scores by sqrt(head_dim)"
+     },
+     {
+      "name": "attention-one-scale-per-head",
+      "fails_stage": "attention",
+      "why": "One scale for the 128 numbers of a head. Fine for ordinary keys; one large number makes the steps too coarse for the other 127"
+     },
+     {
+      "name": "chat-forgets-just-enough",
+      "fails_stage": "chat",
+      "why": "Forgets the fewest turns that make room and reads the rest again: nearly the whole window, at nearly every message"
+     },
+     {
+      "name": "chat-keeps-thirty-turns",
+      "fails_stage": "chat",
+      "why": "Keeps the newest 30 turns and reads them again. Right for short messages; with long ones 30 turns are more than the window, so it reads nearly all of it each time"
      },
      {
       "name": "chat-reply-not-closed",
@@ -1821,9 +2126,29 @@
       "why": "Encodes the whole conversation again each turn and runs it from the start"
      },
      {
+      "name": "chat-starts-again-empty",
+      "fails_stage": "chat",
+      "why": "Forgets the whole chat when the window is full. Nobody waits, and nothing is remembered"
+     },
+     {
       "name": "generate-cache-positions",
       "fails_stage": "generate",
       "why": "Numbers the positions of each new batch from 0, so tokens added to the cache later get the wrong rotary position"
+     },
+     {
+      "name": "generate-guesses-after-two",
+      "fails_stage": "generate",
+      "why": "Two tokens that match are enough to guess ten more. Good for a file; in fresh text two tokens repeat all the time, and most of the guesses are run for nothing"
+     },
+     {
+      "name": "generate-ignores-seed",
+      "fails_stage": "sample",
+      "why": "Starts the random generator from a fixed number, so --seed changes nothing"
+     },
+     {
+      "name": "generate-never-guesses",
+      "fails_stage": "generate",
+      "why": "Never guesses, so every token is a pass of its own over all the weights"
      },
      {
       "name": "generate-no-cache",
@@ -1834,6 +2159,11 @@
       "name": "generate-prints-stop-token",
       "fails_stage": "generate",
       "why": "Prints the stop token as part of the output"
+     },
+     {
+      "name": "generate-waits-for-24",
+      "fails_stage": "generate",
+      "why": "Waits until 24 tokens match. Almost nothing is wasted, but after every change in a file 24 tokens go by one at a time"
      },
      {
       "name": "gguf-alignment-ignored",
@@ -1894,6 +2224,11 @@
       "name": "prefill-one-token-at-a-time",
       "fails_stage": "prefill",
       "why": "Runs the prompt through the model one token at a time"
+     },
+     {
+      "name": "sample-ignores-temp",
+      "fails_stage": "sample",
+      "why": "Ignores --temp, so generate always takes the greedy argmax"
      },
      {
       "name": "sample-temperature-first",
@@ -2028,7 +2363,7 @@
      "n": 4,
      "id": "latency",
      "title": "Measure in nanoseconds",
-     "summary": "Count how long things take, and report percentiles.",
+     "summary": "Choose how a histogram stores its counts, between memory, precision and calls to the heap.",
      "command": "compiled by the test with bus.hpp",
      "part": "One queue, two threads",
      "has_lesson": true,
@@ -2052,7 +2387,7 @@
      "command": "compiled by the test with bus.hpp",
      "part": "Many threads",
      "has_lesson": true,
-     "reading": 4
+     "reading": 3
     },
     {
      "n": 7,
@@ -2068,7 +2403,7 @@
      "n": 8,
      "id": "slow",
      "title": "Never wait for the slow",
-     "summary": "Drop for one slow reader and count it.",
+     "summary": "Choose what a slow reader loses: as few messages as possible, or as little time as possible.",
      "command": "compiled by the test with bus.hpp",
      "part": "Many threads",
      "has_lesson": true,
@@ -2082,13 +2417,13 @@
      "command": ".build/bus.exe serve PORT",
      "part": "Over the network",
      "has_lesson": true,
-     "reading": 5
+     "reading": 4
     },
     {
      "n": 10,
      "id": "route",
      "title": "Route by topic",
-     "summary": "Deliver each message to its subscribers.",
+     "summary": "Send each message to its subscribers, and choose how it waits for fifty of them.",
      "command": ".build/bus.exe serve PORT",
      "part": "Over the network",
      "has_lesson": true,
@@ -2098,7 +2433,7 @@
      "n": 11,
      "id": "backpressure",
      "title": "Slow clients",
-     "summary": "Never let one client hold up the others.",
+     "summary": "Choose who is cut off when too much is waiting, and when.",
      "command": ".build/bus.exe serve PORT",
      "part": "Over the network",
      "has_lesson": true,
@@ -2125,9 +2460,14 @@
       "why": "Client sockets stay in blocking mode, so one client that does not read stalls the whole broker"
      },
      {
-      "name": "backpressure-outbox-limit-4-kib",
+      "name": "backpressure-cuts-within-the-topic",
       "fails_stage": "backpressure",
-      "why": "Drops any client with more than 4 KiB waiting, which also drops clients that are only a little behind"
+      "why": "One budget for all, and when a message no longer fits, the furthest-behind subscriber of that topic is cut off. The client that uses the memory may sit on another topic, and stays."
+     },
+     {
+      "name": "backpressure-one-mib-each",
+      "fails_stage": "backpressure",
+      "why": "A fixed limit of 1 MiB for each client. Safe when many stop at once, but a single laptop that changes its access point is cut off."
      },
      {
       "name": "backpressure-outbox-never-limited",
@@ -2135,14 +2475,24 @@
       "why": "Never drops a client, however much data is waiting for it"
      },
      {
+      "name": "backpressure-six-mib-each",
+      "fails_stage": "backpressure",
+      "why": "A fixed limit of 6 MiB for each client. One client survives its pause, but 60 that stop at once may hold 360 MiB."
+     },
+     {
       "name": "backpressure-stops-reading-while-a-client-is-behind",
       "fails_stage": "backpressure",
-      "why": "Stops reading from everybody while any client has more than 64 KiB waiting, and never drops it"
+      "why": "Stops reading from everybody while any client has more than 2 MiB waiting, and never drops it"
      },
      {
       "name": "broadcast-allows-n-plus-1-behind",
       "fails_stage": "broadcast",
       "why": "Uses > instead of >= when checking how far behind the slowest subscriber is, overwriting one unread message"
+     },
+     {
+      "name": "broadcast-counters-packed",
+      "fails_stage": "broadcast",
+      "why": "The published counter and the subscribers' consumed counters are packed together, so subscribers fight over one cache line"
      },
      {
       "name": "broadcast-max-8-subscribers",
@@ -2158,6 +2508,11 @@
       "name": "broadcast-waits-only-for-first-subscriber",
       "fails_stage": "broadcast",
       "why": "try_publish looks at the first subscriber only, so a slow second subscriber is overwritten"
+     },
+     {
+      "name": "fast-64-byte-blocks",
+      "fails_stage": "fast",
+      "why": "The indices and the private fields are aligned to 64 bytes, not 128, so the blocks of the two threads can share a pair of cache lines"
      },
      {
       "name": "fast-mutex-in-ring",
@@ -2220,19 +2575,29 @@
       "why": "Values of 2^20 and above all land in the last exact slot"
      },
      {
-      "name": "latency-coarse-buckets",
-      "fails_stage": "latency",
-      "why": "Above 2^20 it keeps only 8 buckets per power of two, so answers are off by up to 12 percent"
-     },
-     {
       "name": "latency-empty-min-is-garbage",
       "fails_stage": "latency",
       "why": "min() of an empty Histogram returns the largest number instead of 0"
      },
      {
+      "name": "latency-exact-up-to-a-million",
+      "fails_stage": "latency",
+      "why": "A counter for every nanosecond up to 2^20. No error for common values, and 8 MB for each topic."
+     },
+     {
+      "name": "latency-keeps-a-sample",
+      "fails_stage": "latency",
+      "why": "Keeps 3,000 values chosen evenly at random and sorts them. A little too far off when values lie close together, and useless when they are spread wide."
+     },
+     {
       "name": "latency-now-in-microseconds",
       "fails_stage": "latency",
       "why": "now_ns() counts microseconds, not nanoseconds"
+     },
+     {
+      "name": "latency-powers-of-two",
+      "fails_stage": "latency",
+      "why": "One counter for each power of two. The table is tiny, and an answer can be off by half."
      },
      {
       "name": "latency-rank-rounds-down",
@@ -2275,6 +2640,11 @@
       "why": "The broker loop calls select() with no wait and sleeps 1 ms between looks, instead of letting select() wait for the sockets"
      },
      {
+      "name": "mpsc-cells-not-aligned",
+      "fails_stage": "mpsc",
+      "why": "The position counters are not aligned to a cache line of their own, so producers and the consumer share lines"
+     },
+     {
       "name": "mpsc-check-then-claim-counter",
       "fails_stage": "mpsc",
       "why": "Checks for room and then claims a slot in two separate steps, and counts finished writes instead of marking each slot"
@@ -2315,6 +2685,11 @@
       "why": "size() subtracts the slot numbers instead of the counts, so it is wrong after the indices wrap"
      },
      {
+      "name": "route-copies-every-message",
+      "fails_stage": "route",
+      "why": "Copies the message into the outbox of every subscriber. 50 clients that wait for the same large messages cost 50 times the memory."
+     },
+     {
       "name": "route-double-subscribe-delivers-twice",
       "fails_stage": "route",
       "why": "Subscribing twice to a topic delivers each message twice"
@@ -2323,6 +2698,11 @@
       "name": "route-no-echo-to-sender",
       "fails_stage": "route",
       "why": "A client never gets its own publishes back, even when subscribed"
+     },
+     {
+      "name": "route-one-send-for-each-message",
+      "fails_stage": "route",
+      "why": "Stores each message once, but hands every message to the kernel by itself: 1,000 small messages cost 1,000 calls for each subscriber."
      },
      {
       "name": "route-payload-cut-at-zero-byte",
@@ -2355,6 +2735,16 @@
       "why": "Skips the message for a full subscriber but never adds to dropped()"
      },
      {
+      "name": "slow-drops-the-new-message",
+      "fails_stage": "slow",
+      "why": "A full ring refuses the new message. After a long pause the reader starts with the oldest messages of all."
+     },
+     {
+      "name": "slow-empties-a-full-ring",
+      "fails_stage": "slow",
+      "why": "A full ring is emptied completely. One message too many costs a thousand."
+     },
+     {
       "name": "slow-one-full-ring-skips-everyone",
       "fails_stage": "slow",
       "why": "If any subscriber's ring is full the message is skipped for all subscribers of that topic"
@@ -2363,6 +2753,11 @@
       "name": "slow-publish-waits-for-room",
       "fails_stage": "slow",
       "why": "publish spins until every subscriber has room, so a stuck subscriber blocks the publisher"
+     },
+     {
+      "name": "slow-reader-skips-ahead",
+      "fails_stage": "slow",
+      "why": "A full ring refuses the new message, and a reader that finds a nearly full ring skips to its newest part. After a long pause even that part is old."
      },
      {
       "name": "spsc-plain-indices",

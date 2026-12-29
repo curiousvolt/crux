@@ -1,0 +1,5 @@
+{
+  "fails_stage": "cache",
+  "limit": true,
+  "why": "Clears in blocks, but down to 5 steps whenever there are more than 20. That is the cheapest in energy, and four searches in ten have to be made again."
+}

@@ -1,0 +1,5 @@
+{
+  "fails_stage": "replicate",
+  "limit": true,
+  "why": "Sends the whole log after the first refusal, whatever the member already has."
+}

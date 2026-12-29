@@ -10,7 +10,7 @@ from labels import run_labels
 from metrics import run_metrics
 from orders import run_orders
 from portfolio import run_portfolio
-from splits import run_splits
+from splits import run_plan, run_splits
 
 COMMANDS = {
     "bars": run_bars,
@@ -23,6 +23,7 @@ COMMANDS = {
     "features": run_features,
     "labels": run_labels,
     "splits": run_splits,
+    "plan": run_plan,
 }
 
 

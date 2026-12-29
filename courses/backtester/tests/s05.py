@@ -142,9 +142,9 @@ def check(ctx, index, label, bars, orders, starting_cash, comm_bps, spread_bps, 
             full_spread_price = open_p * (1.0 + full_spread_impact if want_side == "buy" else 1.0 - full_spread_impact)
             wrong_sell_price = open_p * (1.0 + (spread_bps / 2.0 + slip_bps) / 10000.0)
             if spread_bps > 0 and abs(got_price - full_spread_price) <= TOL + 1e-9:
-                hint = " It looks like you applied the full SPREAD instead of SPREAD / 2."
+                hint = " The fill price moved by about twice the expected spread."
             elif want_side == "sell" and (spread_bps > 0 or slip_bps > 0) and abs(got_price - wrong_sell_price) <= TOL + 1e-9:
-                hint = " Spread and slippage must LOWER the fill price on a sell."
+                hint = " The sell fill price moved up where it should have moved down."
             raise Fail(
                 f"`{ran}` printed fill price {got_price:.4f} on line {line_no} for {label}, "
                 f"expected {want_price:.4f}.{hint}",
@@ -155,7 +155,7 @@ def check(ctx, index, label, bars, orders, starting_cash, comm_bps, spread_bps, 
             hint = ""
             open_comm = want_qty * open_p * (comm_bps / 10000.0)
             if (spread_bps > 0 or slip_bps > 0) and abs(got_comm - open_comm) <= TOL + 1e-9:
-                hint = " Compute commission using the fill price (after spread and slippage), not the raw open."
+                hint = " The commission does not match the rate applied to the fill price."
             raise Fail(
                 f"`{ran}` printed commission {got_comm:.2f} on line {line_no} for {label}, "
                 f"expected {want_comm:.2f}.{hint}",
@@ -201,9 +201,9 @@ def run(ctx):
     rng = ctx.rng
 
     worked_bars = [
-        ("2024-01-02", 100.00, 103.00, 99.00, 101.00, 1000),
-        ("2024-01-03", 100.00, 104.00, 98.00, 102.00, 1000),
-        ("2024-01-04", 110.00, 112.00, 108.00, 109.00, 1000),
+        ("2024-01-02", 103.00, 106.00, 101.00, 104.00, 1000),
+        ("2024-01-03", 103.00, 107.00, 101.00, 105.00, 1000),
+        ("2024-01-04", 113.00, 115.00, 111.00, 112.00, 1000),
     ]
     worked_orders = [
         ("2024-01-02", "buy", 20),
@@ -247,7 +247,7 @@ def run(ctx):
     rng.shuffle(rand_orders)
 
     cases = [
-        ("the worked example (10 bps commission, 4 bps spread, 3 bps slippage)", worked_bars, worked_orders, 10000.00, 10, 4, 3),
+        ("a small example (10 bps commission, 4 bps spread, 3 bps slippage)", worked_bars, worked_orders, 10000.00, 10, 4, 3),
         ("an empty ORDERS file (no fills, final cash and equity unchanged)", worked_bars, [], 10000.00, 15, 6, 4),
         ("zero commission, spread, and slippage", high_cost_bars, high_cost_orders, 50000.00, 0, 0, 0),
         ("commission only (spread and slippage are 0)", high_cost_bars, high_cost_orders, 50000.00, 25, 0, 0),

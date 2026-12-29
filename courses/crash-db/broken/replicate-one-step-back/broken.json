@@ -1,0 +1,5 @@
+{
+  "fails_stage": "replicate",
+  "limit": true,
+  "why": "Goes back one entry for each refusal: a round trip for every missing entry."
+}

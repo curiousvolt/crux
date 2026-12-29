@@ -1,0 +1,4 @@
+solo 10 20 6621
+three-parallel 16 20 22171
+manager-of-three 15 20 25501
+debate-of-three 18 20 25731

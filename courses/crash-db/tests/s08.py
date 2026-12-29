@@ -100,9 +100,9 @@ def random_stream(ctx):
 
 def timer_reset(ctx):
     p = kit.Probe(ctx, 1, [1, 2, 3])
-    outs = p.tick(8)  # never enough for an election
+    outs = p.tick(9)  # never enough for an election (see stage 7: the longest silence with a healthy leader)
     if kit.sends(outs, "vote_request"):
-        p.bad("The node started an election within 8 ticks of silence; it must wait at least 10.")
+        p.bad("The node started an election within 9 ticks of silence. A healthy leader can be silent that long (stage 7).")
     for term in range(1, 8):
         body = p.vote_request(2, term)
         if not body.get("granted"):
@@ -110,7 +110,7 @@ def timer_reset(ctx):
         outs = p.tick(9)
         if kit.sends(outs, "vote_request"):
             p.bad("The node granted a vote and then started its own election within 9 ticks. Granting a vote starts the "
-                  "waiting time again (10 to 20 ticks).", "no election before 10 more ticks", "vote_request after fewer ticks")
+                  "waiting time again.", "no election in the next 9 ticks", "a vote_request sooner")
     used, _ = p.to_candidate(limit=21)
     p.expect_status(role="candidate", term=8)
 

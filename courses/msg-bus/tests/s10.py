@@ -54,6 +54,56 @@ def same(what, actual, expected):
                    kit.clip(str([(t, kit.clip(p, 30)) for t, p in actual[:8]]), 400) + (f" ({len(actual)} messages)" if len(actual) > 8 else ""))
 
 
+# Decision: how a message waits for many subscribers.
+SCREENS = 50
+LARGE, SMALL = (30, 32000), (1000, 24)  # messages, payload bytes
+MB = 1 << 20
+MEMORY_LIMIT = 8                        # MB, for everything that waits for the 50 screens
+SENDS_LIMIT = 50                        # for one screen that takes 1,000 small messages
+
+
+def waiting(ctx, exe, name, count, size):
+    """50 subscribers stop reading while `count` messages are published, then all of them read again. Returns the bytes
+    the broker held, its calls to `new` for each message, and its sends for each subscriber."""
+    topic = "prices.1"
+    broker = kit.CountedBroker(ctx, exe, name)
+    try:
+        screens = [broker.subscriber(f"screen{i}", topic) for i in range(SCREENS)]
+        publisher = broker.connect("publisher")
+        publisher.sync(30)
+        messages = [struct.pack("<I", i) + bytes([97 + i % 26]) * (size - 4) for i in range(count)]
+        broker.phase("wait", held=screens)
+        for message in messages:
+            publisher.publish(topic, message)
+        publisher.sync(30)
+        broker.phase("read")
+        for screen in screens:
+            wait_msgs(screen, count, f"{SCREENS} clients did not read while {count} messages of {size} bytes were "
+                                     f"published on their topic. Then they read again, and {screen.name} got")
+            if [p for _, p in screen.messages()] != messages:
+                raise Fail(f"After a pause of {SCREENS} clients, {screen.name} got wrong messages, or in the wrong order.",
+                           f"the {count} messages of {size} bytes as they were published", "something else")
+        found = broker.finish()
+    finally:
+        broker.kill()
+    return found["wait"]["held"], found["wait"]["news"] / count, max(1, round(found["read"]["sends"] / SCREENS))
+
+
+def costs(ctx):
+    exe = kit.compile_counted(ctx)
+    count, size = LARGE
+    held, _, _ = waiting(ctx, exe, "large", count, size)
+    ctx.measure(f"held for {SCREENS} subscribers, {count} messages of {size:,} bytes", held / MB, "MB", count * size / MB,
+                MEMORY_LIMIT, think="How many copies of one message does your broker hold while 50 clients wait for it?")
+    count, size = SMALL
+    held, news, sends = waiting(ctx, exe, "small", count, size)
+    ctx.measure(f"held for {SCREENS} subscribers, {count:,} messages of {size} bytes", held / MB, "MB", count * size / MB,
+                MEMORY_LIMIT, think="What does your broker keep for each message and each client, besides the message?")
+    ctx.measure(f"sends for each subscriber, {count:,} messages of {size} bytes", sends, "calls", 1, SENDS_LIMIT,
+                think="How many bytes does your broker hand over in one call when many small messages wait?")
+    ctx.measure(f"calls to new for each message of {size} bytes", news, "calls", None, None)
+
+
 def run(ctx):
     rng = ctx.rng
     exe = kit.compile_main(ctx)
@@ -183,3 +233,4 @@ def run(ctx):
         took = broker.stop_with_x(D)
     finally:
         broker.kill()
+    costs(ctx)

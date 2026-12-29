@@ -1,4 +1,4 @@
-// Your engine. Tests in stages 5 to 8 do #include "llm.hpp" and call the functions named in each lesson,
+// Your engine. Tests in stages 5 to 8, 11 and 13 do #include "llm.hpp" and use the names from each lesson,
 // all inside namespace llm. main.cpp includes it too. Split it into more headers if you like
 // (for example gguf.hpp, tokenizer.hpp, kernels.hpp, model.hpp) and include them here.
 #pragma once

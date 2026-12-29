@@ -1,0 +1,5 @@
+{
+  "fails_stage": "timeout",
+  "limit": true,
+  "why": "Waits 10 to 12 ticks. That is safe, but two members often stand together, split the votes and wait again."
+}

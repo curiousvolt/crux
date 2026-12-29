@@ -1,131 +1,121 @@
-## What you are building
+## The situation
 
-A linear model cannot capture non-linear regions like "price goes up only when an indicator sits in a quiet middle range instead of an extreme tail." In this stage you build a **non-linear binary classifier** (such as a decision tree) paired with an honest **5-block contiguous out-of-block signal gate** that refuses to claim signal on pure coin-flip noise.
+A trading desk tries 1,000 ideas a year. Nearly all of them are noise: a model found a pattern in prices that moved by chance. Before anyone looks at an idea, a program must say `yes` or `no` to it.
 
-You may use the Python standard library, NumPy, or `scikit-learn` in your own code. The reference solution is a small CART decision tree written from scratch using only the standard library.
+- Every `yes` costs an analyst one week of study. There is one analyst, who works 50 weeks. So of 1,000 ideas that are noise, at most **50** may pass.
+- A few ideas hold a real signal, and they pay for all the others. The desk accepts that it loses one in ten: of 1,000 real signals, at most **100** may be thrown away.
 
 ## The idea
 
-### Why trees capture non-linear regions linear models miss
+First you need a model, and an honest score for it. A **decision tree** asks one question after another, such as "is `f1` below 0.5?", and predicts `0` or `1`. A deep tree can learn pure noise by heart. So cut the rows into 5 blocks in time order, and let each block be predicted by a tree that never saw it. For each row, write down a **hit**: `1` if the prediction was right, `0` if not.
 
-Consider four features `f1, f2, f3, f4` drawn uniformly from `[-1, 1]`, with binary label `y = 1` if `abs(f1) < 0.5` else `0` (flipped 10 percent of the time as noise). Because the label band is symmetric around `0`, every single feature has zero correlation with `y` on its own, so a linear model on raw features scores around `0.50`.
+Then comes the question of luck. A coin is also right half the time, and never exactly half. With `n` separate tosses, the share of hits moves around 0.5 with a standard deviation of `0.5 / sqrt(n)`.
 
-A **decision tree** splits the space recursively using axis-aligned threshold rules (`feature <= threshold`):
+But rows are often not separate. A label that looks 5 bars ahead shares 4 of those bars with the next label, and a slow prediction stays the same for days. One lucky week then makes a whole row of hits.
 
-- A **depth-1 stump** can isolate one side of the band (for example, `f1 <= -0.5`). With 10 percent label flips, the pure-`0` left quarter (`f1 <= -0.5`) has `0.25 * 0.9 = 0.225` accuracy contribution; the right three-quarters contain `0.50` unflipped `1`s and `0.25` unflipped `0`s, so `0.50 * 0.9 + 0.25 * 0.1 = 0.475` of all rows there are `1`. Predicting `0` on the left and `1` on the right scores about `0.70` overall, and Gini impurity drops from `0.50` at the root to `59/150` (about `0.393`), so a greedy split finds the boundary reliably.
-- A **two-level tree** splits the remaining branch at `f1 <= 0.5`, separating the middle band `-0.5 < f1 < 0.5` from both outer tails and scoring around `0.90` (matching the 10 percent flip floor).
+## The decision
 
-### Gini impurity
+How many hits are enough for a `yes`? These rules all work:
 
-For a node with `n` rows containing `ones` rows with `y = 1`, the probability of class 1 is `p = ones / n` and the **Gini impurity** is:
+- **Count fewer rows.** Labels that look `H` bars ahead overlap, so treat `n` rows as `n / H` tosses. One line of code. It assumes the worst about the overlap.
+- **Compare blocks of time.** Cut the hits into many blocks and see how much the blocks differ from each other. With few blocks the difference itself is a guess. It needs no theory about the overlap, which no test here can count as a gain.
+- **Measure the overlap.** Work out from the hits how much each one repeats the ones before it, and allow for that much more luck. The most code, and it trusts an estimate.
 
-```
-G = 1 - p^2 - (1 - p)^2 = 2 * p * (1 - p)
-```
+Each rule also has a number: how far above one half you ask for. A low number lets noise through, and a high one throws signals away.
 
-A pure node (`p = 0` or `p = 1`) has `G = 0`; a 50/50 node has `G = 0.5`. To choose a split dividing the node into left (`n_l`, `o_l`) and right (`n_r`, `o_r`), pick the `(feature, threshold)` that minimises the weighted child impurity:
+**Shortcuts that fail:** a fixed share such as 55 percent; treating all `n` rows as separate tosses; and keeping only one row out of every `H`.
 
-```
-(n_l / n) * G_l + (n_r / n) * G_r
-```
+## The floor
 
-Equivalently (dropping the constant factor `2 / n`), minimise:
+The material here is **separate rows**. Take the smaller load: 250 rows with `H = 1`, so each row is a toss of its own. Noise is right half the time. A real signal is right in 62 of 100 rows.
 
-```
-o_l * (n_l - o_l) / n_l  +  o_r * (n_r - o_r) / n_r
-```
+Draw a line: `yes` above it, `no` below. For separate rows, no other rule that reads the hits does better ([the lemma of Neyman and Pearson](https://en.wikipedia.org/wiki/Neyman%E2%80%93Pearson_lemma)). Now work out two floors:
 
-### Guarding against overfitting with a 5-block gate
+1. Put the line where exactly 50 of 1,000 noise ideas pass. How many real signals fall below it?
+2. Put it where exactly 100 of 1,000 real signals are lost. How much noise passes?
 
-A deep tree can memorize pure random noise and look great on the data it was trained on. To test whether a dataset actually contains learnable signal:
+`statistics.NormalDist` does the arithmetic. Noise is `NormalDist(0.5, 0.5 / sqrt(250))`, and a real signal is `NormalDist(0.62, sqrt(0.62 * 0.38 / 250))`. `inv_cdf` finds a line and `cdf` tells you what lies below it. The test counts exact tosses, so its floors come out slightly lower. Write both floors and your prediction in the record.
 
-1. Split the `TRAIN` rows (in their given time order, without shuffling) into **5 contiguous blocks**.
-2. For each block, fit a fresh model on the **other 4 blocks** and predict the held-out block.
-3. Compute the overall out-of-block accuracy: `total_correct / len(TRAIN)`.
-4. Print `signal yes` iff overall accuracy is strictly greater than `0.55`; otherwise print `signal no`.
-5. Finally, fit a fresh model on **all** `TRAIN` rows and predict `0` or `1` for every `TEST` row.
+For rows that overlap there is no floor this easy to prove, so the test shows none for the larger load.
 
-On pure coin flips, out-of-block predictions are still independent coin flips regardless of how deep the tree is, so on 2000 rows the accuracy stays tightly around `0.50` (standard deviation `0.011`), far below `0.55`.
+## The limits
 
-### Making a hand-written tree fast and reliable
+| Cost | Limit | Who needs it |
+|---|---|---|
+| Noise let through, of 1,000 | 50 | the analyst, who has 50 weeks |
+| Real signals missed, of 1,000 | 100 | the desk, which lives on the few that work |
 
-To keep a pure-Python tree fast and avoid peeling off tiny 1 percent noise slivers at the tails:
+Both hold for two loads: 250 rows with `H = 1`, and 2,500 rows with `H = 5`.
 
-- Sort `(feature_value, y)` once per feature at each node and scan in a single linear pass.
-- Require `min_samples_leaf` rows on each side (for example `15`) and cap `max_depth` (for example `8`).
-- Evaluate candidate thresholds at roughly 16 evenly spaced quantile steps (`step = max(min_leaf, n // 16)`), only when adjacent feature values differ (`v_cur != v_next`).
+**Question the requirement.** What does the first limit become if a second program could do the first two days of the analyst's week? And what if the desk tried 100 ideas a year, chosen with more care?
 
 ## Your task
 
-Implement the `predict` command:
+**The classifier.**
 
 ```
 python main.py predict TRAIN TEST
 ```
 
-- `TRAIN` is a CSV file with header `f1,...,fk,y`, where `y` is `0` or `1`, rows in time order.
-- `TEST` is a CSV file with header `f1,...,fk`.
-- Print `signal yes` or `signal no` on the first line (`yes` iff 5-block contiguous out-of-block accuracy `> 0.55`).
-- Then print one line `0` or `1` per `TEST` row from a model fitted on **all** `TRAIN` rows.
-- Output must be ASCII with no extra text.
+1. `TRAIN` is a CSV file with the header `f1,...,fk,y`, in time order, where `y` is `0` or `1`. `TEST` has only the `f` columns. Numpy and scikit-learn are allowed, and the test needs numpy.
+2. Cut the rows of `TRAIN` into 5 blocks that follow each other. Predict each block with a model trained on the other four.
+3. Print `signal yes` or `signal no`, by your own rule with `H = 1`. Then print `hits ` and one digit for each row of `TRAIN`.
+4. Train once more on all of `TRAIN`, and print `0` or `1` for each row of `TEST`.
 
-### Worked example
+```
+signal yes
+hits 1101111011...
+1
+0
+```
 
-Suppose `TRAIN` has 10 rows obeying `y = 1` if `abs(f1) < 0.5` else `0` (5 contiguous blocks of 2 rows each, with `f2` as an uninformative distractor):
+If you write the tree yourself: at each node try the features and some thresholds, and keep the split with the lowest **Gini impurity**. A group of `n` rows with `a` ones has the impurity `2 * (a/n) * (1 - a/n)`, and a split has the average of its two groups, weighted by their rows. Stop at a depth such as 8, or when a side would get fewer than 15 rows. Sort each feature once per node and count the ones as you go along. That keeps it fast.
 
-| Row | Block | `f1` | `f2` | `y` |
-|---|---|---|---|---|
-| 0 | 0 | -0.9 | -0.8 | 0 |
-| 1 | 0 | -0.3 | -0.6 | 1 |
-| 2 | 1 | 0.8 | -0.4 | 0 |
-| 3 | 1 | 0.1 | -0.2 | 1 |
-| 4 | 2 | -0.6 | 0.0 | 0 |
-| 5 | 2 | 0.0 | 0.2 | 1 |
-| 6 | 3 | 0.7 | 0.4 | 0 |
-| 7 | 3 | 0.3 | 0.6 | 1 |
-| 8 | 4 | -0.8 | 0.8 | 0 |
-| 9 | 4 | -0.1 | 0.9 | 1 |
+**The gate.**
 
-To keep this tiny example easy to trace by hand, we skip `min_samples_leaf` and quantile spacing here and evaluate every adjacent distinct threshold using the unscaled score `S = o_l * (n_l - o_l) / n_l + o_r * (n_r - o_r) / n_r` (weighted Gini equals `(2 / n) * S`).
+```
+python main.py gate HITS
+```
 
-At the root, `5` of `10` rows are `1`, so `G = 1 - 0.5^2 - 0.5^2 = 0.50` (`S = 2.5`).
+Each line of `HITS` is one idea: `H`, a space, and its hits in time order. Print `yes` or `no` for each line. `predict` must use the same rule.
 
-- On `f1` sorted ascending: `(-0.9,0), (-0.8,0), (-0.6,0), (-0.3,1), (-0.1,1), (0.0,1), (0.1,1), (0.3,1), (0.7,0), (0.8,0)`. Splitting at `f1 <= -0.45` (midpoint of `-0.6` and `-0.3`) gives a pure left child (`3` zeros, `G_l = 0`) and a right child with `5` ones and `2` zeros (`S = 0 + 5 * 2 / 7 = 10/7`, about `1.429`; weighted Gini `2/7`, about `0.286`). The right-tail split at `f1 <= 0.50` gives `S = 5 * 3 / 8 + 0 = 15/8 = 1.875` (weighted Gini `0.375`), and every other `f1` split is worse.
-- On `f2`, labels alternate `0,1,0,1,0,1,0,1,0,1`, so the best split (peeling off one end) gives `S = 5 * 4 / 9 = 20/9` (about `2.222`).
-
-So the root chooses `f1 <= -0.45`:
-
-- Left child (`-0.9, -0.8, -0.6`): pure `0` (`G_l = 0`) -> predicts `0`.
-- Right child (`-0.3, -0.1, 0.0, 0.1, 0.3, 0.7, 0.8`): splitting at `f1 <= 0.50` (midpoint of `0.3` and `0.7`) gives `5` ones (`G = 0`, predicts `1`) and `2` zeros (`G = 0`, predicts `0`), for weighted Gini `0`. No `f2` split can separate the zeros at `-0.4` and `0.4` from the surrounding ones.
-
-Now run the 5-block gate, fitting the exact greedy Gini tree on the other 8 rows each time. Because every block removes one `0` and one `1`, `f2` stays strictly alternating `0,1,0,1,0,1,0,1` in every fold (best `f2` root score `S = 4 * 3 / 7 = 12/7`, about `1.714`), and never separates the second-level child purely:
-
-- Block 0 (rows 0, 1 held out; train has `2` left zeros, `4` middle ones, `2` right zeros): `f1 <= -0.35` and `f1 <= 0.50` both score `S = 4 * 2 / 6 = 4/3` (about `1.333`, beating `f2`). Scanning left to right picks `f1 <= -0.35` at the root and `f1 <= 0.50` in the right child. Row 0 (`-0.9 <= -0.35`) -> `0` (correct). Row 1 (`-0.35 < -0.3 <= 0.50`) -> `1` (correct).
-- Block 1 (rows 2, 3 held out; train has `3` left zeros, `4` middle ones, `1` right zero): `f1 <= -0.45` uniquely wins at the root (`S = 4 * 1 / 5 = 0.800` vs `12/7` at `0.50`), and the right child splits at `f1 <= 0.50`. Row 2 (`0.8 > 0.50`) -> `0` (correct). Row 3 (`-0.45 < 0.1 <= 0.50`) -> `1` (correct).
-- Block 2 (rows 4, 5 held out; train has `2` left zeros, `4` middle ones, `2` right zeros): root picks `f1 <= -0.55` (`S = 4/3`, tying `0.50`), and the right child splits at `f1 <= 0.50`. Row 4 (`-0.6 <= -0.55`) -> `0` (correct). Row 5 (`-0.55 < 0.0 <= 0.50`) -> `1` (correct).
-- Block 3 (rows 6, 7 held out; train has `3` left zeros, `4` middle ones, `1` right zero): root picks `f1 <= -0.45` (`S = 0.800`), and the right child splits at `f1 <= 0.45` (midpoint of `0.1` and `0.8`). Row 6 (`0.7 > 0.45`) -> `0` (correct). Row 7 (`-0.45 < 0.3 <= 0.45`) -> `1` (correct).
-- Block 4 (rows 8, 9 held out; train has `2` left zeros, `4` middle ones, `2` right zeros): root picks `f1 <= -0.45` (`S = 4/3`, tying `0.50`), and the right child splits at `f1 <= 0.50`. Row 8 (`-0.8 <= -0.45`) -> `0` (correct). Row 9 (`-0.45 < -0.1 <= 0.50`) -> `1` (correct).
-
-All 10 held-out predictions are right (`10 / 10 = 1.00 > 0.55`), so the first line is `signal yes`.
+```
+1 1101111011...
+5 0001111101...
+```
 
 ## How it is tested
 
-The test runs two suites using multiple seeds derived from `ctx.rng`:
+The test makes 2,000 rows in which `y` is 1 when `f1` lies between -0.5 and 0.5, with one label in ten turned around. No single split can find that. Your model must be right on 80 percent of new rows. Then it makes labels by tossing a coin, and checks that your hits are near one half, as they must be for rows that were held out.
 
-1. **Planted non-linear signal (3 trials):** 4 features uniform in `[-1, 1]`, `y = 1` if `abs(f1) < 0.5` else `0`, with each label flipped independently with probability `0.1`. `TRAIN` has 2000 rows and `TEST` has 1000 rows. Your program must print `signal yes` and reach test accuracy `>= 0.80` against the flipped test labels.
-2. **Pure coin-flip noise (3 trials):** 4 features uniform in `[-1, 1]`, `y` independent fair coin flips (`0` or `1`). `TRAIN` has 2000 rows and `TEST` has 100 rows. Your program must print `signal no`.
+For the decision it invents 2,000 ideas of each kind for both loads. A noise idea is a random price and a slow prediction that has nothing to do with it. For a real signal, each price move leans a little towards the prediction. No real prices are used.
 
-Each run must finish well inside the timeout (15 seconds per call).
+What it cannot see: it knows which ideas are real, and a desk never does. It also takes each idea once. Trying 200 versions of one idea and showing the best is a different kind of luck, which stage 14 is about.
+
+## Measure it, then break it
+
+Run the tests. Compare the first two numbers with your floors, and explain the distance. Then build a rule of another kind and run again. The record needs the costs of both.
+
+**Delete.** You could keep only rows whose labels do not overlap, and the theory gets easy. Try it and look at what it costs. What did the rows you deleted still know?
+
+**Break it.** Most real signals are much weaker than 62 percent. Let one be right in 53 of 100 separate rows. How many rows do you need before both limits can hold? How many years of daily bars is that? Then write 1,000 ideas of 2,500 rows in which each toss of a coin is repeated 50 times, and give them `H = 50`. How many pass your gate?
+
+## How real systems decide
+
+- **The Diebold-Mariano test** compares two forecasts. In the R package `forecast`, it adds up how much the errors repeat over `h - 1` steps for a forecast `h` steps ahead ([DM2.R](https://github.com/robjhyndman/forecast/blob/master/R/DM2.R)).
+- **scikit-learn** has `permutation_test_score`. It mixes the labels, 100 times by default, scores the model again each time, and counts how often chance does as well ([permutation_test_score](https://github.com/scikit-learn/scikit-learn/blob/main/sklearn/model_selection/_validation.py)). Mixing the rows one by one also destroys the overlap, so think about what it would say for `H = 5`.
 
 ## Common mistakes
 
-- Using a linear model or a depth-1 decision stump, which cannot represent both boundaries of `abs(f1) < 0.5` (scoring about `0.50` and `0.70`, below the `0.80` requirement).
-- Measuring the `signal yes/no` accuracy on the training data (in-sample) instead of on the 5 held-out contiguous blocks, which turns pure coin flips into `signal yes`.
-- Checking `accuracy >= 0.55` instead of strictly `> 0.55`.
-- Evaluating splits where `v_cur == v_next`, which creates impossible partitions and corrupts impurity counts.
-- Returning predictions from only one CV block's model instead of fitting a fresh model on all `TRAIN` rows for `TEST`.
-- Testing every threshold with `min_samples_leaf = 1` on a noisy root, peeling off tiny tail slivers until `max_depth` runs out.
+- Scoring the model on rows it was trained on. Coin tosses then look like a signal.
+- Using a linear model or a single split. Neither can find a band in the middle.
+- Printing the hits in another order than the rows.
+- Predicting `TEST` with the model of one block instead of one trained on all rows.
+- Using one rule in `predict` and another one in `gate`.
 
 ## Explain it back
 
-In your own words: why does a 5-block out-of-block accuracy gate catch overfitting on coin-flip labels even when the model is deep enough to memorize the training set, and why do a linear model and a depth-1 decision stump fall short on `abs(f1) < 0.5` (scoring around `0.50` and `0.70`) even though `f1` contains a strong signal?
+1. How many times the floor did your two rules cost for 250 rows? Which of the two mistakes did each of them prefer?
+2. The larger load has ten times the rows. How many separate rows is it worth, judged by how far luck moves the share of hits?
+3. A colleague always asks for 55 percent. Say for which number of rows that is too easy and for which it is too hard.
+4. The analyst leaves and nobody replaces them. Which way do you move your number, and what does it cost the desk?

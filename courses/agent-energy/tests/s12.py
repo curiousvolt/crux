@@ -360,9 +360,8 @@ def run(ctx):
                                f"{p} of {t} were right, so it should be {fmt(want)}.", cut_lines(wanted), cut_lines(lines))
                 g = float(per)
                 if not close(g, want):
-                    alts = [(float(j) * r, "That is joules times rate. Energy per correct answer is joules divided by the rate: "
-                                           "a design that is right half the time needs twice the energy per correct answer."),
-                            (float(j), "That is the energy per task. Divide by the rate to get the energy per correct answer.")]
+                    alts = [(float(j) * r, "That is joules times rate. Which way does the rate go when you divide by it?"),
+                            (float(j), "That is the energy per task. What does dividing it by the rate give you?")]
                     raise Fail(f"`{ran}` printed {fmt(g)} as `joules_per_correct` for design `{n}` ({p} of {t}, "
                                f"{j} joules per task) in {label}, but it should be {fmt(want)}.{hint_for(g, alts)}",
                                cut_lines(wanted), cut_lines(lines))

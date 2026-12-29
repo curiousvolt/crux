@@ -39,7 +39,7 @@
           "where": "Only the first section, What Is It?, to see where this course is heading."
         }
       ],
-      "hint": "Most failures here are off-by-one mistakes about full and empty. Check by hand with a ring of 4: push 4 items and note that the fifth push must return false, so a ring of N holds N and not N minus 1. Then pop two and push two more, and write down which slot each lands in; the slot is the counter ANDed with N minus 1, and the counters must keep growing and never be reset. If only large tests fail, check what happens when more than N items have gone through in total, and that a ring of 2^20 items is not a big array inside a local variable.",
+      "hint": "Test your ring by hand before the test does. Which check would catch a ring that holds N minus 1 items? Push into a ring of 4 until a push fails: how many items went in? After you pop two and push two more, which slot does each new item use, and what does your code do to the counters once they pass N? If only the large tests fail, ask what happens after more than N items have gone through in total, and where a ring of 2^20 items lives in your program.",
       "solution_files": [
         "bus.hpp"
       ]
@@ -79,7 +79,7 @@
           "where": "Section Strong Memory Models, to see why x86 forgives mistakes that ARM does not."
         }
       ],
-      "hint": "The usual cause is that one of the four cross-thread accesses is not release or acquire, or the slot is written after the tail store instead of before it. Check by hand: write the order of events for one push as numbered steps (write the slot, then store tail with release) and for one pop (load tail with acquire, then read the slot, then store head with release). Also check that each counter is written by only one thread. If your own test hangs, compile it with -O2, not -O0, and make sure the waiting loops call std::this_thread::yield().",
+      "hint": "Look at each cross-thread access and name its memory order. For each one ask which thread writes it, which thread reads it, and what the reader must see that the writer wrote earlier. Is the slot written before the index is published? Does each index have exactly one writer? If your test hangs, ask whether the waiting loop can ever see the other side's progress. Run with -O2, since that is where plain-variable bugs show up.",
       "solution_files": [
         "bus.hpp"
       ],
@@ -125,7 +125,7 @@
           "where": "Explanation: Sequentially-consistent ordering, the default that costs extra."
         }
       ],
-      "hint": "Look at the two ratios in the message. Low speed usually means a seq_cst default: any load or store written without a memory_order argument. A slow round trip usually means layout or waiting: check that head_ and tail_ each sit alone in a 128-byte block, that each thread's private fields (its own index copy and its cached copy of the other index) sit in a block of their own, that try_push reads the private copy rather than tail_, and that nothing calls yield() or sleeps inside try_push or try_pop. By hand, print the addresses of the four blocks and check they are 128 bytes apart.",
+      "hint": "Compare the two ratios in the message. If the speed is low, ask which loads and stores use the default memory order, that is, have no memory_order argument. If the round trip is slow, ask which fields share a 128-byte block with another thread's fields, which reads go to the other thread's index on every call, and whether any yield or sleep sits inside try_push or try_pop. Print the addresses of your blocks: are they 128 bytes apart?",
       "solution_files": [
         "bus.hpp"
       ],
@@ -135,7 +135,7 @@
       "n": 4,
       "id": "latency",
       "title": "Measure in nanoseconds",
-      "summary": "Count how long things take, and report percentiles.",
+      "summary": "Choose how a histogram stores its counts, between memory, precision and calls to the heap.",
       "lesson": "stages/04-latency.md",
       "test": "tests/s04.py",
       "command": "compiled by the test with bus.hpp",
@@ -166,10 +166,11 @@
           "where": "Section 5, Latency Performance Testing: how a latency table is read."
         }
       ],
-      "hint": "Check percentiles by hand on the ten values 100, 200, 200, 300, 300, 300, 400, 500, 900, 40000: p50 must be 300, p90 900 and p99 40000. The rank is the percent of the count rounded up, and at least 1; rounding down gives wrong answers one step too low. Then check the edges: p0 is the minimum, p100 the maximum, and an empty histogram answers 0 everywhere. For big values, record 1,234,567 and check the answer is within 1 percent, never above the recorded maximum. If the program crashes on start, you probably have a huge array as a local variable; use a std::vector.",
+      "hint": "How many different answers must your histogram be able to give, and how many of its counters stay at zero on a quiet topic? Where in a bucket is the answer that is least wrong for all of its values? When a value falls outside your table, what is in memory at that moment? If a rank is wrong, what does the rule give for p99 of ten values, and for p0?",
       "solution_files": [
         "bus.hpp"
-      ]
+      ],
+      "decision": true
     },
     {
       "n": 5,
@@ -206,7 +207,7 @@
           "where": "The whole post, for the reason each cell gets its own cache line."
         }
       ],
-      "hint": "Draw a queue of 4 cells on paper with each cell's turn number (0, 1, 2, 3 at the start) and walk two producers and the consumer through it. A producer at position pos may write only when the turn equals pos; after writing it sets turn to pos plus 1; the consumer reads when turn equals pos plus 1 and then sets it to pos plus N. If items repeat or vanish, a turn compare is probably unsigned or a CAS result is ignored. If it hangs, the consumer is probably leaving turn at pos plus 1. If it is correct but slow, check the alignas on the cell and that no mutex remains.",
+      "hint": "Draw four cells with turns 0, 1, 2, 3 and walk two producers and the consumer through them on paper. Which turn value must a producer see before it may write? What must the consumer leave in the cell so that the next lap works? If items repeat or vanish, check whether your comparison of turns would break when the counters wrap, and whether every failed CAS reloads the position. If it hangs, check what the consumer leaves in the cell. If it is correct but slow, check the alignment.",
       "solution_files": [
         "bus.hpp"
       ],
@@ -224,12 +225,7 @@
         {
           "title": "LMAX Disruptor paper",
           "url": "https://lmax-exchange.github.io/disruptor/disruptor.html",
-          "where": "Section 3.3, Sequencing, and Section 3.2, Teasing Apart the Concerns."
-        },
-        {
-          "title": "LMAX Disruptor paper",
-          "url": "https://lmax-exchange.github.io/disruptor/disruptor.html",
-          "where": "Section 2.5, The Problems of Queues, for why one shared ring replaces one queue per reader."
+          "where": "Section 2.5, The Problems of Queues, for why one shared ring replaces one queue per reader; Section 3.2, Teasing Apart the Concerns; and Section 3.3, Sequencing."
         },
         {
           "title": "std::memory_order - cppreference",
@@ -242,7 +238,7 @@
           "where": "The whole short post."
         }
       ],
-      "hint": "Check three things by hand. First, that the publisher compares published minus the smallest consumed counter of all subscribers with N, not just the first subscriber. Second, that a subscriber copies the item out of the slot and does not std::move it, since others read the same slot. Third, that each subscriber's consumed counter is stored where the publisher can read it (inside the Broadcast, not inside the Cursor) and is updated with release after reading. Try 2 subscribers and N=4 on paper: after 4 publishes where one subscriber reads nothing, the fifth try_publish must return false.",
+      "hint": "Check three things on paper. Does the publisher compare its position with the slowest subscriber, not just the first one? Does a subscriber copy the item out of the slot, and does anyone move it? Is each subscriber's counter stored where the publisher can read it, and how does the publisher know the counter has changed? With 2 subscribers and N = 4, after 4 publishes where one subscriber reads nothing, what must the fifth try_publish return?",
       "solution_files": [
         "bus.hpp"
       ]
@@ -282,7 +278,7 @@
           "where": "Member functions, Lookup, and Iterator invalidation."
         }
       ],
-      "hint": "Test a message that wraps. Make a Bus of 64 bytes, publish and receive messages of 20 bytes four or five times in a row, and compare the bytes each time; the failures are almost always in the copy across the end of the array, so split it in two for the 4-byte length as well as the payload. Next test the edges: an empty payload must arrive as an empty string, 65,536 bytes must work if the ring is big enough, 65,537 and a bad topic must return 0. If subscribers receive garbage after you add several, your rings are probably stored in a vector that moved them.",
+      "hint": "Test a message that wraps: a Bus of 64 bytes, several 20-byte messages in a row, comparing the bytes each time. Where does a copy cross the end of the array, and is the 4-byte length split the same way as the payload? What should an empty payload arrive as? What ring size does a 65,536-byte payload need? If subscribers get garbage after you add several, check whether the rings move when a container grows.",
       "solution_files": [
         "bus.hpp"
       ]
@@ -291,7 +287,7 @@
       "n": 8,
       "id": "slow",
       "title": "Never wait for the slow",
-      "summary": "Drop for one slow reader and count it.",
+      "summary": "Choose what a slow reader loses: as few messages as possible, or as little time as possible.",
       "lesson": "stages/08-slow.md",
       "test": "tests/s08.py",
       "command": "compiled by the test with bus.hpp",
@@ -317,10 +313,11 @@
           "where": "Section Atomic Read-Modify-Write Operations."
         }
       ],
-      "hint": "Check on paper with Bus(1024) and 100-byte messages: each takes 104 bytes with its length, so 9 fit and the 10th must be dropped, with dropped() equal to 1 and publish returning 0 for that subscriber. Then check the order of work in publish: it must test the room for the whole message before writing anything, because a reader that sees a length without its payload will crash or return garbage. Also check that a drop for one subscriber does not skip the others, that the publish return value counts only subscribers reached, and that dropped is an atomic counter.",
+      "hint": "When the reader comes back, which messages are still in the ring, and which would it want? How many messages does your rule throw away for one new one, and how often does that happen to a reader that is always a little too slow? If the publisher and the reader both want to move the reading position, how does each of them learn who was first?",
       "solution_files": [
         "bus.hpp"
-      ]
+      ],
+      "decision": true
     },
     {
       "n": 9,
@@ -349,15 +346,10 @@
         {
           "title": "Beej's Guide to Network Programming",
           "url": "https://beej.us/guide/bgnet/html/",
-          "where": "Section 7.4, Handling Partial send()s."
-        },
-        {
-          "title": "Beej's Guide to Network Programming",
-          "url": "https://beej.us/guide/bgnet/html/",
-          "where": "Section 7.5, Serialization: how to pack data."
+          "where": "Section 7.4, Handling Partial send()s, and Section 7.5, Serialization: how to pack data."
         }
       ],
-      "hint": "Test the framing by hand with a small client that sends the nine bytes 05 00 00 00 53 6e 65 77 73 one byte at a time, then glued to a second copy: both must give the same result. If the broker answers E to good frames, print the length you decoded; it is a 4-byte little-endian number, least significant byte first. If the client never sees E, you probably closed the socket right after sending it; call shutdown with SD_SEND and close later. If only some of 64 clients work, FD_SETSIZE is defined after winsock2.h was already included. If the process does not exit when the test stops it, check that your standard input watcher sets a flag that the select loop looks at every 100 ms.",
+      "hint": "Feed the nine bytes 05 00 00 00 53 6e 65 77 73 one byte at a time, then glued to a second copy: do both give the same result? Print the length you decoded. Is it read little-endian, least significant byte first? If the client never sees E, when do you close the socket? If only some of 64 clients work, where is FD_SETSIZE defined compared with the winsock include? If the process does not exit when the test stops it, does the main loop ever look at your flag?",
       "solution_files": [
         "main.cpp",
         "bus.hpp"
@@ -367,7 +359,7 @@
       "n": 10,
       "id": "route",
       "title": "Route by topic",
-      "summary": "Deliver each message to its subscribers.",
+      "summary": "Send each message to its subscribers, and choose how it waits for fifty of them.",
       "lesson": "stages/10-route.md",
       "test": "tests/s10.py",
       "command": ".build/bus.exe serve PORT",
@@ -398,17 +390,18 @@
           "where": "Iterator invalidation: what changes while you loop and erase."
         }
       ],
-      "hint": "Run a small client that subscribes to a topic twice and publishes once: it must receive exactly one M frame, including when it is the publisher. Then check the layout of the M frame by hand: 4-byte length, the letter M, the topic, a zero byte, the payload, with the length counting everything after the first four bytes. If a client sees nothing, check that a partly sent outbox is kept for the next pass. If the broker crashes after a client quits, a closed client is probably still in a topic list, or is being removed while you loop over that list.",
+      "hint": "For one small message and one client, what do you store besides its bytes? Who frees a message that 50 clients share, and when? If 1,000 messages wait for one client, how many calls does your loop make, and what would have to lie next to each other to make fewer? If a client sees nothing, what happens to an outbox that was only partly sent?",
       "solution_files": [
         "main.cpp",
         "bus.hpp"
-      ]
+      ],
+      "decision": true
     },
     {
       "n": 11,
       "id": "backpressure",
       "title": "Slow clients",
-      "summary": "Never let one client hold up the others.",
+      "summary": "Choose who is cut off when too much is waiting, and when.",
       "lesson": "stages/11-backpressure.md",
       "test": "tests/s11.py",
       "command": ".build/bus.exe serve PORT",
@@ -439,12 +432,12 @@
           "where": "Step 1: shutdown with SD_SEND before closing."
         }
       ],
-      "hint": "Run the case by hand: connect a subscriber that never calls recv, then publish about 100 MB in 4 KB messages from another client, and watch whether a second, reading subscriber keeps receiving. If everything stops, a blocking send or a wait loop remains somewhere; every socket must be non-blocking, including accepted ones. If memory grows, the limit check may count only the new frame instead of all unsent bytes. If the stuck client never sees E, you closed too early, or you cut an old frame in half before adding E. If CPU sits at 100 percent when a client is stuck, you put clients with nothing to send in the write set.",
+      "hint": "How much may one silent client use when nobody else is behind, and how much when everybody is? When the memory is used up, which client gives back the most, and does your code look at that one? If 60 outboxes point to the same message, how often do you count it? Can any call in your loop wait for one client?",
       "solution_files": [
         "main.cpp",
         "bus.hpp"
       ],
-      "timing": true
+      "decision": true
     },
     {
       "n": 12,
@@ -481,7 +474,7 @@
           "where": "Section Strong Memory Models: why a result on x86 does not prove correctness on ARM."
         }
       ],
-      "hint": "Run bus.exe bench by hand and look at the output before anything else: exactly five lines, in the order spsc_msgs_per_sec, mpsc_msgs_per_sec, pingpong_p50_ns, pingpong_p99_ns, pingpong_max_ns, each a name, one space and a whole number, with notes going to standard error. Check that p50 is not below 20 and not above 100,000, that p50 is no larger than p99 and p99 no larger than max, and that both throughputs are above 1,000,000. A p50 of 0 means a single event was timed with a clock that moves in 100 ns steps. If the final broker check fails, run the earlier broker stages again; a regression there is the usual cause.",
+      "hint": "Run bench by hand and read the output before anything else. How many lines are there, in what order, and where do notes go? Is p50 inside the sanity range, and is p50 no larger than p99? A p50 of 0 means one event was timed with a 100 ns clock: are you timing many events in a loop? If the final broker check fails, do the earlier broker stages still pass?",
       "solution_files": [
         "main.cpp",
         "bus.hpp"

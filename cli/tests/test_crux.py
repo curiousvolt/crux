@@ -28,6 +28,9 @@ import server  # noqa: E402
 import cruxie  # noqa: E402
 import buildlog  # noqa: E402
 import review  # noqa: E402
+import standard  # noqa: E402
+import crux_test  # noqa: E402
+from crux import measure_lines as crux_measure_lines  # noqa: E402
 
 COURSE = {
     "slug": "fake", "title": "Fake", "summary": "A tiny course.",
@@ -1136,6 +1139,137 @@ class BuildlogReviewTests(Base):
         self.assertEqual(call("POST", "/api/v1/review", {"course": "fake", "stage": "alpha"})[0], 404)
         self.assertEqual(call("POST", "/api/v1/review", {"course": "fake", "stage": "beta"})[1]["due"], [])
         self.assertEqual(call("DELETE", "/api/v1/review")[0], 405)
+
+
+COSTLY_TEST = '''
+import re
+def run(ctx):
+    text = (ctx.solution_dir / "main.py").read_text()
+    cost = int(re.search(r"# cost (\\d+)", text).group(1))
+    ctx.measure("syncs for one change", cost, "syncs", 2, 10, think="Which sync is needed?")
+    ctx.measure("room left", 20 - cost, "bytes", at_least=5)
+'''
+
+RECORD = """# Decision
+## Floor
+2 syncs: one for the data, one for the name.
+## Chosen
+{chosen}
+## Rejected
+{rejected}
+## Why
+{why}
+## When I would change my mind
+{when}
+"""
+
+
+class DecisionTests(Base):
+    """A decision stage: floor and prediction first, then two measured designs, then the finished record."""
+
+    def setUp(self):
+        super().setUp()
+        course = json.loads(json.dumps(COURSE))
+        course["stages"][0]["decision"] = True
+        (self.courses / "fake" / "course.json").write_text(json.dumps(course))
+        (self.courses / "fake" / "tests" / "t_a.py").write_text(COSTLY_TEST)
+
+    def design(self, cost):
+        (self.sol / "main.py").write_text(f"# cost {cost}\n")
+
+    def record(self, chosen="One file. I expect 4 syncs.", rejected="", why="", when=""):
+        (self.sol / "decisions").mkdir(exist_ok=True)
+        (self.sol / "decisions" / "alpha.md").write_text(RECORD.format(chosen=chosen, rejected=rejected, why=why, when=when))
+
+    def run_it(self):
+        return progress.run_tests("fake", self.sol)["results"][-1]
+
+    def test_nothing_runs_before_the_floor_and_the_choice_are_written(self):
+        self.design(4)
+        result = self.run_it()
+        self.assertTrue(result["needs_record"])
+        self.assertNotIn("measures", result)
+        text = (self.sol / "decisions" / "alpha.md").read_text()
+        for heading in progress.DECISION_HEADINGS:
+            self.assertIn("## " + heading, text)
+        self.assertIn("Floor and Chosen", self.run_it()["message"])
+        self.record(chosen="The one with a single file.")
+        self.assertIn("fill in Chosen", self.run_it()["message"])
+        self.assertEqual(self.attempts("alpha"), 0)
+
+    def test_two_designs_and_their_numbers_are_needed(self):
+        self.record()
+        self.design(4)
+        self.assertIn("measured one design", self.run_it()["message"])
+        self.design(12)
+        self.assertIn("costs too much", self.run_it()["message"])
+        self.design(4)
+        self.assertIn("fill in Rejected, Why, When", self.run_it()["message"])
+        rest = {"why": "The disk is slow, and 4 syncs is close to the floor.", "when": "If a sync cost nothing at all."}
+        self.record(rejected="Two files. It was slower, about 30 syncs.", **rest)
+        self.assertIn("a number you measured", self.run_it()["message"])
+        self.record(rejected="Two files. It needed 12 syncs, over the limit.", **rest)
+        self.assertTrue(self.run_it()["passed"])
+        self.assertEqual(progress.load_progress()["courses"]["fake"]["stages"]["alpha"]["status"], "passed")
+
+    def test_a_passed_decision_is_not_asked_for_again(self):
+        self.test_two_designs_and_their_numbers_are_needed()
+        (self.sol / "decisions" / "alpha.md").unlink()
+        self.assertTrue(progress.run_tests("fake", self.sol, "alpha")["results"][-1]["passed"])
+
+    def test_limits_and_margins(self):
+        self.design(12)
+        result = runner.run_stage("fake", "alpha", self.sol)
+        self.assertEqual((result["passed"], result["expected"], result["actual"]), (False, "at most 10 syncs", "12 syncs"))
+        self.assertEqual([m["value"] for m in result["measures"]], [12, 8])
+        self.design(1)  # below the floor: the test is wrong, not the learner
+        self.assertTrue(runner.run_stage("fake", "alpha", self.sol)["error"])
+        self.assertEqual(crux_measure_lines(result)[0].split(), "syncs for one change 12 syncs limit 10 floor 2 6.0x the floor".split())
+
+    def test_comments_do_not_count_and_a_record_is_not_overwritten(self):
+        self.record(chosen="<!-- a comment with the number 4 in it -->")
+        before = (self.sol / "decisions" / "alpha.md").read_text()
+        self.assertIn("Chosen", self.run_it()["message"])
+        self.assertEqual((self.sol / "decisions" / "alpha.md").read_text(), before)
+        self.assertIn("It does not check that your choice is the right one.", progress.DECISION_TEMPLATE)
+
+
+class StandardTests(unittest.TestCase):
+    def lesson(self, **changes):
+        body = {name: "Some text." for name in standard.DECISION_SECTIONS}
+        body["The decision"] = "- **One.** Works.\n\n**Shortcuts that fail:** none."
+        body["The limits"] = "**Question the requirement.** Who?"
+        body["Measure it, then break it"] = "**Delete.** What?\n\n**Break it.** How?"
+        body["How real systems decide"] = "[A tool](https://example.com)"
+        body.update(changes)
+        return "\n\n".join(f"## {name}\n\n{text}" for name, text in body.items())
+
+    def test_a_good_lesson_and_the_ways_to_miss(self):
+        self.assertEqual(standard.lesson_problems(self.lesson()), [])
+        for changes, words in ((({"The idea": "word " * 500}), "the decision starts after"),
+                               ({"The decision": "- One."}, "Shortcuts"),
+                               ({"Measure it, then break it": "Run it."}, "**Delete**"),
+                               ({"How real systems decide": "They do."}, "no link"),
+                               ({"Your task": "```\n" + "x" * 101 + "\n```"}, "101 characters")):
+            self.assertIn(words, " ".join(standard.lesson_problems(self.lesson(**changes))))
+        self.assertIn("sections must be", standard.lesson_problems("## The idea\n\nText")[0])
+
+    def test_a_winner_on_every_cost_is_not_a_decision(self):
+        cost = lambda *values: [{"value": v} for v in values]  # noqa: E731
+        self.assertIsNone(standard.winner({"a": cost(1, 9), "b": cost(5, 2)}))
+        self.assertEqual(standard.winner({"a": cost(1, 2), "b": cost(5, 2)}), "a")
+        more = [{"value": 30, "at_least": 5}]
+        self.assertEqual(standard.winner({"a": more, "b": [{"value": 9, "at_least": 5}]}), "a")
+
+
+class CountTests(Base):
+    def test_steps_and_memory_are_counted(self):
+        (self.sol / "main.py").write_text("for i in range(1000):\n    pass\ntext = 'x' * 500_000\nprint('ok')\n")
+        ctx = crux_test.Ctx(self.sol, ["python", "main.py"], self.tmp, 1)
+        runs = [ctx.run("a", count="steps").steps for _ in range(2)]
+        self.assertEqual(runs[0], runs[1])
+        self.assertTrue(2000 <= runs[0] <= 2100, runs)
+        self.assertGreater(ctx.run("a", count="memory").memory, 500_000)
 
 
 if __name__ == "__main__":

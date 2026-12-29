@@ -7,7 +7,7 @@ import sys
 MIN_MATCH = 3
 MAX_MATCH = 258
 WINDOW = 32768
-MAX_CHAIN = 48  # how many earlier places to try; more is smaller but slower
+MAX_TRIES = 16  # how many earlier places to compare with; more finds longer matches and costs more steps
 
 
 def find_tokens(data):
@@ -32,7 +32,7 @@ def find_tokens(data):
             key = (data[pos] << 16) | (data[pos + 1] << 8) | data[pos + 2]
             candidate = head.get(key, -1)
             longest_possible = min(MAX_MATCH, size - pos)
-            tries = MAX_CHAIN
+            tries = MAX_TRIES
             while candidate >= 0 and pos - candidate <= WINDOW and tries > 0:
                 # Skip candidates that cannot beat the best one so far.
                 if best_length == 0 or data[candidate + best_length] == data[pos + best_length]:

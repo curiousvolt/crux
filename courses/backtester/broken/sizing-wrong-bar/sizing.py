@@ -1,8 +1,10 @@
-"""Broken sizing: uses o[t+1]/o[t] - 1 instead of o[t+2]/o[t+1] - 1."""
+"""Stage 13: turn probabilities into target weights, decide when to trade towards them, and compute net returns."""
 import math
 import sys
 
 from orders import load_full_bars
+
+BAND = 0.2  # leave the position alone while it is this close to the target, as a share of MAXPOS
 
 
 def _clean_zero(value):
@@ -10,6 +12,7 @@ def _clean_zero(value):
 
 
 def load_signals(path, valid_dates):
+    """Return dict mapping date -> probability p in [0, 1]."""
     signals = {}
     with open(path, "r", encoding="utf-8") as handle:
         for raw_line in handle:
@@ -31,33 +34,36 @@ def load_signals(path, valid_dates):
     return signals
 
 
+def next_weight(weight, target, max_pos):
+    """Our decision: do nothing inside the band. Outside it, trade all the way to the target, so orders are few."""
+    return target if abs(target - weight) > BAND * max_pos else weight
+
+
 def compute_sizing(bars, signals, max_pos, cost_bps):
+    """Return (rows, total_return, total_turnover) for decision bars 0 .. n-3."""
     if not math.isfinite(max_pos) or max_pos <= 0.0:
         raise ValueError("MAXPOS must be a finite number > 0")
     if not math.isfinite(cost_bps) or cost_bps < 0.0:
         raise ValueError("COST must be a finite number >= 0")
 
     cost_rate = cost_bps / 10000.0
-    prev_weight = 0.0
+    weight = 0.0
     equity = 1.0
     total_turnover = 0.0
     rows = []
 
     for t in range(len(bars) - 2):
         date_s = bars[t][0]
+        target = 0.0
         if date_s in signals:
-            scaled = max(-1.0, min(1.0, 2.0 * signals[date_s] - 1.0))
-            weight = scaled * max_pos
-        else:
-            weight = 0.0
-        turnover = abs(weight - prev_weight)
-        prev_weight = weight
-        # Bug: enters at o[t] (already passed at close t) instead of o[t+1].
-        fwd_ret = bars[t + 1][1] / bars[t][1] - 1.0
+            target = max(-1.0, min(1.0, 2.0 * signals[date_s] - 1.0)) * max_pos
+        previous, weight = weight, next_weight(weight, target, max_pos)
+        turnover = abs(weight - previous)
+        fwd_ret = bars[t + 1][1] / bars[t][1] - 1.0  # bug: this move is over before the order fills
         net = weight * fwd_ret - cost_rate * turnover
         equity *= 1.0 + net
         total_turnover += turnover
-        rows.append((date_s, weight, turnover, net))
+        rows.append((date_s, target, weight, turnover, net))
 
     return rows, equity - 1.0, total_turnover
 
@@ -71,9 +77,7 @@ def run_size(args):
     max_pos = float(args[2])
     cost_bps = float(args[3])
     rows, total_return, total_turnover = compute_sizing(bars, signals, max_pos, cost_bps)
-    for date_s, weight, turnover, net in rows:
-        sys.stdout.write(
-            f"{date_s} {_clean_zero(weight):.6f} {_clean_zero(turnover):.6f} {_clean_zero(net):.6f}\n"
-        )
+    for date_s, *numbers in rows:
+        sys.stdout.write(" ".join([date_s] + [f"{_clean_zero(value):.6f}" for value in numbers]) + "\n")
     sys.stdout.write(f"total_return {_clean_zero(total_return):.6f}\n")
     sys.stdout.write(f"total_turnover {_clean_zero(total_turnover):.6f}\n")

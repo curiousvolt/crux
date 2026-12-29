@@ -1,0 +1,5 @@
+{
+  "fails_stage": "choose",
+  "limit": true,
+  "why": "Keeps a score and looks after every single task. That needs the fewest tasks for a gain of 20 points, and more than a month of nights."
+}

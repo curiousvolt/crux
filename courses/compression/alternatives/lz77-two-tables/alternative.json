@@ -1,0 +1,4 @@
+{
+  "stage": "lz77",
+  "design": "No chain. Two tables hold the latest place of each 3 bytes and of each 8 bytes, and one place is compared."
+}

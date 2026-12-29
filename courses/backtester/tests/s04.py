@@ -81,6 +81,22 @@ def check(ctx, index, label, bars, orders, starting_cash):
                 cut_lines(lines),
             )
 
+    # Invariant, checked on the printed numbers alone: equity is cash plus position times that day's close.
+    # This holds whatever the fill prices are, so it does not depend on how fills were priced.
+    close_by_date = {b[0]: b[4] for b in bars}
+    for line_no, line in enumerate(lines, 1):
+        date_s, pos_s, cash_s, eq_s = line.split()
+        if date_s not in close_by_date:
+            continue  # an unknown date is reported by the exact check below
+        identity = float(cash_s) + int(pos_s) * close_by_date[date_s]
+        if abs(identity - float(eq_s)) > 0.011:  # cash and equity are each rounded to 2 decimals
+            raise Fail(
+                f"`{ran}` printed equity {eq_s} on {date_s} for {label}, but cash {cash_s} plus "
+                f"position {pos_s} marked at that day's close does not add up to it.",
+                f"equity = cash + position * close = {identity:.2f}",
+                cut_lines(lines),
+            )
+
     want_rows = expected_rows(bars, orders, starting_cash)
     want_lines = format_rows(want_rows)
 
@@ -121,9 +137,9 @@ def check(ctx, index, label, bars, orders, starting_cash):
             open_eq = want_cash + want_pos * bar[1]
             abs_eq = want_cash + abs(want_pos) * bar[4]
             if want_pos != 0 and abs(got_eq - open_eq) <= TOL + 1e-9:
-                hint = " Equity matches marking at the bar's OPEN instead of its CLOSE."
+                hint = " The equity matches the position marked at the bar's open, not its close."
             elif want_pos < 0 and abs(got_eq - abs_eq) <= TOL + 1e-9:
-                hint = " Equity appears to add abs(position) * close; a short position must subtract from equity."
+                hint = " The equity for a short position is higher than the position value allows."
             raise Fail(
                 f"`{ran}` printed equity {got_eq:.2f} on {want_d} for {label}, expected {want_eq:.2f}.{hint}",
                 cut_lines(want_lines),
@@ -153,7 +169,7 @@ def run(ctx):
     rng = ctx.rng
 
     worked_bars = [
-        ("2024-01-02", 100.00, 104.00, 99.00, 102.00, 1000),
+        ("2024-01-02", 101.00, 105.00, 100.00, 103.00, 1000),
         ("2024-01-03", 104.00, 106.00, 101.00, 105.00, 1200),
         ("2024-01-04", 106.00, 108.00, 100.00, 101.00, 900),
         ("2024-01-05", 100.00, 103.00, 98.00, 99.00, 800),
@@ -207,7 +223,7 @@ def run(ctx):
     rng.shuffle(rand_orders)
 
     cases = [
-        ("the worked example (long, flip to short, last-bar order ignored)", worked_bars, worked_orders, 10000.00),
+        ("a small example (long, flip to short, last-bar order ignored)", worked_bars, worked_orders, 10000.00),
         ("an empty ORDERS file (flat position, constant cash and equity)", worked_bars, [], 10000.00),
         ("a single-bar BARS file where all orders are on the last bar", single_bar, single_bar_orders, 5000.50),
         ("negative cash and negative equity with no cash/margin limit", no_limit_bars, no_limit_orders, 1000.00),

@@ -76,7 +76,13 @@ NONE
 
 The plan never reached the disk, so it is simply not there.
 
-This also shows why one sync for a whole transaction is cheaper than a sync for every change.
+### What a commit costs
+
+The expensive part of a commit is the **sync**: your program stands still until the disk says that the data is safe. Time it on your own machine before you go on. Write a few bytes to a file and sync it, 1,000 times, and divide. That number, times the syncs in one commit, is the least a client waits.
+
+The floor is one sync, whether the transaction holds 3 changes or 30, because nothing may answer `OK` before the disk has it. One record reaches that floor. This is not a matter of taste: no other design is cheaper or safer here, so there is nothing to weigh. Knowing that is worth as much as knowing how to choose.
+
+SQLite pays more, because it keeps its data in place in one file instead of adding to a log. Before it changes that file, it saves the **old** content in a second file, the rollback journal. If the power fails, it puts the old content back. With full safety that takes two syncs of the journal and one of the database, and the commit happens at the moment the journal is deleted ([SQLite: Atomic Commit](https://www.sqlite.org/atomiccommit.html)). Its newer mode, WAL, adds to a log as you do.
 
 ## Your task
 
@@ -94,10 +100,12 @@ The log must still follow stage 3 and 4: checksums, a cut-off of the damaged tai
 
 The test commits transactions of different sizes and kills your program at different moments: in the middle of a transaction, right after `COMMIT`, and with the power cut act from stage 4 (files are cut back to their last synced size). It damages `wal.log` by cutting it or by changing a byte, as in stage 3, but only when COMPACT was not used. After each restart it checks that every transaction is fully there or fully gone, never partly. It also checks the `ERR` cases and that `GET` inside a transaction sees the transaction's own changes.
 
+It counts your syncs too. A commit of 3 changes and one of 30 may cost at most 3 syncs each. That leaves room for a journal, and none for a sync for every change.
+
 ## Common mistakes
 
 - Writing each `SET` in a transaction to the log as it comes. A crash then leaves half.
-- Writing the commit as several records. Then the cut can fall between them. It must be one record, with one checksum.
+- Writing the commit as several records. Then the cut can fall between them.
 - Applying the changes to the live data before they are safely written, or forgetting to apply them after.
 - Letting a rolled-back change leak into the live dictionary.
 - Answering `OK` to a second `BEGIN`.
@@ -105,4 +113,6 @@ The test commits transactions of different sizes and kills your program at diffe
 
 ## Explain it back
 
-Why does a single record give you all-or-nothing without any extra machinery? What would break if the commit were two records written one after the other?
+1. Why does a single record give you all-or-nothing without any extra machinery? What would break if the commit were two records, one after the other?
+2. How long does one sync take on your machine, and how many commits a second does that allow at most?
+3. SQLite's journal holds the old content, and your log holds the new. What does each of them do with a half-finished commit after a power cut?

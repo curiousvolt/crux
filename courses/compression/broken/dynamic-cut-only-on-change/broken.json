@@ -1,0 +1,5 @@
+{
+  "fails_stage": "deflate-dynamic",
+  "limit": true,
+  "why": "Ends a block only where the mixture changes. The size is excellent, but a file that is all alike becomes one block, however long it is."
+}

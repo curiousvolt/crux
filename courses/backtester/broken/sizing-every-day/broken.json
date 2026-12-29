@@ -1,0 +1,5 @@
+{
+  "fails_stage": "sizing",
+  "limit": true,
+  "why": "Follows the target on every day, so it pays for all the jitter."
+}

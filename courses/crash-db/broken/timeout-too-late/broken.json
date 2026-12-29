@@ -1,0 +1,4 @@
+{
+  "fails_stage": "timeout",
+  "why": "Starts the election after exactly 21 ticks (an off-by-one in the count), one more than the 10 to 20 the stage allows"
+}

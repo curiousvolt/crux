@@ -1,0 +1,4 @@
+{
+  "fails_stage": "fast",
+  "why": "The indices and the private fields are aligned to 64 bytes, not 128, so the blocks of the two threads can share a pair of cache lines"
+}

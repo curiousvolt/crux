@@ -1,0 +1,5 @@
+{
+  "fails_stage": "inflate",
+  "limit": true,
+  "why": "Fills a table of 32,768 entries one by one for each code of each block, also for a message of 1,000 bytes."
+}

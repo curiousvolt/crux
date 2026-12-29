@@ -91,14 +91,14 @@ def check(ctx, index, label, bars):
             if col_name == "vol10" and want_val > 0:
                 pstdev_val = statistics.pstdev(rets[t - 9 : t + 1])
                 if abs(got_val - pstdev_val) <= TOL:
-                    hint = " Did you use ddof=0 (statistics.pstdev) instead of ddof=1 (statistics.stdev)?"
+                    hint = " The volatility does not match the sample standard deviation."
                 elif len(rets) > 11 and abs(got_val - statistics.stdev(rets[1:])) <= TOL:
-                    hint = " Look-ahead leak: vol10 must use only the 10 trailing returns t-9..t, not the whole series."
+                    hint = " The value at bar t changes when later returns change (look-ahead)."
             elif col_name == "sma_gap":
                 end = min(len(closes), t + 6)
                 start = max(0, end - 10)
                 if start != t - 9 and abs(got_val - (closes[t] / (sum(closes[start:end]) / (end - start)) - 1.0)) <= TOL:
-                    hint = " Look-ahead leak: sma_gap must use only the 10 trailing closes t-9..t, not a centered window."
+                    hint = " The value at bar t changes when later closes change (look-ahead)."
             raise Fail(
                 f"`{ran}` returned the wrong `{col_name}` on line {line_no} ({got_d}) for {label}: "
                 f"expected {want_val:.6f}, got {got_val:.6f}.{hint}",
@@ -143,7 +143,7 @@ def run(ctx):
     rng = ctx.rng
 
     worked_bars = make_bars_from_closes(
-        [100.0] * 10 + [110.0, 121.0],
+        [100.0] * 10 + [95.0, 88.0],
         datetime.date(2024, 1, 1),
     )
     alt_bars = make_bars_from_closes(
@@ -156,7 +156,7 @@ def run(ctx):
     rand_bars = make_random_bars(rng, 60, datetime.date(2024, 5, 1))
 
     cases = [
-        ("the worked example (10 flat closes then 110 and 121)", worked_bars),
+        ("10 flat closes, then 95 and 88", worked_bars),
         ("an empty BARS CSV (header only, prints nothing)", []),
         ("a 1-bar BARS CSV (fewer than 11 bars, prints nothing)", rand_bars[:1]),
         ("a 10-bar BARS CSV (fewer than 11 bars, prints nothing)", rand_bars[:10]),

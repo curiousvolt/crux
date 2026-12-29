@@ -1,0 +1,5 @@
+{
+  "fails_stage": "compact",
+  "limit": true,
+  "why": "Never compacts on its own, so the log keeps every old version and the disk fills up."
+}

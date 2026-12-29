@@ -1,0 +1,5 @@
+{
+  "fails_stage": "route",
+  "limit": true,
+  "why": "Stores each message once, but hands every message to the kernel by itself: 1,000 small messages cost 1,000 calls for each subscriber."
+}

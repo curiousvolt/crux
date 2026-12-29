@@ -1,0 +1,4 @@
+{
+  "stage": "walk-forward",
+  "design": "The window grows with every fit and drops its older half when it reaches 250 bars."
+}

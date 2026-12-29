@@ -1,0 +1,5 @@
+{
+  "fails_stage": "chat",
+  "limit": true,
+  "why": "Forgets the fewest turns that make room and reads the rest again: nearly the whole window, at nearly every message"
+}

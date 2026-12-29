@@ -1,0 +1,5 @@
+{
+  "fails_stage": "slow",
+  "limit": true,
+  "why": "A full ring refuses the new message. After a long pause the reader starts with the oldest messages of all."
+}

@@ -6,7 +6,7 @@ Compress the same files with your program and with `gzip -6`, then compare the s
 
 ## Better matches
 
-zlib does not always take the longest match. It tries "lazy matching": it checks whether waiting one byte gives a longer match. Read `deflate.c` in zlib and add it. Measure how much smaller the files get.
+The test of stage 6 knows the cheapest list of tokens for the fixed codes. It starts at the end of the file and tries every match at every place. [Zopfli](https://github.com/google/zopfli/blob/master/src/zopfli/squeeze.c) does something like this for dynamic codes: it chooses tokens, builds the codes, and chooses again with the new costs. Try two rounds of that, and measure what they cost and what they save.
 
 ## Use every core
 

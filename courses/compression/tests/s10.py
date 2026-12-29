@@ -1,17 +1,24 @@
 """Stage 10: inflate stored, fixed, dynamic and multi-block streams; truncated or invalid data exits nonzero.
 
-This file is self-contained (it only needs crux_test and the standard library).
-It is built from shared pieces; edit with care.
+The decision is how to find the symbol that comes next. Two costs pull against each other: the steps for each byte, and
+the memory that one open stream needs. The steps are measured on a short message, where the tables must be paid for,
+and on a long file, where the search for each symbol counts. The memory is measured on a stream whose two codes are
+as deep as DEFLATE allows.
 """
 import heapq
 import random
 import re
 import struct
+import sys
 import zlib
 from collections import Counter
 from fractions import Fraction
+from pathlib import Path
 
-from crux_test import Fail
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import kit  # noqa: E402
+from crux_test import Fail  # noqa: E402
 
 # ---------------------------------------------------------------- helpers shared by the stage tests
 
@@ -231,7 +238,7 @@ def make_table(lengths):
 
 
 FIXED_LIT_LENS = [8] * 144 + [9] * 112 + [7] * 24 + [8] * 8
-FIXED_TABLES = (make_table(FIXED_LIT_LENS), make_table([5] * 30))
+FIXED_TABLES = (make_table(FIXED_LIT_LENS), make_table([5] * 32))
 
 
 class _Bits:
@@ -457,6 +464,104 @@ def zsegments(parts):
     return blob
 
 
+STEPS_LIMIT = 20               # decision: steps for each byte of output (see the lesson)
+MEMORY_LIMIT = 128 * 1024      # decision: bytes that one open stream may hold
+LADDER = list(range(1, 15)) + [15, 15]  # the lengths of a complete code of 16 symbols that is as deep as allowed
+
+
+def canonical(lengths):
+    """{symbol: (code, length)} by the rules of stage 4."""
+    codes, code = {}, 0
+    for length in range(1, 16):
+        code <<= 1
+        for symbol, n in enumerate(lengths):
+            if n == length:
+                codes[symbol] = (code, length)
+                code += 1
+    return codes
+
+
+def deep_stream(rng, size):
+    """One valid dynamic block in which both codes have the lengths 1, 2, 3, ... 14, 15, 15. Returns (stream, output)."""
+    letters = rng.sample(range(97, 123), 12)
+    symbols = letters[:6] + [257] + letters[6:9] + [265, 260] + letters[9:] + [256]
+    distances = rng.sample(range(10), 10) + [11, 12, 13, 14, 15, 16]
+    litlen_lengths, dist_lengths = [0] * 286, [0] * 30
+    for symbol, length in zip(symbols, LADDER):
+        litlen_lengths[symbol] = length
+    for symbol, length in zip(distances, LADDER):
+        dist_lengths[symbol] = length
+    litlen, dist = canonical(litlen_lengths), canonical(dist_lengths)
+
+    bo = BitOut()
+    bo.put(1, 1)
+    bo.put(2, 2)
+    bo.put(29, 5)
+    bo.put(29, 5)
+    bo.put(15, 4)
+    small_lengths = [4] * 16 + [0] * 3  # every code length is sent plainly, in 4 bits
+    for symbol in CL_ORDER:
+        bo.put(small_lengths[symbol], 3)
+    small = canonical(small_lengths)
+    for length in litlen_lengths + dist_lengths:
+        bo.code(*small[length])
+
+    out = bytearray()
+    weights = [2.0 ** -n for n in LADDER]
+    start = letters * 2 + [265] * 2 + symbols[:-1]  # every symbol at least once
+    while start or len(out) < size:
+        symbol = start.pop(0) if start else rng.choices(symbols[:-1], weights[:-1])[0]
+        bo.code(*litlen[symbol])
+        if symbol < 256:
+            out.append(symbol)
+            continue
+        extra = rng.randrange(1 << LEXT[symbol - 257])
+        bo.put(extra, LEXT[symbol - 257])
+        length = LBASE[symbol - 257] + extra
+        reach = [d for d in distances if DBASE[d] + (1 << DEXT[d]) <= len(out)]
+        symbol = rng.choice(reach)
+        extra = rng.randrange(1 << DEXT[symbol])
+        bo.code(*dist[symbol])
+        bo.put(extra, DEXT[symbol])
+        for _ in range(length):
+            out.append(out[-(DBASE[symbol] + extra)])
+    bo.code(*litlen[256])
+    stream = bo.done()
+    if zlib.decompress(stream, -15) != out:
+        raise RuntimeError("the tester made a bad stream")
+    return stream, bytes(out)
+
+
+def decode_costs(ctx):
+    rng = ctx.rng
+
+    def counted(count, label, name, stream, data):
+        src = ctx.write(name, stream)
+        out = fresh(ctx, "plain")
+        res = kit.counted(ctx, count, "inflate", src, out, about=label)
+        if ctx.read(out, f"inflate {src.name} {out.name}") != data:
+            raise Fail(f"Your program gave the wrong bytes for {label}.")
+        return res
+
+    letters = rng.sample(range(32, 127), 90)
+    message = kit.access_log(rng, 1000)
+    long_file = bytes(rng.choices(letters, [0.97 ** i for i in range(90)], k=40000))
+    for label, name, data, think in [
+        ("a message of 1,000 bytes", "message.bin", message,
+         "This stream is short, so most of the work comes before the first byte of output. What do you prepare, and how "
+         "much of it is used?"),
+        ("a file of 40,000 bytes", "file.bin", long_file,
+         "Nearly all the work is finding the next symbol. How many lines run for one symbol, and how many of them for "
+         "each bit?"),
+    ]:
+        res = counted("steps", label, name, raw_deflate(data), data)
+        ctx.measure(f"steps for each byte ({label})", res.steps / len(data), "steps", limit=STEPS_LIMIT, think=think)
+    stream, data = deep_stream(rng, 2000)
+    res = counted("memory", "a stream with the deepest codes", "deep.bin", stream, data)
+    ctx.measure("memory for a stream with the deepest codes", res.memory, "bytes", len(data), MEMORY_LIMIT,
+                think="Only 16 symbols are in use in each code. What decides the size of your tables?")
+
+
 def run(ctx):
     rng = ctx.rng
     D, F, H, R = zlib.Z_DEFAULT_STRATEGY, zlib.Z_FIXED, zlib.Z_HUFFMAN_ONLY, zlib.Z_RLE
@@ -546,3 +651,4 @@ def run(ctx):
             cut = s[:max(0, len(s) - k)] if k < 3 else s[:k] if k < len(s) else s[:-1]
             if len(cut) < len(s) and not zlib_accepts(cut):
                 bad(ctx, f"{label}, cut to {len(cut)} of {len(s)} bytes", cut)
+    decode_costs(ctx)

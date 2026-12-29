@@ -118,6 +118,33 @@ def check(ctx, index, label, bars, orders, percent):
                 cut_lines(lines),
             )
 
+    # Invariants, checked on the printed fills alone: on each bar the filled quantity stays within
+    # that bar's volume cap, and every fill price lies inside the bar's high and low.
+    bar_by_date = {b[0]: b for b in bars}
+    cap_by_date = {b[0]: (b[5] * percent) // 100 for b in bars}
+    filled_by_date = defaultdict(int)
+    for line in lines:
+        date_s, _side, qty_s, price_s = line.split()
+        if date_s not in bar_by_date:
+            continue  # an unknown date is reported by the exact check below
+        filled_by_date[date_s] += int(qty_s)
+        high_p, low_p = bar_by_date[date_s][2], bar_by_date[date_s][3]
+        if not (low_p - 1e-9 <= float(price_s) <= high_p + 1e-9):
+            raise Fail(
+                f"`{ran}` filled at {price_s} on {date_s} for {label}, which is outside that bar's "
+                f"range {low_p:.2f} to {high_p:.2f}.",
+                "every fill price between the bar's low and high",
+                cut_lines(lines),
+            )
+    for date_s, total in sorted(filled_by_date.items()):
+        if total > cap_by_date[date_s]:
+            raise Fail(
+                f"`{ran}` filled {total} units on {date_s} for {label}, more than that bar's "
+                f"volume allows at {percent}% ({cap_by_date[date_s]}).",
+                f"at most {cap_by_date[date_s]} units filled on {date_s}",
+                cut_lines(lines),
+            )
+
     if len(lines) != len(want):
         raise Fail(
             f"`{ran}` printed {len(lines)} fills for {label}, expected {len(want)}.",
@@ -170,7 +197,7 @@ def run(ctx):
     worked_bars = [
         ("2024-01-02", 100.00, 102.00, 99.00, 101.00, 100),
         ("2024-01-03", 95.00, 98.00, 94.00, 97.00, 20),
-        ("2024-01-04", 102.00, 104.00, 100.00, 103.00, 40),
+        ("2024-01-04", 103.00, 105.00, 101.00, 104.00, 40),
         ("2024-01-05", 99.00, 101.00, 96.00, 97.00, 40),
     ]
     worked_orders = [
@@ -264,7 +291,7 @@ def run(ctx):
     rng.shuffle(rand_orders)
 
     cases = [
-        ("the worked example (market, gap limit, partial re-trigger, stop, cap)", worked_bars, worked_orders, 50),
+        ("a small example (market, gap limit, partial re-trigger, stop, cap)", worked_bars, worked_orders, 50),
         ("an empty ORDERS file (should print nothing)", worked_bars, [], 50),
         ("a single-bar BARS file (orders never become eligible)", single_bar, single_bar_orders, 100),
         ("all limit and stop trigger rules (gap, exact open, intraday touch, miss)", triggers_bars, triggers_orders, 100),

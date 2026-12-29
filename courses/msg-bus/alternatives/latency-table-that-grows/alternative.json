@@ -1,0 +1,4 @@
+{
+  "stage": "latency",
+  "design": "Buckets that each grow by 3 percent, spaced by the logarithm, in a table that covers only the range seen so far."
+}

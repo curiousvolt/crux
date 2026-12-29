@@ -230,6 +230,27 @@ def check(ctx, label, lengths, note=""):
     ran = f"codes {path.name}"
     res = ctx.run("codes", path, about=label)
     lines, _ = parse_lines(res, ran, r"\d+ [01]+", "symbol code")
+    code_of = dict(line.split(" ") for line in lines)
+    codes = list(code_of.values())
+    for a in codes:
+        for b in codes:
+            if a != b and b.startswith(a):
+                raise Fail(f"`{ran}` gave codes that are not prefix-free ({label}): `{a}` is the start of `{b}`. "
+                           f"A decoder could not tell where `{a}` ends.", "no code is the start of another code",
+                           f"`{a}` and `{b}`")
+    # Decode round trip: write random symbols with your codes, then read them back with the same table.
+    table = {c: s for s, c in code_of.items()}
+    message = [ctx.rng.choice(list(code_of)) for _ in range(300)]
+    bits = "".join(code_of[s] for s in message)
+    decoded, current = [], ""
+    for bit in bits:
+        current += bit
+        if current in table:
+            decoded.append(table[current])
+            current = ""
+    if decoded != message:
+        raise Fail(f"`{ran}` gave codes ({label}) that do not read back: a message of {len(message)} symbols "
+                   f"came back different. Check that the codes are prefix-free.", "the same symbols", "different symbols")
     want = [f"{s} {c}" for s, c in canon(lengths).items()]
     if lines != want:
         shown_in = "Input lines `symbol length`: " + ", ".join(f"{s}:{l}" for s, l in sorted(lengths.items())[:12])
@@ -249,7 +270,7 @@ def run(ctx):
     check(ctx, "one symbol", {65: 1})
     check(ctx, "two symbols", {3: 1, 200: 1})
     check(ctx, "lengths 1, 2, 3, 3", {10: 1, 11: 2, 12: 3, 13: 3})
-    check(ctx, "symbols with a gap and unused (length 0) symbols", {0: 0, 1: 2, 2: 0, 3: 2, 4: 1, 5: 0, 6: 3, 7: 3})
+    check(ctx, "symbols with a gap and unused (length 0) symbols", {0: 0, 1: 2, 2: 0, 3: 2, 4: 2, 5: 0, 6: 3, 7: 3})
     fixed = dict(enumerate([8] * 144 + [9] * 112 + [7] * 24 + [8] * 8))
     check(ctx, "the fixed DEFLATE literal/length code (286 symbols)", {s: l for s, l in fixed.items() if s < 286})
     for _ in range(6):

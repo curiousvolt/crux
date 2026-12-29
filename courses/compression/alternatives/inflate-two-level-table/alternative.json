@@ -1,0 +1,4 @@
+{
+  "stage": "inflate",
+  "design": "A table for the next 9 bits, and small second tables for the codes that are longer."
+}

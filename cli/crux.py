@@ -12,6 +12,7 @@ from pathlib import Path
 import buildlog
 import progress
 import runner
+import standard
 from progress import CruxError
 
 
@@ -55,6 +56,20 @@ def show(result):
         for label in ("expected", "actual"):
             if result.get(label):
                 print(f"  {label}: {result[label]}")
+    for line in measure_lines(result):
+        print("  " + line)
+
+
+def measure_lines(result):
+    """One line for each cost a decision stage measured: the value, the limit, the floor, and how far from it."""
+    rows = []
+    for m in result.get("measures") or []:
+        limit = f"limit {m['limit']:,}" if m["limit"] is not None else f"at least {m['at_least']:,}" if m["at_least"] is not None else ""
+        floor = f"floor {m['floor']:,}" if m["floor"] else ""
+        times = f"{m['value'] / m['floor']:.1f}x the floor" if m["floor"] else ""
+        rows.append((m["name"], f"{m['value']:,} {m['unit']}", limit, floor, times))
+    widths = [max(len(r[i]) for r in rows) for i in range(4)] if rows else []
+    return ["  ".join(cell.ljust(w) for cell, w in zip(row, widths + [0])).rstrip() for row in rows]
 
 
 def test(stage, course_arg):
@@ -178,6 +193,14 @@ def start(slug, folder=None, port=8787, open_browser=True):
         httpd.server_close()
 
 
+def alternative_stage(folder):
+    """The decision stage an alternative design is for, from its alternative.json, or None."""
+    try:
+        return json.loads((folder / "alternative.json").read_text(encoding="utf-8"))["stage"]
+    except (OSError, ValueError, KeyError):
+        return None
+
+
 def validate(slug):
     """Reference must pass every stage; each broken solution must fail exactly where it says."""
     course = progress.load_course(slug)
@@ -192,7 +215,10 @@ def validate(slug):
     gate = threading.Condition()
     state = {"running": 0, "exclusive": False, "waiting": 0}
 
-    def run_one(stage_id, folder):
+    decisions = {s["id"] for s in course["stages"] if s.get("decision")}
+    costs = {}  # stage -> {design: what it cost}, for the designs that pass
+
+    def run_one(stage_id, folder, seed=1):
         exclusive = stage_id in timing
         with gate:
             if exclusive:
@@ -204,7 +230,7 @@ def validate(slug):
                 gate.wait_for(lambda: not state["exclusive"] and state["waiting"] == 0)
                 state["running"] += 1
         try:
-            return runner.run_stage(slug, stage_id, folder)
+            return runner.run_stage(slug, stage_id, folder, seed)
         finally:
             with gate:
                 if exclusive:
@@ -213,8 +239,9 @@ def validate(slug):
                     state["running"] -= 1
                 gate.notify_all()
 
-    def check(folder, label, fails_stage=None):
-        """Return None if the solution behaves as declared, else what went wrong."""
+    def check(folder, label, fails_stage=None, decides=None):
+        """Return None if the solution behaves as declared, else what went wrong.
+        decides: the decision stage this alternative design is for, or "all" for the reference."""
         for stage_id in ids:
             if skip_timing and stage_id in timing:
                 continue
@@ -224,6 +251,19 @@ def validate(slug):
                 what = "tester fault" if result.get("error") else ("passed" if result["passed"] else "failed")
                 return (f"{label}: stage {stage_id} {what}, expected "
                         f"{'a failure' if should_fail else 'a pass'}. {result['message']}")
+            if stage_id == decides or (should_fail and stage_id in decisions):
+                # a limit must hold every time, not by chance: two more runs with other random data
+                for seed in (2, 3):
+                    again = run_one(stage_id, folder, seed)
+                    if again["passed"] == should_fail or again.get("error"):
+                        return (f"{label}: stage {stage_id} with seed {seed} {'passed' if again['passed'] else 'failed'}, "
+                                f"but with seed 1 it did not. {again['message']} "
+                                + "; ".join(f"{m['name']} {m['value']} {m['unit']}" for m in again.get("measures") or []))
+            if not should_fail and stage_id in decisions:
+                if not result.get("measures"):
+                    return f"{label}: stage {stage_id} is a decision, but its test measured nothing"
+                if decides in (stage_id, "all"):
+                    costs.setdefault(stage_id, {})[label] = result["measures"]
             if should_fail:
                 return None
         return None
@@ -248,16 +288,33 @@ def validate(slug):
     # Each check waits on its own child processes, so threads are enough.
     with ThreadPoolExecutor(max_workers=int(os.environ.get("CRUX_JOBS") or min(6, os.cpu_count() or 1))) as pool:
         if reference.is_dir():
-            jobs = [("reference", pool.submit(check, reference, "reference"))]
+            jobs = [("reference", pool.submit(check, reference, "reference", None, "all"))]
         else:
             ok = False
             jobs = []
             print("BAD  reference: folder missing")
         jobs += [(f"broken/{f.name}", pool.submit(check_broken, f)) for f in broken]
+        # alternatives/<name>: other complete designs. Each must pass every stage (same as the reference).
+        # Their decision records are not checked here: `crux test` checks those (a filled-in record).
+        alt_root = course["_dir"] / "alternatives"
+        alternatives = sorted(p for p in alt_root.iterdir() if p.is_dir()) if alt_root.is_dir() else []
+        jobs += [(f"alternatives/{f.name}", pool.submit(check, f, f"alternatives/{f.name}", None, alternative_stage(f)))
+                 for f in alternatives]
         for label, job in jobs:
             problem = job.result()
             ok = ok and problem is None
             print(f"BAD  {problem}" if problem else f"ok   {label}", flush=True)
+    # The standard: the lessons have the right shape, and no design wins on every cost (then it is not a decision).
+    for problem in standard.course_problems(course):
+        ok = False
+        print(f"BAD  standard: {problem}", flush=True)
+    for stage_id, designs in sorted(costs.items(), key=lambda c: ids.index(c[0])):
+        for name, measures in sorted(designs.items()):
+            print(f"cost {stage_id} {name}: " + "; ".join(f"{m['name']} {m['value']:,} {m['unit']}" for m in measures))
+        best = standard.winner(designs) if len(designs) > 1 else None
+        if best:
+            ok = False
+            print(f"BAD  standard: {stage_id}: {best} is at least as good on every cost, so this is not a decision", flush=True)
     # Checks of the testers themselves against real tools, e.g. the linearizability checker against Porcupine.
     import subprocess
     for script in course.get("self_checks", []):
@@ -358,12 +415,16 @@ def show_stage(course, result):
         title = result["stage"]
     if result["passed"]:
         print(f"  {paint('Passed', GREEN)}  {paint(title, BOLD)}")
+        for line in measure_lines(result):
+            print(f"    {paint(line, DIM)}")
         return
     print(f"  {paint('Not yet', RED)} {paint(title, BOLD)}")
     print(indent(result["message"]))
     for label in ("expected", "actual"):
         if result.get(label):
             print(indent(f"{label}: {result[label]}"))
+    for line in measure_lines(result):
+        print(f"    {paint(line, DIM)}")
 
 
 def list_courses(query=None):

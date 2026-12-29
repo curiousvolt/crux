@@ -4,10 +4,14 @@ import re
 import sys
 from pathlib import Path
 
-from wal import Log
+from wal import Log, pack
 
 KEY = re.compile(r"[A-Za-z0-9_.-]{1,100}")
 VALUE = re.compile(r"[!-~]([ -~]{0,998}[!-~])?")
+
+
+COMPACT_RATIO = 3  # the log may grow to this many times its size after the last compaction
+SMALL_LOG = 8192   # bytes; a log below this is left alone
 
 
 class Store:
@@ -25,6 +29,8 @@ class Store:
         for changes in self.log.records:
             self.apply(changes)
         self.log.records = None
+        # the size of the live data, written as a log: what a compaction would leave behind
+        self.live_size = sum(len(pack([[key, value]])) for key, value in self.data.items())
 
     def apply(self, changes):
         for key, value in changes:
@@ -42,6 +48,8 @@ class Store:
     def save(self, changes):
         self.log.append([changes])
         self.apply(changes)
+        if os.path.getsize(self.path) > max(SMALL_LOG, COMPACT_RATIO * self.live_size):
+            self.compact()
 
     def get(self, key):
         if self.open_changes is not None and key in self.open_changes:
@@ -63,6 +71,7 @@ class Store:
         os.replace(self.new_path, self.path)
         self.log = Log(self.path)
         self.log.records = None
+        self.live_size = os.path.getsize(self.path)
 
 
 def answer(store, line):

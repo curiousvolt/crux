@@ -1,0 +1,5 @@
+{
+  "fails_stage": "backpressure",
+  "limit": true,
+  "why": "A fixed limit of 6 MiB for each client. One client survives its pause, but 60 that stop at once may hold 360 MiB."
+}

@@ -41,15 +41,30 @@ def run(ctx):
     kit.parallel([lambda n=n, when=when: kit.crash_case(ctx, f"c{n}{when}", script, n, when, True)
                   for n, when in cases], workers=12)
 
-    # ---- speed, against a real database: SQLite with its safest setting makes the same promise
-    yours, theirs, ratio = kit.compare_with_sqlite(ctx)
-    print(f"INFO durable writes per second (each SET synced before OK, one at a time): yours {yours:.0f}, "
-          f"SQLite {theirs:.0f} (WAL, synchronous=FULL); ratio {ratio:.2f}", file=sys.stderr)
-    if ratio < 0.6:
-        raise Fail("Durable writes per second compared with SQLite, run with its safest setting (WAL mode, "
-                   "synchronous=FULL) behind the same SET/GET/DEL protocol, on the same disk: 300 SETs, each waiting "
-                   "for OK, median of 3 rounds.",
-                   f"at least 0.6 times SQLite's {theirs:.0f} writes per second",
-                   f"{yours:.0f} writes per second, {ratio:.2f} times SQLite's. One sync per SET is enough, and a second one halves the rate: look for "
-                   "a second fsync, a file that is opened and closed for every command, or a whole file rewritten on "
-                   "every write.")
+    syncs_per_set(ctx)
+
+
+SYNC_MAX_PER_SET = 1  # disk syncs one SET may cost (see the lesson)
+SYNC_FLOOR_PER_SET = 1  # the least: each SET is synced once before OK
+SYNC_SETS = 50
+
+
+def syncs_per_set(ctx):
+    """Count the disk syncs that each SET costs. A run of one SET is the baseline, so startup syncs cancel out."""
+    def run_and_count(name, count):
+        log = ctx.tmp / f"syncs4-{name}.txt"
+        script = [f"SET k{i} v{i}" for i in range(count)]
+        answers, died = kit.run_script(ctx, ctx.tmp / f"sets4-{name}", script, sync_log=log)
+        if died or answers != ["OK"] * len(script):
+            wrong = next((c for c, a in zip(script, answers) if a != "OK"), script[len(answers)] if len(answers) < len(script) else None)
+            raise Fail(f"Your program did not answer OK to `{wrong}`, so the sync count cannot be measured.",
+                       "OK for every command", " / ".join(answers) or "no answer")
+        return sum(1 for line in log.read_text().splitlines() if line.startswith("sync ")) if log.exists() else 0
+    base = run_and_count("one", 1)
+    many = run_and_count("many", SYNC_SETS)
+    per_set = (many - base) / (SYNC_SETS - 1)
+    if per_set < SYNC_FLOOR_PER_SET:
+        raise Fail(f"{SYNC_SETS} SETs were answered OK with {per_set:g} disk syncs each. A power cut right after an OK "
+                   "would lose that change.", "at least 1 sync before each OK", f"{per_set:g} syncs per SET")
+    ctx.measure("disk syncs for one SET", round(per_set, 2), "syncs", SYNC_FLOOR_PER_SET, SYNC_MAX_PER_SET,
+                think="Each sync waits for the disk. Count the syncs your design makes for one SET.")

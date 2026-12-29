@@ -1,0 +1,5 @@
+{
+  "fails_stage": "timeout",
+  "limit": true,
+  "why": "Always waits 10 ticks. Every member stands at the same moment, every time, so the votes are split for ever."
+}

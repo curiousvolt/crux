@@ -1,88 +1,113 @@
-## What you are building
+## The situation
 
-You have energy for each design and, from stage 12, a success rate with a range. How do you pick one? The tempting answer is to blend the two into a single score, such as energy divided by rate or a weighted sum. The weights hide a choice that only you can make.
+Your service runs the design `solo`, at 6,621 J for each task. Your team has 50 ideas a year for a better design, such as the debate at 25,731 J. In this story 40 of them solve no more tasks than before and only cost energy. The other 10 solve 20 more tasks in 100.
 
-In this last stage your program does two clear things. It removes the designs that lose to another on both counts. Then, among the rest, it picks the cheapest one that reaches a **target** you set, and says whether the evidence is firm enough. This finishes the project.
+- **Mistakes.** The company can live with two or three useless designs a year that are used by mistake, **6 in 100**. It can miss two or three good ones, **25 in 100**.
+- **Energy.** There are 120 megajoules a year for testing. That is **2.4 MJ for an idea**.
+- **Time.** Tests run at night, and a person marks the answers in the morning. A new idea comes every week, so a test may take **6 nights**.
 
-**The success rates used here are invented.** The numbers in `data/results.txt` are examples to practise on, not measurements of any real system.
+These numbers are invented, like all success rates in this course.
 
 ## The idea
 
-### One design beats another
+A higher rate on a small test can be luck. To compare two designs, give both the **same tasks**. If both are right, or both are wrong, the task says nothing about which is better. Only the tasks where they differ count: some that only the new design solves, some that only the old one solves.
 
-Take two designs. Design A **beats** design B when all of these hold:
+If the new design is no better, each of these is like a coin toss. After n tosses, luck alone gives a lead of about the square root of n. A lead must be clearly larger than that before you believe it.
 
-- A's joules are no higher than B's.
-- A's rate is no lower than B's.
-- At least one of the two is strictly better.
+One task costs 32,352 J, because both designs run. And every time you look at the marks and may stop, luck gets another chance.
 
-If A beats B there is no reason to choose B: A is as cheap and as good, and better in at least one way. A design that nothing beats is worth keeping in the discussion. Two designs with exactly the same joules and rate do not beat each other, so both stay.
+## The decision
 
-In the sample data the manager costs more than three parallel agents and succeeds less often, so the three agents beat the manager. The manager drops out. The three that remain are solo (cheap, rate 0.5), three-parallel (rate 0.8) and the debate (dearest, rate 0.9). None beats another, because each gains in rate what it loses in energy. This is the real choice.
+When do you stop testing? These rules all work:
 
-### A target, not a blend
+- **Decide the number beforehand.** Run that many tasks, look once, and decide. One night and easy to explain. Clear ideas cost as much as doubtful ones.
+- **Few looks and a strict line.** Look at a few fixed moments, ask for a large lead, and give up early on ideas that show nothing.
+- **Keep a score.** Each task that only the new design solves raises it, each that only the old one solves lowers it. Stop at a high line or at a low one. Clear ideas end early, doubtful ones take more nights.
 
-A blend such as `joules / rate` forces a trade-off you did not choose. A **target** states it plainly: "I need at least this success rate." Then the question is easy. Among designs that reach the target, take the cheapest.
+**Shortcuts that fail:** looking after every few tasks and stopping as soon as the 95 percent range of stage 12 is on the good side; testing 20 tasks; and going on by one task a night.
 
-The target is a number from 0 to 1. A design reaches it when its `rate` is at least the target.
+## The floor
 
-### Is the pick safe?
+**Nights.** At least one.
 
-The rate is only a measurement from a small sample. A design with rate 0.9 may in truth be 0.70. So after picking, ask: is even the bottom of its range, the `low` from stage 12, at or above the target? If so, the pick is **sure**. If not, the design reached the target on this sample but we cannot be confident it truly does. The honest answer is then no. Either test more tasks, which narrows the range, or accept the doubt.
+**Energy.** A task can only tell you so much. Take the chances of the three results for a useless design, and for one that gains 20 points:
+
+| | only the new one | only the old one | no difference |
+|---|---|---|---|
+| Useless | 0.15 | 0.15 | 0.70 |
+| 20 points better | 0.30 | 0.10 | 0.60 |
+
+What one task tells you about a better design is the sum of `p * ln(p / q)` over the three results. Here p is the chance in its own row, q the chance in the other row, and `ln` is `math.log`. It is a small number.
+
+There is a proof that the average number of tasks, times what one task tells, is never below what the decision needs, whatever your rule is ([Agrawal and Ramdas, in the proof of Lemma 3.4](https://arxiv.org/html/2504.19952v1)). With the two limits on mistakes, the decision needs 1.56 for better designs. For useless ones it needs 1.09, and p and q change places.
+
+How many tasks is that, and how many megajoules? Then predict your own design: how many tasks will it need for a useless idea, and how many for a better one?
+
+## The limits
+
+| Cost | Limit | Who needs it |
+|---|---|---|
+| Useless designs that are shipped | 6 in 100 | the company, which pays for their energy on every task |
+| Better designs that are missed | 25 in 100 | the users, who would get more right answers |
+| Energy for an idea, average for each kind of idea | 2.4 MJ | the budget of 120 MJ a year |
+| Nights, average for each kind of idea | 6 | the team, which has a new idea every week |
+
+**Question the requirement.** The first limit is strict because a shipped design stays. What if you could go back to the old one after a week? Which limit would you move, and what would you do with the energy you save?
 
 ## Your task
 
-Add the command
+**1.** `python main.py choose TARGET RESULTS` picks from finished tests. `RESULTS` is the file of stage 12, and `TARGET` is a rate from 0 to 1. Print, in this order:
+
+- `keep NAME` for each design that no other design beats, lowest joules first. A design beats another when its joules are no higher, its rate is no lower, and at least one of the two is better. Equal designs do not beat each other.
+- `pick NAME` for the cheapest design whose rate is at least TARGET, or `pick none`. On equal joules, take the higher rate.
+- `sure yes` when the `low` of the picked design, from stage 12, is at least TARGET. In all other cases `sure no`.
+
+Run it on `data/results.txt` with a few targets. How often is the answer `sure no`?
+
+**2.** `python main.py trial COUNTS` is your design. Each line of `COUNTS` is one idea in the middle of its test, with three whole numbers: the tasks run so far, those that only the new design solved, and those that only the old one solved.
 
 ```
-python main.py choose TARGET RESULTS
+tasks new_only old_only
 ```
 
-`TARGET` is a number from 0 to 1. `RESULTS` is the file of stage 12. Print, in this order:
+Print one line for each: `ship`, `stay` (with the old design), or `test N` for N more tasks tonight.
 
-1. A line `keep name` for each design that no other design beats, lowest joules first. If two have the same joules, put the higher rate first.
-2. A line `pick name`: among all designs whose rate is at least TARGET, the one with the lowest joules. On equal joules take the higher rate. If still equal, either is accepted. Consider all designs here, not only the kept ones. If none reach the target, print `pick none`.
-3. A line `sure yes` if the picked design's `low` is at least TARGET, otherwise `sure no`. For `pick none`, print `sure no`.
-
-With the sample file:
-
-```
-python main.py choose 0.8 results.txt
-keep solo
-keep three-parallel
-keep debate-of-three
-pick three-parallel
-sure no
-```
-
-The three parallel agents reach 0.8 at the least energy, but their `low` is 0.584, so we are not sure. With target 0.25 the output is `pick solo` and `sure yes`, because solo's `low` is 0.299. With target 0.95 it is `pick none` and `sure no`.
-
-Reuse the stage 12 reader and the range function. Write the beating test as a small function of two designs.
+- The test set has 200 tasks. After 200, you must decide.
+- `0 0 0` is an idea before its first night, so the answer is `test N`.
+- The answer depends only on the three numbers.
 
 ## How it is tested
 
-The test gives your command several targets and results files and compares each printed line. The `keep` lines follow the beating rule above, including equal designs, and a design with rate equal to the target reaches it. Where designs tie exactly, either order is accepted.
+The test compares `choose` with the right answers. Then it asks `trial` what it does after 200 tasks with a very clear result. After that it follows every way a test can go, night by night, with its exact chance. So there is no luck in the numbers. It does this for useless ideas, for a gain of 20 points, and for a gain of 40 points, where 45 tasks in 100 are solved only by the new design and 5 only by the old one. Each of the three kinds must stay within the limits for energy and nights by itself.
 
-## Using it on your own plan
+What the test cannot see: whether your tasks are like the ones your users bring, and whether the marks are right.
 
-You now have a full chain. Here is how to use it on a real plan.
+## Measure it, then break it
 
-1. Copy `data/plan.json`. Set `shape` to the sizes of your own task. Add designs with names without spaces, and change `agents`, `rounds` and `message`. Try more agents to see how fast energy grows.
-2. Choose `batch` from your table. It must be a line in the table, so add lines if you have measured your own GPU with stages 1 and 5.
-3. Run `compare` for energy.
-4. Run your design on marked tasks, write a `results.txt` with real counts and the mean energy, and run `quality` and `choose` with the target you need.
+Run the tests and compare them with your prediction. Then build another rule, not only another number. The record needs the costs of two designs.
 
-### What this does and does not tell you
+**Delete.** If your rule can stop early with `stay`, take that part out and run again. Whose energy changes most, and which mistakes become rarer?
 
-It tells you which designs are worth considering at a given target, on the assumptions you wrote down: token sizes, our simple team designs, a GPU's rates and a batch table. It does not tell you the true energy of your system. The rates came from one model on particular cards, cover GPU energy only, and say nothing about Claude or other hosted models. The ranking is as good as your marked tasks. A target met on 20 tasks is only a hint, and the energy per correct answer assumes you can retry until right and can tell when an answer is right.
+**Break it.** Look more often without changing the line, until a limit stops you. How often did you look at that point?
+
+Now use the whole tool on a plan of your own: your sizes in `data/plan.json`, then `compare`, a real test, `quality`, `trial` and `choose`. The rates still come from one model on certain cards, and they say nothing about Claude or other hosted models.
+
+## How real systems decide
+
+- **Evan Miller**, who writes about tests of web pages, asks you to fix the number beforehand. If you look ten times and stop at the first good result, you must ask for 1 percent at each look to have a true error of 5 percent ([How Not To Run an A/B Test](https://www.evanmiller.org/how-not-to-run-an-ab-test.html)).
+- **Stockfish**, the chess program, tests each change in games against the old version. The number of games is not fixed. A test ends when its score passes an upper or a lower line ([Fishtest FAQ](https://github.com/official-stockfish/fishtest/wiki/Fishtest-faq)).
+- **Anthropic** began with about 20 questions for its research system, because early changes had large effects that a few cases could show ([Anthropic: multi-agent research system](https://www.anthropic.com/research/multi-agent-research-system)). Your limits here ask for smaller gains as well.
 
 ## Common mistakes
 
-- Treating equal designs as beating each other, so both disappear.
-- Forgetting `sure no` when nothing reaches the target.
-- Comparing the target to `high` instead of `low`.
-- Sorting `keep` lines by rate instead of by joules.
+- Comparing TARGET with `high`, or with the rate, for `sure yes`.
+- Letting two equal designs beat each other, so that both disappear.
+- Counting tasks that both designs solved as wins for the new one.
+- Dividing by zero when the designs have not differed yet.
 
 ## Explain it back
 
-Why is "the cheapest design that reaches a stated target" a more honest choice than ranking by one blended score? What do you give up by choosing a target?
+1. How many times the floor does a useless idea cost in each of your designs? What do you get for the rest?
+2. Looking after every 10 tasks, with a line that is right 95 times in 100, ships more useless designs than 5 in 100. Explain that to someone who has not read this page.
+3. Marking becomes automatic, so a look no longer costs a night. Which design would you choose then?
+4. Your winner was the best of 50 ideas on the same 200 tasks. Why will its rate with real users probably be lower?

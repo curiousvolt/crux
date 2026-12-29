@@ -4,7 +4,7 @@ import math
 import sys
 
 NUM_BLOCKS = 5
-SIGNAL_THRESHOLD = 0.55
+SURPRISE = 1.8
 
 
 def load_train(path):
@@ -112,16 +112,32 @@ def contiguous_blocks(n, num_blocks=NUM_BLOCKS):
     return blocks
 
 
-def has_signal(xs, ys):
+def held_out_hits(xs, ys):
+    """One 1 or 0 for each row: was it predicted right by a model that never saw its block?"""
     n = len(xs)
-    correct = 0
+    hits = []
     for val_start, val_end in contiguous_blocks(n):
         train_idx = [i for i in range(n) if i < val_start or i >= val_end]
         model = fit_linear(xs, ys, train_idx)
-        for i in range(val_start, val_end):
-            if predict_one(model, xs[i]) == ys[i]:
-                correct += 1
-    return (correct / n) > SIGNAL_THRESHOLD
+        hits += ["1" if predict_one(model, xs[i]) == ys[i] else "0" for i in range(val_start, val_end)]
+    return "".join(hits)
+
+
+def has_signal(hits, horizon):
+    """Our decision. Labels that look `horizon` bars ahead share bars, so count only one row in `horizon` as news."""
+    separate = len(hits) / horizon
+    luck = 0.5 / math.sqrt(separate)  # standard deviation of the share of hits, for a coin
+    return hits.count("1") / len(hits) - 0.5 > SURPRISE * luck
+
+
+def run_gate(args):
+    if len(args) != 1:
+        raise ValueError("usage: gate HITS")
+    with open(args[0], "r", encoding="utf-8") as handle:
+        for line in handle:
+            if line.strip():
+                horizon, hits = line.split()
+                sys.stdout.write("yes\n" if has_signal(hits, int(horizon)) else "no\n")
 
 
 def run_predict(args):
@@ -129,8 +145,9 @@ def run_predict(args):
         raise ValueError("usage: predict TRAIN TEST")
     k, train_xs, train_ys = load_train(args[0])
     test_xs = load_test(args[1], k)
-    signal = "yes" if has_signal(train_xs, train_ys) else "no"
-    sys.stdout.write(f"signal {signal}\n")
+    hits = held_out_hits(train_xs, train_ys)
+    signal = "yes" if has_signal(hits, 1) else "no"
+    sys.stdout.write(f"signal {signal}\nhits {hits}\n")
     model = fit_linear(train_xs, train_ys, list(range(len(train_xs))))
     for row in test_xs:
         sys.stdout.write(f"{predict_one(model, row)}\n")

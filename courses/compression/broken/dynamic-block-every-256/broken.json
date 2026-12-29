@@ -1,0 +1,5 @@
+{
+  "fails_stage": "deflate-dynamic",
+  "limit": true,
+  "why": "A new block after 256 tokens. The codes fit well, but every block pays for a header."
+}

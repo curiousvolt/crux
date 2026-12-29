@@ -137,6 +137,10 @@ The test compares every line against an independent standard-library implementat
 - Reformatting `ALPHA` strings (for example printing `0.1` instead of `0.10`) or scaling the stage 8 features.
 - Annualising `dev_sharpe` by `sqrt(252)` or reporting summed instead of compounded `test_return`.
 
+## How real systems do it
+
+The 2015 paper The Probability of Backtest Overfitting, by Bailey, Borwein, Lopez de Prado and Zhu, argues that a single hold-out is clearly inadequate for small samples, and it proposes swapping in-sample and out-of-sample data many times instead. This stage's single holdout is therefore one final check, not proof that the strategy works. The trade-off is that a holdout is cheap and easy to explain but covers only one stretch of market history.
+
 ## Explain it back
 
-In your own words: why must the development set stop at `date[t + 2] < HOLDOUT` rather than `date[t] < HOLDOUT`, and why does picking `ALPHA` by holdout return invalidate the out-of-sample test even if the ridge weights themselves were only trained on development bars?
+In your own words: why must the development set stop at `date[t + 2] < HOLDOUT` rather than `date[t] < HOLDOUT`, and why does picking `ALPHA` by holdout return invalidate the out-of-sample test even if the ridge weights themselves were only trained on development bars? Why does the holdout result here not tell you whether the choice of alpha was lucky, and what would you add to answer that?

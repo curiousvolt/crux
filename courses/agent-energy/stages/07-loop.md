@@ -85,6 +85,10 @@ The test gives several shape files and compares the printed lines with the corre
 - Giving the answer call the step size instead of `answer_tokens`.
 - Doing something odd when `steps` is 0, instead of printing a single call.
 
+## How real systems do it
+
+The Anthropic write-up reports that agents use about 4 times the tokens of chat. Because each step's prompt includes the whole history, the history length is the first number to measure. What would you lose, and what would you save, if the history were shorter?
+
 ## Explain it back
 
-If you double `steps`, does the energy of the task double? Compare the prefill and the looking back, and say which grows faster.
+If you double `steps`, does the energy of the task double? Compare the prefill and the looking back, and say which grows faster. What would a cap on the history length do to this comparison?

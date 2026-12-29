@@ -95,6 +95,25 @@ def check_slice(p, outs, to, term, prev, prev_term, remaining, what):
     return b
 
 
+def stepped_back(p, outs, to, term, before, log_size, why):
+    """After a refusal the leader must send again at once to that member, with a smaller prev_index than the
+    message that was refused (`before`). How far it steps back, and how many entries it sends along, is the learner's
+    choice (see catch_up): they must be the first entries after prev_index, or none."""
+    found = kit.sends(outs, "append_request", to)
+    if len(found) != 1:
+        p.bad(f"A refusal from member {to} must make the leader send to it again at once. ({why})",
+              f"one append_request to {to}", "; ".join(kit.fmt_out(o) for o in outs) or "no output")
+    b = found[0]["body"]
+    if not (0 <= b.get("prev_index", -1) < before) or len(b.get("entries", [])) > log_size - b["prev_index"]:
+        p.bad(f"The leader must step back after the refusal from member {to}: a new prev_index below {before}, and "
+              f"then the entries from prev_index + 1 on, or none. ({why})",
+              f"prev_index below {before}, at most {log_size} - prev_index entries", kit.fmt_body(b))
+    if b.get("term") != term or b.get("leader") != p.nid:
+        p.bad(f"The append_request after a refusal has a wrong term or leader ({why}).", f"term {term}, leader {p.nid}",
+              kit.fmt_body(b))
+    return b
+
+
 def leader_directed(ctx):
     p = kit.Probe(ctx, 1, [1, 2, 3])
     e1, e2 = ent(1, "SET", "a", "1", seq=1), ent(1, "SET", "b", "2", seq=2)
@@ -116,13 +135,13 @@ def leader_directed(ctx):
     p2.expect_status(role="leader", term=term, last_index=2)
     check_slice(p2, outs, 2, term, 2, 1, [], "first message after the election, nothing new")
     check_slice(p2, outs, 3, term, 2, 1, [], "first message after the election, nothing new")
-    # member 2 does not have the entries: the leader steps back one entry at a time
+    # member 2 does not have the entries: the leader steps back and sends again
     outs = p2.msg(2, {"kind": "append_reply", "term": term, "ok": False, "match": 0})
-    check_slice(p2, outs, 2, term, 1, 1, [e2], "one step back after a refusal")
+    stepped_back(p2, outs, 2, term, 2, 2, "first refusal, prev 2 was refused")
     if kit.sends(outs, to=3):
         p2.bad("A refusal from member 2 must only make the leader send to member 2 again.")
     outs = p2.msg(2, {"kind": "append_reply", "term": term, "ok": False, "match": 0})
-    check_slice(p2, outs, 2, term, 0, 0, [e1, e2], "two steps back after another refusal")
+    stepped_back(p2, outs, 2, term, 1, 2, "second refusal")
     p2.msg(2, {"kind": "append_reply", "term": term, "ok": True, "match": 2})
     # a client request is appended and sent at once, each member from what it has
     outs = p2.client("r1", "SET", "k", "v", client="c7", seq=1)
@@ -144,13 +163,46 @@ def leader_directed(ctx):
         p2.bad("A failed append_reply of an old term must be ignored.", "no output", "; ".join(kit.fmt_out(o) for o in outs))
     # tracking: a refusal makes it step back from where it was
     outs = p2.msg(3, {"kind": "append_reply", "term": term, "ok": False, "match": 0})
-    b = kit.sends(outs, "append_request", 3)
-    if len(b) != 1 or b[0]["body"]["prev_index"] != 1:
-        p2.bad("Member 3 was sent prev_index 2 and refused. The leader steps back one entry: prev_index 1.",
-               "prev_index = 1", "; ".join(kit.fmt_out(o) for o in outs) or "no output")
+    stepped_back(p2, outs, 3, term, 2, p2.status()["last_index"], "member 3 was sent prev_index 2 and refused")
     # the leader steps down when it sees a higher term
     p2.msg(3, {"kind": "append_reply", "term": term + 3, "ok": False, "match": 0})
     p2.expect_status(role="follower", term=term + 3)
+
+
+CATCH_UP_LOG = 600       # the leader's log
+CATCH_UP_GAPS = (5, 500)  # how many of them member 2 is missing: a short break and a long one
+MESSAGE_LIMIT = 20       # decision: append_requests to bring member 2 up to date (see the lesson)
+ENTRY_LIMIT = 4          # decision: entries sent for each missing entry
+
+
+def catch_up(ctx, missing):
+    """Decision: how the leader finds the point where a member's log ends. The test plays member 2 with a model that
+    answers every append_request as the contract says, and counts the messages and the entries they carry."""
+    entries = [ent(1, "SET", f"k{i % 7}", f"v{i}", client="c1", seq=i) for i in range(1, CATCH_UP_LOG + 1)]
+    p = kit.Probe(ctx, 1, [1, 2, 3])
+    p.expect_append(2, 1, 0, 0, entries, True, why=f"The node gets {CATCH_UP_LOG} entries from leader 2 in term 1.")
+    _, outs = p.elect([3])
+    member = kit.FollowerModel(2, [1, 2, 3])
+    member.append_request({"term": 1, "leader": 2, "prev_index": 0, "prev_term": 0,
+                           "entries": entries[:CATCH_UP_LOG - missing], "commit": 0})
+    messages, carried = 0, 0
+    pending = kit.sends(outs, "append_request", 2)
+    while pending:
+        body = pending[0]["body"]
+        messages += 1
+        carried += len(body.get("entries", []))
+        if messages > 2 * CATCH_UP_LOG:
+            p.bad(f"Member 2 did not catch up after {messages} append_requests.", f"{CATCH_UP_LOG} entries in member 2",
+                  f"{len(member.log)} entries in member 2")
+        pending = kit.sends(p.msg(2, member.append_request(body)), "append_request", 2)
+    if len(member.log) != CATCH_UP_LOG:
+        p.bad(f"The leader stopped sending while member 2 had {len(member.log)} of its {CATCH_UP_LOG} entries. While a "
+              "member is behind, every answer from it must make the leader send the next message at once.",
+              f"{CATCH_UP_LOG} entries in member 2", f"{len(member.log)} entries")
+    ctx.measure(f"messages to a member {missing} entries behind", messages, "messages", 1, MESSAGE_LIMIT,
+                think="Each refusal costs a round trip. What did it tell the leader, and how far did the leader go back?")
+    ctx.measure(f"entries sent to a member {missing} behind", carried, "entries", missing, ENTRY_LIMIT * missing,
+                think="Most of these were entries the member has, or could not accept yet. Which messages needed them?")
 
 
 def random_stream(ctx):
@@ -231,3 +283,5 @@ def run(ctx):
     random_stream(ctx)
     sim_run(ctx, [1, 2, 3], "3 members")
     sim_run(ctx, [1, 2, 3, 4, 5], "5 members")
+    for missing in CATCH_UP_GAPS:
+        catch_up(ctx, missing)

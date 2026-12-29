@@ -1,0 +1,4 @@
+{
+  "fails_stage": "memory",
+  "why": "Splits an empty line without checking it, so the program crashes instead of answering ERR"
+}

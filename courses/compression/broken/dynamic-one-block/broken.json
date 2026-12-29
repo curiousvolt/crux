@@ -1,0 +1,5 @@
+{
+  "fails_stage": "deflate-dynamic",
+  "limit": true,
+  "why": "Writes the whole file as one block. One code then has to serve every kind of data in the file."
+}

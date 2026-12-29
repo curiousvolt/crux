@@ -1,0 +1,5 @@
+{
+  "fails_stage": "chat",
+  "limit": true,
+  "why": "Forgets the whole chat when the window is full. Nobody waits, and nothing is remembered"
+}

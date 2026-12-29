@@ -1,0 +1,5 @@
+{
+  "fails_stage": "walk-forward",
+  "limit": true,
+  "why": "Trains again after every bar, although all but one row of the window were there the day before."
+}

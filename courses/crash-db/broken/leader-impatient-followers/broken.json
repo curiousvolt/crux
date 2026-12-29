@@ -1,0 +1,5 @@
+{
+  "fails_stage": "leader",
+  "limit": true,
+  "why": "A heartbeat every 5 ticks and a waiting time from 10 ticks on. Two lost in a row, which happens many times in the run, start an election."
+}

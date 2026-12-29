@@ -1,0 +1,1 @@
+{"fails_stage": "labels", "why": "Uses the bar after the exit when one exists, so a label changes depending on bars that have not happened yet"}

@@ -116,6 +116,10 @@ The test compares your output against `sklearn.linear_model.Ridge(alpha=ALPHA, s
 - Centering `X` and `y` during training and forgetting to add `y_mean - x_mean . b` (or subtract `x_mean` from test rows) at prediction time.
 - Formatting predictions with fewer than 6 decimals or printing `-0.000000`.
 
+## How real systems do it
+
+scikit-learn's Ridge model minimises the squared error plus alpha times the squared size of the weights, as its docs state. Its fit_intercept option fits an intercept separately, and its docs say that X and y must be centred when that option is off. This stage writes the normal equations by hand for learning; libraries do that work for you. The strength alpha is chosen on time-ordered validation data, never on a random split. The trade-off is stability and bias against the flexibility of a fit with no shrinkage.
+
 ## Explain it back
 
 In your own words: why does centering `X` and `y` produce the exact same solution as adding an unpenalised intercept column, and why would penalising the intercept hurt a model when `y` has a large non-zero mean?

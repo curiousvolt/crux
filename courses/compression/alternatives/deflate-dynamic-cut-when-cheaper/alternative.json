@@ -1,0 +1,4 @@
+{
+  "stage": "deflate-dynamic",
+  "design": "Estimates from the counts alone what one code for both pieces wastes, and cuts when that is more than a header, or at 12,000 tokens."
+}

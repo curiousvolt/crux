@@ -1,98 +1,115 @@
-## What you are building
+## The situation
 
-Now the model talks. You add the command
+A writer gives a file to the model on their laptop and asks for corrections. The model writes the whole file again with a few changes: 800 tokens, and nearly all of them were in the prompt. The same writer also asks questions, and those answers are fresh text.
 
-```
-llm.exe generate MODEL N      (prompt text on stdin)
-```
-
-It tokenizes the prompt (special tokens such as `<|im_start|>` are parsed into their ids, as in stage 4), runs it through the model, and then keeps choosing the most likely next token, up to `N` tokens. It prints the **ids on one line**, separated by spaces. Generation ends early at a stop token, and the stop token itself is not printed.
-
-For `The capital of France is` and `N = 12` the reference prints
-
-```
-12095 13 576 6722 315 15344 374 21718 13 576 6722 315
-```
-
-which is ` Paris. The capital of Italy is Rome. The capital of`.
-
-To make this fast enough to use, you also build the real **key-value cache** into the model: the new token is run alone, and the earlier ones are never recomputed.
+- **Memory.** One pass through the model reads all 639 MB of weights, about 30 milliseconds on the laptop of stage 14. One pass for each token keeps the memory busy for 24 seconds. The writer accepts 6. That is 200 passes for 800 tokens, or **25 for 100**.
+- **Battery.** Each token that is run costs about 600 million multiplications, needed or not. On fresh text the writer gives at most a fifth on top: **20 tokens for 100**. On a file they get something back for it, and give three times as much: **60**.
 
 ## The idea
 
-### Greedy decoding
+The model only scores the next token. To write text you take the token with the highest score, add it to the text, run it, and ask again. This is **greedy decoding**.
 
-The model gives scores for the next token (stage 10). The simplest way to write text is to take the highest score, append that token to the text, and ask again. This is **greedy decoding**. It always gives the same answer for the same prompt, which makes it easy to test. (Stage 12 adds randomness.)
+The cache of stage 8 makes that cheap. A new token runs alone, at the next position, and finds the keys and values of all earlier ones in the cache.
 
-The loop:
+One pass can also run several tokens and use each weight for all of them. But you do not know the next tokens before the model has chosen them. You can **guess** them. Run the last token and your guesses in one pass. The model then says, for each place, what it would have chosen. Guesses that agree are kept, up to the first wrong one, and the rest is thrown away. The text is exactly the same as without guesses. Only the number of passes changes.
 
-1. Run the prompt through the model and get the logits of its **last** position.
-2. `next = argmax(logits)`.
-3. If `next` is a stop token, stop. Otherwise print it and count it.
-4. Run `next` through the model as one new token, at the next position, and get its logits.
-5. Go to step 2, until `N` tokens are produced.
+Where do guesses come from? From the text itself. If the last few tokens stood somewhere before, the same tokens may follow again.
 
-### The cache: only the new token runs
+## The decision
 
-In stage 9 you ran a whole list of ids for each question. If generation did that for every new token, the work would grow with every step: the 100th token would cost as much as the whole 99-token text before it.
+How many tokens must match before you guess, and how many do you guess? These designs all work:
 
-But look at what attention reads from the past: the keys and values of earlier positions. A position's key and value depend only on the tokens up to and including it, because nothing looks forward. They never change once computed. So the model stores them, per layer, in the cache from stage 8, and a new token does this:
+- **A longer match, then a long guess.** Wait until a fixed number of tokens match, then guess as many as you may. You guess rarely, and after every change in the file you wait again.
+- **The guess grows with the match.** Start early with a few tokens, and guess more as the match gets longer.
+- **Learn from the last guess.** All right: guess more next time. Wrong: guess less. The rule finds out by itself what kind of text it is in, and pays for that.
 
-- run the new token alone through every layer, at position `pos` (the number of tokens already in the cache),
-- in each layer, compute its `q`, `k`, `v`, rotate `q` and `k` for position `pos`, **append** `k` and `v` to that layer's cache, and call `attention` with `n_tokens = pos + 1`,
-- add one to `pos`.
+**Shortcuts that fail:** never guessing, guessing ten tokens as soon as two match, and waiting for a match of 24.
 
-Two points need care. The rotary embedding of the new token uses its true position, **not** 0: the token after a 12-token prompt is at position 12. And the cache keeps its rows from call to call, so your `Model` is now a thing with state: a position counter and per-layer caches that live across calls.
+## The floor
 
-With the cache the cost per token is the same each step (apart from the attention, which grows slowly with the length). The cost of the prompt is paid once.
+Two materials: **passes**, because each one reads all the weights, and **tokens run for nothing**, because each one is arithmetic that nobody needed.
 
-### Stop tokens
+One pass may carry 31 guesses. (The work arrays of 32 tokens take about 2 MB, which the cache of a laptop processor can still hold.) If every guess were right, how many tokens would one pass add to the text? How many passes would 100 tokens need?
 
-Qwen3 has two special tokens that mean "the text is over":
+The floor for wasted tokens is 0, and one design reaches it. Which one, and what does it pay?
 
-- **151645**, `<|im_end|>`: the end of an assistant turn (chat).
-- **151643**, `<|endoftext|>`: the end of a plain document.
+In the test, a place in about every 60 tokens of the file is changed. Predict for your rule: how many passes go by after a change before you guess again, and how many guessed tokens lie behind the next change? Write the floor and your prediction in the record before you run the tests.
 
-When the model picks one of them, stop and do not print it. It does not count toward `N`.
+## The limits
 
-### Why two correct engines can disagree
+| Cost | Limit | Who needs it |
+|---|---|---|
+| Passes for 100 tokens, rewriting a file | 25 | the writer, who waits for the memory |
+| Tokens run for nothing for 100 written, rewriting a file | 60 | the battery |
+| The same, fresh text | 20 | the battery |
 
-Your engine and llama.cpp both compute the same model, yet they can pick different tokens. At each step there is a gap between the best and second best choice. When that gap is wide, every correct engine agrees. When the two are almost tied (say the probabilities are 0.31 and 0.30), a tiny rounding difference in the logits flips the choice, and once the texts differ, everything after is different too.
-
-Where do tiny differences come from? You round the inputs of each matrix product to 8 bits (stage 9). llama.cpp does that too, but its kernels group and add the numbers in a different order, and on processors with AVX-512 it uses different instructions. Floating-point addition is not associative, so different order gives slightly different sums. On top of that, llama.cpp by default keeps its key-value cache in 16-bit floats (f16), which rounds every stored key and value a little. Your cache is `float`. None of this is a bug on either side.
-
-So the test does not ask for identical text. It asks you to agree wherever llama.cpp itself is sure, and it measures "sure" in log-probability: the gap between the logarithms of the two best probabilities. A gap of 0.6 means the best token is about `e^0.6 = 1.8` times as likely as the second. Below 0.6 the test treats the position as a near tie.
+**Question the requirement.** The writer could ask for the changed lines only, instead of the whole file. What would that do to both costs, and what would they have to do themselves?
 
 ## Your task
 
-1. Make `Model` keep its caches and position between calls. A method like `forward(tokens)` runs the tokens at positions `pos .. pos+n-1`, appends to the caches, and returns the logits of the last one.
-2. Write `generate` as the loop above. Tokenize the prompt with your stage 4 tokenizer (special tokens parsed, no extra begin-of-text token). Feed the prompt, one token at a time for now (stage 14 makes this faster). Then loop.
-3. Print the ids on one line. If the very first token the model chooses is a stop token, print an empty line.
-4. `--threads T` is accepted anywhere on the command line, as before.
+Add the command `llm.exe generate MODEL N`, with the prompt on standard input. It prints the ids of at most `N` new tokens on one line.
 
-To read the output as text, turn the ids back into bytes with the decode function of your tokenizer.
+1. Tokenize the prompt with stage 4, with special tokens and nothing added at the start. Run it through the model. The logits of its last position choose the first token.
+2. `<|im_end|>` (151645) and `<|endoftext|>` (151643) end the text. They are not printed and do not count.
+3. Your `Model` keeps the cache and its position between calls. A new token runs at the position after the last one, not at 0. Keys are stored after their rotation and are not rotated again.
+4. Write the rule in a header that `llm.hpp` includes, in `namespace llm`:
+
+```cpp
+class Drafter {
+public:
+    // text: the prompt and everything written so far.
+    // Returns the tokens that you expect next. None is a good answer.
+    std::vector<int> guess(const std::vector<int>& text);
+    // After the pass: of `guessed` tokens, the first `right` were right.
+    void result(int guessed, int right);
+};
+```
+
+5. In each pass, run the last chosen token and the guesses, but never more than 31 of them, and never more than still fit in `N`. Row `k` of the logits chooses the token after the `k`-th token of the pass. It counts only if every guess before it was right.
+6. Then remove the rows of the wrong guesses from the cache, and call `result`.
+7. `--guess 0` switches the guesses off. The ids must be the same with and without them.
+
+Let `logits`, `generate` and later `chat` use one `forward` function. If your `forward` runs the tokens of a pass one after the other, that is right too. The guesses then bring no speed yet: stage 14 changes that.
 
 ## How it is tested
 
-For 4 prompts picked at random from 8 (plain text, code, and chat turns like `<|im_start|>user\nName three primary colors.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n`), the test runs `generate MODEL 32` and checks:
+**Against your own `logits`.** For 4 of 8 prompts, `generate MODEL 32` must choose what `logits` puts first for the whole text at once, unless its top two are within 0.3.
 
-1. **Your cache agrees with no cache.** The output must have at most 32 ids and no stop token. Then the test runs your `logits` command over prompt plus your generated tokens, all at once. Each generated token must be the top token of that run, unless your own top two logits are within 0.3 of each other. If you rotate with the wrong position or read the wrong cache rows, this check fails first. Let `logits`, `generate` and `chat` share one `forward` function: if a batch of tokens and a single token are added up in a different order, the hidden state moves by a percent or two, which can flip a close call.
-2. **llama.cpp, step by step.** The test starts `llama-server` (pinned release b13171) and asks it for its own greedy tokens for the same prompt, with the log-probabilities. It feeds llama.cpp's tokens through your `logits`. At every step where llama.cpp's top two log-probabilities are at least 0.6 apart, your top token must be the same as llama.cpp's. Across the 4 prompts at least 30 such steps must be compared.
-3. **llama.cpp, whole text.** Your generated ids are compared with llama.cpp's from the start. A difference is forgiven only at the first step where llama.cpp's gap is below 0.6, and the comparison stops there. A difference anywhere else fails, and so does stopping at a different place when llama.cpp was sure.
+**Against llama.cpp.** Two correct engines add numbers in a different order, and llama.cpp and you may store the cache differently. When two tokens are almost equally likely, that can turn the choice around, and the texts part. So the test looks at the gap between llama.cpp's two best log-probabilities. Where it is 0.6 or more, your choice must be the same.
 
-Finally, there is a timing rule for the cache. The test gives a prompt of about 84 tokens and measures the whole run of `generate MODEL 1` and `generate MODEL 25`. The second run must take less than **6 times** as long as the first. With a cache, the extra 24 tokens cost 24 single-token steps, which is much less than the prompt. Without it, each token would run the whole text again and the ratio would be far above 6.
+**The cache.** After a prompt of about 84 tokens, with `--guess 0`, 25 tokens may take at most 6 times as long as 1.
+
+**The guesses.** On small models with random weights, the ids with and without guesses must agree. Then your `Drafter` plays through texts that are fixed in advance: a Python file that comes back with changes, five times, and three texts in plain English.
+
+The test counts passes, and does not see that a pass with many tokens takes longer than a pass with one. It cannot see whether `generate` uses your `Drafter`.
+
+## Measure it, then break it
+
+Run the tests and compare the numbers with your prediction. Then build a second rule and run again. The record needs the costs of both.
+
+**Delete.** Take the guesses out with `--guess 0` and time a long answer both ways. Do it now and again after stage 14. When do they pay?
+
+**Break it.** Find a text that is worst for your rule: one in which the match is always long enough and the guess is always wrong. How many tokens for nothing do you get for 100 written? Which of your designs has an upper bound?
+
+## How real systems decide
+
+- **Hugging Face Transformers** starts early: its prompt lookup is content with 2 matching tokens, or even 1, and its class guesses 10 by default ([candidate_generator.py](https://github.com/huggingface/transformers/blob/main/src/transformers/generation/candidate_generator.py)).
+- **The author of that method** used 3 and 10, and says the values "were chosen on very little testing" ([prompt-lookup-decoding](https://github.com/apoorvumang/prompt-lookup-decoding)).
+- **llama.cpp** waits. `ngram-simple` looks for 12 matching tokens and then guesses 48, and `ngram-mod` looks for 24. By default it does not guess at all ([speculative.md](https://github.com/ggml-org/llama.cpp/blob/master/docs/speculative.md)).
+
+The best answer depends on what a wrong guess costs on the machine, and on how much the text repeats.
 
 ## Common mistakes
 
-- **Position 0 for the new token.** The rotary embedding must use `pos`. The text then repeats or drifts, and check 1 fails.
-- **Running the whole text again** for every new token. It works, and fails the timing rule.
-- **Rotating twice.** Store `k` in the cache after the per-head norm and the rotation, and `v` as it is. If you rotate cached keys again at each step, they are corrupted.
-- **Counting the stop token.** It is neither printed nor counted toward `N`.
-- **Adding a begin-of-text token.** Qwen does not use one. Tokenize the prompt as it is.
-- **Argmax over the wrong length.** The logits vector has 151 936 numbers.
-- **Cache not reset.** If one process handles one prompt, this is fine. If you reuse the model for a second prompt, truncate the cache.
-- **Blaming a near tie.** The test already forgives gaps under 0.6. If you fail at a larger gap, the difference is real. The usual cause is a small bug that stage 9 and 10 let through, such as a wrong rotary position for later tokens.
+- Numbering the tokens of each pass from position 0.
+- Leaving the rows of wrong guesses in the cache.
+- Accepting a right guess that comes after a wrong one.
+- Finding the end of the text as a match for itself.
+- Printing the stop token, or going on when it is one of the guesses.
 
 ## Explain it back
 
-Why can the keys and values of earlier positions be stored and reused, and what would break if the model looked at later positions too? What position does the first generated token get? Give two reasons why a correct engine can pick a different token from llama.cpp, and say how the test avoids punishing it. Why does the timing test compare 1 token with 25 tokens and not time a single run?
+1. How many times the floor do your two rules need in passes, and where do the other passes go?
+2. Why is the text the same whether the guesses are good or bad?
+3. Two matching tokens are enough in a file and not in an answer. Why?
+4. Your engine moves to a machine with memory that is ten times as fast. Which limit loses its reason, and how does your rule change?

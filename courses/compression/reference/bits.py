@@ -47,20 +47,25 @@ class BitReader:
         self.data = data
         self.bit_pos = start * 8
 
-    def read_bit(self):
+    def peek(self):
+        """At least the next 16 bits as a number, the first bit lowest. The position does not move.
+        After the end of the data the bits are 0, and skip() notices it."""
         byte_index = self.bit_pos >> 3
-        if byte_index >= len(self.data):
+        return int.from_bytes(self.data[byte_index:byte_index + 3], "little") >> (self.bit_pos & 7)
+
+    def skip(self, count):
+        self.bit_pos += count
+        if self.bit_pos > len(self.data) * 8:
             raise ValueError("unexpected end of data")
-        bit = (self.data[byte_index] >> (self.bit_pos & 7)) & 1
-        self.bit_pos += 1
-        return bit
 
     def read_bits(self, count):
-        """Read `count` bits, lowest bit first, and return them as a number."""
-        value = 0
-        for i in range(count):
-            value |= self.read_bit() << i
+        """Read `count` bits (at most 16), lowest bit first, and return them as a number."""
+        value = self.peek() & ((1 << count) - 1)
+        self.skip(count)
         return value
+
+    def read_bit(self):
+        return self.read_bits(1)
 
     def align(self):
         """Skip to the start of the next byte."""

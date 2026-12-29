@@ -1,0 +1,5 @@
+{
+  "fails_stage": "walk-forward",
+  "limit": true,
+  "why": "Trains on all the history there is, once a year. After a change most rows of the window come from a relation that is gone."
+}

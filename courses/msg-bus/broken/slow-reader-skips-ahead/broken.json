@@ -1,0 +1,5 @@
+{
+  "fails_stage": "slow",
+  "limit": true,
+  "why": "A full ring refuses the new message, and a reader that finds a nearly full ring skips to its newest part. After a long pause even that part is old."
+}

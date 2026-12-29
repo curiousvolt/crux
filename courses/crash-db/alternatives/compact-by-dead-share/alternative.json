@@ -1,0 +1,4 @@
+{
+  "stage": "compact",
+  "design": "Counts the dead bytes in the log and compacts when they are 60 percent of it."
+}

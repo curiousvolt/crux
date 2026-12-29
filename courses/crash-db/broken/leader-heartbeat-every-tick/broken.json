@@ -1,0 +1,5 @@
+{
+  "fails_stage": "leader",
+  "limit": true,
+  "why": "Sends a heartbeat on every tick. No follower ever gives up, and the link carries more than it can spare."
+}

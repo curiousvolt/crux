@@ -1,0 +1,4 @@
+{
+  "fails_stage": "memory",
+  "why": "Accepts a value that starts with a space, such as SET a  b"
+}

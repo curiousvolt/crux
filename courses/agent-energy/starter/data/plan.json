@@ -1,0 +1,8 @@
+{"batch": 1,
+ "shape": {"prompt": 2000, "steps": 5, "step_tokens": 150, "tool_tokens": 800, "answer_tokens": 400},
+ "designs": [
+   {"name": "solo", "topology": "single"},
+   {"name": "three-parallel", "topology": "parallel", "agents": 3},
+   {"name": "manager-of-three", "topology": "manager", "agents": 3, "rounds": 1, "message": 200},
+   {"name": "debate-of-three", "topology": "debate", "agents": 3, "rounds": 2, "message": 200}
+ ]}

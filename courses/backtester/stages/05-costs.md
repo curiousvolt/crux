@@ -135,6 +135,10 @@ The test checks the worked example, an empty `ORDERS` file, zero costs, each cos
 - Rounding `fill_price` to 4 decimals or `commission` to 2 decimals before updating `cash`.
 - Dividing basis points by `100` (percent) instead of `10000` (basis points).
 
+## How real systems do it
+
+Trading cost is often split into the quoted bid-ask spread (the gap between the lowest ask and the highest bid, per the Wikipedia bid-ask spread article), slippage (the price moving while the order works) and commission or fees. Market impact grows with order size. The backtester zipline models it: by default an order may take at most 2.5 percent of a bar's volume, and the price moves against it by 0.1 times the square of that share ([slippage.py](https://github.com/quantopian/zipline/blob/master/zipline/finance/slippage.py), `VolumeShareSlippage`). Fixed basis points, as in this stage, leave order size out. The assumption matters most for a strategy that trades often, because it pays the cost many times. Execution teams compare their own fills with these assumptions and update them over time.
+
 ## Explain it back
 
 In your own words: why does a buy order divide the bid-ask spread by two, and why would multiplying by `1 + impact` on a sell order make a backtest lie?

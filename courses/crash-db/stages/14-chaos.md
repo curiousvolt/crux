@@ -12,7 +12,7 @@ The test checks three things.
 2. **Every answer fits one single order that respects real time.** This is called **linearizable**. Picture all requests on one line, as at a shop with one cashier. Answers must be what one careful machine would give if it handled the requests in that order. If A was answered before B was sent, A comes first. So a GET that starts after a SET was confirmed must show that value or a later one, and never an older value after a newer one was seen.
 3. **The cluster works again once the trouble ends.**
 
-Clusters of 3 and 5 are tested. A cluster of 3 survives 1 dead member and a cluster of 5 survives 2. With more down, no majority exists, nothing commits and requests get no answer. That is correct.
+Clusters of 3 and 5 are tested. A cluster of 3 survives 1 dead member and a cluster of 5 survives 2. With more down, no majority exists, nothing commits and requests get no answer. That is correct: the cluster chooses to stop answering rather than give an answer that might be wrong.
 
 If a test fails, read its message and ask which earlier rule broke. Usual suspects: a vote or term not saved before use (stage 12); an old-term entry committed by counting copies, or a follower committing past what the leader proved (11); a stale reply from an older term that moved `match` or counted as a vote (9, 10); a leader that does not step down at a higher term (8); a repeat that took effect twice (13).
 
@@ -100,6 +100,10 @@ The test runs many scenarios on clusters of 3 and 5. It loses, delays, repeats a
 - Treating "no answer with a dead majority" as a bug.
 - Adding sleeps or real clocks. The program must stay driven by ticks.
 
+## How real systems do it
+
+Jepsen tests real databases with exactly this kind of fault injection and then checks the recorded history for linearizability, and its published reports on etcd, which uses Raft, show which bugs such tests find. Checkers such as Porcupine do the same job for histories like the ones this stage records. Real systems also choose, under a partition, to stop answering in the minority side rather than risk a wrong answer. That is the same choice this stage shows with "no answer", and the trade-off is availability for consistency.
+
 ## Explain it back
 
-In your own words, what did you build, and what does it not do? Write the paragraph you would put in a portfolio, using only claims that you can show. Then check each claim against the list above: which test or which run shows it?
+In your own words, what did you build, and what does it not do? Write the paragraph you would put in a portfolio, using only claims that you can show. Then check each claim against the list above: which test or which run shows it? Why does a minority of members stop answering instead of guessing, and what would a user lose if it guessed?

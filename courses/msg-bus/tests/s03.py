@@ -105,6 +105,9 @@ static double median(std::vector<double> v) {
 
 static void body(std::uint64_t seed) {
     (void)seed;
+    h::begin("layout: the two indices and each thread's private fields sit in their own 128-byte blocks, so the class must be aligned to 128 bytes", 10);
+    h::expect(alignof(bus::Ring<std::uint64_t, 1024>) >= 128, "alignof(bus::Ring<std::uint64_t, 1024>) (the blocks are aligned to 128 bytes)", ">= 128", h::S(alignof(bus::Ring<std::uint64_t, 1024>)));
+    h::end_check();
     h::begin("speed: your Ring<std::uint64_t, 1024> against rigtorp::SPSCQueue<std::uint64_t>(1024), items per second and median round trip, 5 paired runs", 90);
     h::pin_to(0);
     calibrate();

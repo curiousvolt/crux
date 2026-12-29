@@ -20,7 +20,7 @@ All numbers are from a Ryzen 7 7840HS laptop with 8 cores. One token's worth of 
 | Plain float, 1 thread | 1.4 s | 0.7 |
 | Integer maths per block of 32, plain C++, 1 thread | 0.46 s | 2.2 |
 | Integer maths with AVX2, 8 threads (the reference) | about 17 ms | about 60 |
-| llama.cpp b13171 decoding a whole token, 8 threads | about 15 ms | about 67 |
+| llama.cpp b13171 decoding a whole token, 8 threads | about 15 ms | about 58 to 67 |
 
 The reference engine's `matvec` alone runs at about 60 tokens per second on a quiet machine, which is 0.9 times llama.cpp, so the 0.5 mark leaves room for a slower first version and for a busy machine (with other programs running, the same code measured 0.7). But 60 tokens per second times 0.63 GB is about 38 GB of weights read per second, which is near what this machine's memory can give. This is the memory limit from stage 6. Past it, no code gets faster.
 
@@ -33,13 +33,7 @@ isum = qs_w[0]*q_x[0] + ... + qs_w[31]*q_x[31]     // integers
 contribution = d_w * d_x * isum                    // two scales, one float multiply
 ```
 
-You round `x` this way, per block of 32 (the same rule as llama.cpp's `quantize_row_q8_0`, in `ggml-quants.c`):
-
-```
-amax = largest |x[i]| in the block
-d    = amax / 127
-q[i] = round( x[i] / d )       // 127 at most; if amax is 0, all q are 0
-```
+You round `x` this way, per block of 32. The scale is `amax / 127`, where `amax` is the largest absolute value in the block, and each value becomes the nearest integer to `x[i] / scale`. That integer is at most 127 in absolute value. If `amax` is 0, all values are 0.
 
 Round **once per `matvec` call**, before the row loop, into a small array of blocks (`cols / 32` of them, each a float scale and 32 bytes). Not once per row! There are 1024 or more rows, and each would repeat the same work. The array is the same for every row, so all threads can read it. Write it before `parallel_for`.
 
@@ -51,7 +45,7 @@ Do it first in plain C++ and run the stage 5 test. The error of this rounding is
 
 A modern processor has wide **registers**. An AVX2 register is 256 bits wide, in C++ the type `__m256i`, and holds 32 bytes. A SIMD (single instruction, multiple data) instruction applies one operation to all 32 bytes at once. Header: `#include <immintrin.h>`. Your test is compiled with `-march=native`, which switches on the instruction sets your processor has, and defines `__AVX2__`, `__FMA__` and `__F16C__` if they exist. Write `#ifdef __AVX2__` around the SIMD code and keep your plain loop in the `#else`.
 
-Load 32 bytes from memory: `_mm256_loadu_si256((const __m256i*)ptr)`. The `u` is for **unaligned**: the bytes of block `b` of a row start at offset `2 + 34 * b`, which is never a multiple of 32, so you must use this load.
+Load 32 bytes from memory: `_mm256_loadu_si256((const __m256i*)ptr)`. The `u` is for **unaligned**: block `b` of a row starts at byte `34 * b` of the row, and its 32 values start 2 bytes later. Those addresses are not multiples of 32 in general, so you must use this load.
 
 ### Step 3: the multiply trick
 
@@ -70,15 +64,9 @@ So `|w| * (x with w's sign) = w * x`. Check it on four numbers: `w = [-3, 5, 0, 
 
 Can the 16-bit pair sum overflow? The largest is `128 * 127 + 128 * 127 = 32 512`, below 32 767. That is why `x` was rounded to at most 127 and not 128.
 
-```cpp
-__m256i w_abs = _mm256_sign_epi8(w, w);
-__m256i x_sgn = _mm256_sign_epi8(x, w);
-__m256i p16   = _mm256_maddubs_epi16(w_abs, x_sgn);   // 16 sums of 2 products, int16
-```
+Use `_mm256_sign_epi8(w, w)` to get `|w|`, and `_mm256_sign_epi8(x, w)` to move the sign of `w` onto `x`. Then `_mm256_maddubs_epi16` on those two vectors gives 16 sums of two products, as 16-bit numbers.
 
-Next, add neighbours again and widen to 32 bits. `_mm256_madd_epi16(p16, ones)` multiplies each 16-bit lane by 1 and adds neighbouring pairs, giving 8 sums of 4 products, as `int32`. `ones` is `_mm256_set1_epi16(1)`. Then `_mm256_cvtepi32_ps(...)` turns the eight integers into eight floats.
-
-Now apply the scales: `d_w` (half float, convert it) times `d_x`, as one number for the block. Multiply the 8 floats by that and add to a float accumulator of 8 lanes: `acc = _mm256_fmadd_ps(_mm256_set1_ps(d), p, acc)`. (`fmadd` is `a * b + c` in one step; `_mm256_add_ps(_mm256_mul_ps(...), acc)` is the same without FMA.) Repeat for every block of the row. At the end, add up the 8 lanes of `acc` into one float (extract halves with `_mm256_extractf128_ps`, add, and fold with `_mm_add_ps`, `_mm_movehl_ps`, `_mm_add_ss`). That float is `out[r]`.
+Next, add neighbouring 16-bit sums into 32-bit integers with `_mm256_madd_epi16` against a vector of ones, and convert the eight integers to floats. Multiply them by the combined scale `d_w * d_x` of the block, and add them into a float accumulator. At the end, add up the eight lanes into one float. That float is `out[r]`.
 
 ### Step 4: half to float in one instruction
 
@@ -125,6 +113,12 @@ The message prints each round's numbers. The test needs llama.cpp's binary, whic
 - Timing with `-O0` or with a debugger attached. The test uses `-O2`.
 - Checking speed while the laptop is on battery or hot. Plug in, close other programs.
 
+## How real engines do it
+
+llama.cpp has separate CPU kernels for several instruction sets, and wider ones such as AVX-512 handle more values per instruction than your AVX2 code, so the ratio to llama.cpp depends on the machine. Your code and llama.cpp both round the input to 8 bits, because that rounding is what makes integer arithmetic possible. The trade-off is that every kernel is written for one instruction set, so a portable engine carries several copies of the same loop.
+
 ## Explain it back
 
 Why is it much cheaper to round `x` once per call than per row? What does `_mm256_sign_epi8(w, w)` give, and why does `maddubs` need it? Why must `x` be limited to 127? How many products does one `_mm256_maddubs_epi16` add into each 16-bit result, and one `_mm256_madd_epi16` after it? Why does the test compare with llama.cpp's speed on your machine, and why may your ratio be bigger or smaller than the one on the 7840HS?
+
+Why is the speed of a fast matrix product, on the whole model, limited by memory and not by arithmetic? What would you change first if your ratio to llama.cpp were lower on a processor without AVX-512?

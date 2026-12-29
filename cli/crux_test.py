@@ -1,5 +1,6 @@
 """Helper used by every stage test. Tests do: from crux_test import Fail"""
 
+import json
 import os
 import queue
 import random
@@ -7,6 +8,8 @@ import subprocess
 import sys
 import threading
 from pathlib import Path
+
+COUNTING = Path(__file__).resolve().parent / "counting"
 
 
 class Fail(Exception):
@@ -126,6 +129,37 @@ class Ctx:
         self.tmp = Path(tmp).resolve()
         self.rng = random.Random(seed)
         self.sessions = []
+        self.measures = []
+
+    def measure(self, name, value, unit, floor=None, limit=None, at_least=None, think=""):
+        """Record one cost of the learner's design. Decision stages call this once for each cost they limit.
+
+        floor     the least any design could cost, proven, or None when there is no such number
+        limit     the most this design may cost
+        at_least  for a margin, where more is better: the least it may be
+        think     one sentence for the failure message: what to think about, never the answer
+
+        Nothing fails here. The runner prints every number, then calls check_limits(), so a learner who misses one
+        limit still sees all the costs. A value below the floor means the test or the floor is wrong."""
+        value = round(value, 2) if isinstance(value, float) else value
+        floor = round(floor, 2) if isinstance(floor, float) else floor
+        if floor is not None and value < floor:
+            raise RuntimeError(f"{name}: {value} {unit} is below the floor of {floor}, which should be impossible")
+        self.measures.append({"name": name, "value": value, "unit": unit, "floor": floor, "limit": limit,
+                              "at_least": at_least, "think": think})
+
+    def check_limits(self):
+        """Raise Fail for the first limit that was missed. The runner calls this after the stage test."""
+        for m in self.measures:
+            value, unit = m["value"], m["unit"]
+            if m["limit"] is not None and value > m["limit"]:
+                raise Fail(f"Your answers are right, but this design costs too much. {m['name']}: {value:,} {unit}, and "
+                           f"the limit is {m['limit']:,}. {m['think']}".strip(),
+                           f"at most {m['limit']:,} {unit}", f"{value:,} {unit}")
+            if m["at_least"] is not None and value < m["at_least"]:
+                raise Fail(f"Your answers are right, but this design leaves too little room. {m['name']}: {value:,} {unit}, "
+                           f"and it must be at least {m['at_least']:,}. {m['think']}".strip(),
+                           f"at least {m['at_least']:,} {unit}", f"{value:,} {unit}")
 
     def start(self, *args, env=None):
         """Start the learner's program and keep it running. Returns a Session."""
@@ -153,16 +187,26 @@ class Ctx:
         except FileNotFoundError:
             raise Fail(f"`{made_by}` finished but did not write its output file.") from None
 
-    def run(self, *args, check=True, timeout=10, about=None):
+    def run(self, *args, check=True, timeout=10, about=None, count=None):
         """Run the learner's program. With check=True a nonzero exit is a Fail.
-        about: what this input is, added to crash and timeout messages."""
+        about: what this input is, added to crash and timeout messages.
+        count: "steps" or "memory" (a Python program only): the result has .steps, the lines of the learner's code
+        that ran, or .memory, the most bytes its objects held. See counting/sitecustomize.py."""
         args = [str(a) for a in args]
         shown = " ".join([args[0]] + [Path(a).name for a in args[1:]])
         case = f" The input was {about}." if about else ""
+        env = None
+        if count:
+            counted = self.tmp / "count.json"
+            counted.unlink(missing_ok=True)
+            env = {**os.environ, "PYTHONPATH": str(COUNTING), "PYTHONDONTWRITEBYTECODE": "1", "CRUX_COUNT": str(counted)}
+            if count == "memory":
+                env["CRUX_COUNT_MEMORY"] = "1"
         try:
             done = subprocess.run(
                 self.command + args,
                 cwd=self.solution_dir,
+                env=env,
                 stdin=subprocess.DEVNULL,
                 capture_output=True,
                 timeout=timeout,
@@ -174,4 +218,7 @@ class Ctx:
         if check and done.returncode != 0:
             tail = done.stderr.decode("utf-8", "replace").strip()[-1500:]
             raise Fail(f"`{shown}` stopped with exit code {done.returncode}.{case}", "exit code 0", tail or None)
-        return Result(done.returncode, done.stdout, done.stderr)
+        result = Result(done.returncode, done.stdout, done.stderr)
+        if count:
+            result.__dict__.update(json.loads(counted.read_text("ascii")))
+        return result

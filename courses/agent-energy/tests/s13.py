@@ -1,4 +1,5 @@
-"""Stage 13: choose. `choose TARGET RESULTS` keeps the designs nobody beats and picks one.
+"""Stage 13: choose. `choose TARGET RESULTS` keeps the designs nobody beats and picks one. `trial COUNTS`, the decision,
+says how long to go on testing.
 
 Self-contained: it needs only crux_test and the standard library. Expected answers are
 worked out here with exact arithmetic, never read from a file. Built from shared pieces; edit with care.
@@ -289,6 +290,116 @@ def wilson_low(passed, total):
     return max(0.0, centre - half)
 
 
+# ---------------- the decision: how long to test
+
+MOST = 200            # tasks in the test set
+PAIR = 6621 + 25731   # joules: one task done by the old design and by the new one, from stage 11
+USELESS_LIMIT = 6     # percent of useless designs that are shipped
+MISSED_LIMIT = 25     # percent of better designs that are not shipped
+ENERGY_LIMIT = 2.4    # megajoules for each idea
+NIGHTS_LIMIT = 6
+# Invented: how often only the new design, and only the old one, gets a task right.
+IDEAS = {"no gain": (0.15, 0.15), "gain of 20 points": (0.30, 0.10), "gain of 40 points": (0.45, 0.05)}
+
+
+def verdicts(ctx, tasks, marks):
+    """Ask `trial` about many ideas that have run the same number of tasks. Returns "ship", "stay" or a number."""
+    text = "".join(f"{tasks} {new} {old}\n" for new, old in marks)
+    label = f"COUNTS {inline(text, 3)}"
+    ran, res = go(ctx, ["trial", put(ctx, "counts", text)], label)
+    lines = res.lines()
+    if len(lines) != len(marks):
+        raise Fail(f"`{ran}` printed {len(lines)} lines for {label}, but {len(marks)} were expected, one for each line of "
+                   f"the file.", f"{len(marks)} lines", cut_lines(lines))
+    answers = []
+    for (new, old), line in zip(marks, lines):
+        shown = f"`{ran}` printed `{line[:40]}` for the line `{tasks} {new} {old}`"
+        m = re.fullmatch(r"ship|stay|test ([1-9]\d*)", line)
+        if not m:
+            raise Fail(f"{shown}. A line is `ship`, `stay` or `test N`, with N a whole number from 1 on.",
+                       "ship, stay or test N", line)
+        if m[1] and tasks + int(m[1]) > MOST:
+            raise Fail(f"{shown}, but only {MOST - tasks} of the {MOST} tasks are left.",
+                       "ship or stay" if tasks == MOST else f"at most test {MOST - tasks}", line)
+        if not tasks and not m[1]:
+            raise Fail(f"{shown}. Nothing has been tested yet, so there is nothing to decide on.", "test N", line)
+        answers.append(int(m[1]) if m[1] else line)
+    return answers
+
+
+def play(ctx):
+    """What the rule does with each kind of idea. All ways a test can go are followed with their exact chances, so
+    there is no luck in the result. Ways with a chance below one in a thousand million are left out."""
+    known = {}
+    done = {name: {"ship": 0.0, "stay": 0.0, "tasks": 0.0, "nights": 0.0} for name in IDEAS}
+    # on the way: idea -> the number of tasks at which it is looked at again -> {(new, old): chance}
+    way = {name: {0: {(0, 0): 1.0}} for name in IDEAS}
+    for tasks in range(MOST + 1):
+        here = {name: way[name].pop(tasks, {}) for name in IDEAS}
+        marks = sorted(set().union(*here.values()))
+        if marks:
+            known = dict(zip(marks, verdicts(ctx, tasks, marks)))
+        for name, states in here.items():
+            result = done[name]
+            for mark, chance in states.items():
+                answer = known[mark]
+                if isinstance(answer, str):
+                    result[answer] += chance
+                    result["tasks"] += chance * tasks
+                else:
+                    result["nights"] += chance
+                    group = way[name].setdefault(tasks + answer, {})
+                    group[mark] = group.get(mark, 0) + chance
+            new, old = IDEAS[name]
+            for again, states in way[name].items():  # one more task for everything that is still open
+                after = {}
+                for (a, b), chance in states.items():
+                    for mark, part in (((a + 1, b), new), ((a, b + 1), old), ((a, b), 1 - new - old)):
+                        after[mark] = after.get(mark, 0) + chance * part
+                way[name][again] = {mark: chance for mark, chance in after.items() if chance > 1e-9}
+    return done
+
+
+def tells(true, other):
+    """How much one result tells between two sets of chances, when `true` holds: the Kullback-Leibler divergence."""
+    return sum(p * math.log(p / q) for p, q in zip(true, other))
+
+
+def least_tasks(name):
+    """The fewest tasks, on average, for any rule within the limits, whenever it stops: the tasks times what one task
+    tells are at least what the decision needs (arXiv 2504.19952, Lemma 3.4)."""
+    chances = {idea: (new, old, 1 - new - old) for idea, (new, old) in IDEAS.items()}
+    useless, missed = USELESS_LIMIT / 100, MISSED_LIMIT / 100
+    if name == "no gain":  # it says stay to 94 of 100 of these, and to at most 25 of 100 better ones
+        return tells((1 - useless, useless), (missed, 1 - missed)) / tells(chances[name], chances["gain of 20 points"])
+    return tells((1 - missed, missed), (useless, 1 - useless)) / tells(chances[name], chances["no gain"])
+
+
+def trial(ctx):
+    """Decision: when to stop testing. Wrong decisions against energy and nights."""
+    for mark, want, why in (((90, 10), "ship", "The new design won 90 of the 100 tasks where the two differed."),
+                            ((10, 90), "stay", "The new design lost 90 of the 100 tasks where the two differed."),
+                            ((0, 0), "stay", "The two designs never differed, and the new one costs more.")):
+        got = verdicts(ctx, MOST, [mark])[0]
+        if got != want:
+            raise Fail(f"After all {MOST} tasks, with the line `{MOST} {mark[0]} {mark[1]}`, your program printed `{got}`. "
+                       f"{why}", want, got)
+    done = play(ctx)
+    useless, missed = 100 * done["no gain"]["ship"], 100 * done["gain of 20 points"]["stay"]
+    ctx.measure("useless designs shipped", useless, "in 100", 0, USELESS_LIMIT,
+                think="How often does your rule look at the marks, and what is the chance of a lucky moment in all of them?")
+    ctx.measure("better designs missed (gain of 20 points)", missed, "in 100", 0, MISSED_LIMIT,
+                think="How clear is a gain of 20 points after the number of tasks you run?")
+    right = useless <= USELESS_LIMIT and missed <= MISSED_LIMIT  # the floor holds only for a rule that is right this often
+    for name, result in done.items():
+        enough = right and (name == "no gain" or 100 * result["stay"] <= MISSED_LIMIT)
+        ctx.measure(f"energy, {name}", result["tasks"] * PAIR / 1e6, "MJ an idea",
+                    least_tasks(name) * PAIR / 1e6 if enough else None, ENERGY_LIMIT,
+                    think="Which ideas could you have decided earlier?")
+    ctx.measure("nights, for the slowest kind of idea", max(r["nights"] for r in done.values()), "nights", 1, NIGHTS_LIMIT,
+                think="Each `test N` is one more night. What do you learn in it?")
+
+
 def run(ctx):
     rng = ctx.rng
     cases = [
@@ -387,3 +498,4 @@ def run(ctx):
             raise Fail(f"`{ran}` printed `{lines[-1]}` for {shown}, but it should be `sure {sure}`: `sure yes` needs the "
                        f"LOW end of the picked design's range (not its rate) to be at least {target}"
                        f"{'' if picks else '; with `pick none` it is always sure no'}.{extra}", cut_lines(wanted), cut_lines(lines))
+    trial(ctx)

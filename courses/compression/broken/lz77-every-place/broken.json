@@ -1,0 +1,5 @@
+{
+  "fails_stage": "lz77",
+  "limit": true,
+  "why": "Compares every earlier place in the window. Cheap in the access log, but a run of spaces has thousands of them."
+}

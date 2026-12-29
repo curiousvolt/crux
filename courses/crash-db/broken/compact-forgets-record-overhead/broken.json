@@ -1,0 +1,5 @@
+{
+  "fails_stage": "compact",
+  "limit": true,
+  "why": "Compares the log with the keys and values alone. With small values the checksum and brackets weigh more than the data, so a fresh log is already nearly over the limit."
+}

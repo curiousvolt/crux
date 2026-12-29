@@ -1,0 +1,5 @@
+{
+  "fails_stage": "backpressure",
+  "limit": true,
+  "why": "One budget for all, and when a message no longer fits, the furthest-behind subscriber of that topic is cut off. The client that uses the memory may sit on another topic, and stays."
+}

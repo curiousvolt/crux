@@ -1,0 +1,5 @@
+{
+  "fails_stage": "deflate-dynamic",
+  "limit": true,
+  "why": "Writes the block with and without a cut after every 512 tokens and keeps the smaller one. The size is excellent and the steps are not."
+}

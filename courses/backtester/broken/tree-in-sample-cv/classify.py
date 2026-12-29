@@ -1,4 +1,4 @@
-"""Broken classifier: scores signal gate in-sample instead of out-of-block."""
+"""Stage 12: hand-written CART decision tree classifier, and our own gate between signal and luck."""
 import csv
 import math
 import sys
@@ -6,10 +6,11 @@ import sys
 MAX_DEPTH = 8
 MIN_SAMPLES_LEAF = 15
 NUM_BLOCKS = 5
-SIGNAL_THRESHOLD = 0.55
+SURPRISE = 1.8  # standard deviations above one half that we ask for: luck alone gets there in 1 of 28 ideas
 
 
 def load_train(path):
+    """Return (k, xs, ys) from CSV with header f1,...,fk,y (y in {0, 1})."""
     with open(path, "r", encoding="utf-8", newline="") as handle:
         reader = csv.reader(handle)
         header = next(reader, None)
@@ -37,6 +38,7 @@ def load_train(path):
 
 
 def load_test(path, expected_k):
+    """Return list of feature rows from CSV with header f1,...,fk."""
     with open(path, "r", encoding="utf-8", newline="") as handle:
         reader = csv.reader(handle)
         header = next(reader, None)
@@ -56,6 +58,7 @@ def load_test(path, expected_k):
 
 
 def _best_split(xs, ys, indices, ones, min_leaf):
+    """Return (feature_index, threshold) minimizing weighted Gini, or None."""
     n = len(indices)
     parent_score = (ones * (n - ones)) / n
     best_score = parent_score - 1e-12
@@ -121,11 +124,38 @@ def predict_one(node, row):
     return node[0]
 
 
-def has_signal(xs, ys):
-    # Bug: fits on all training rows and measures accuracy on those same rows.
-    tree = fit_tree(xs, ys, list(range(len(xs))))
-    correct = sum(1 for x, y in zip(xs, ys) if predict_one(tree, x) == y)
-    return (correct / len(xs)) > SIGNAL_THRESHOLD
+def contiguous_blocks(n, num_blocks=NUM_BLOCKS):
+    base, rem = divmod(n, num_blocks)
+    blocks = []
+    start = 0
+    for b in range(num_blocks):
+        end = start + base + (1 if b < rem else 0)
+        blocks.append((start, end))
+        start = end
+    return blocks
+
+
+def held_out_hits(xs, ys):
+    """One 1 or 0 for each row: was it predicted right by a tree that never saw its block?"""
+    tree = fit_tree(xs, ys, list(range(len(xs))))  # bug: asks the model about the rows it was trained on
+    return "".join("1" if predict_one(tree, x) == y else "0" for x, y in zip(xs, ys))
+
+
+def has_signal(hits, horizon):
+    """Our decision. Labels that look `horizon` bars ahead share bars, so count only one row in `horizon` as news."""
+    separate = len(hits) / horizon
+    luck = 0.5 / math.sqrt(separate)  # standard deviation of the share of hits, for a coin
+    return hits.count("1") / len(hits) - 0.5 > SURPRISE * luck
+
+
+def run_gate(args):
+    if len(args) != 1:
+        raise ValueError("usage: gate HITS")
+    with open(args[0], "r", encoding="utf-8") as handle:
+        for line in handle:
+            if line.strip():
+                horizon, hits = line.split()
+                sys.stdout.write("yes\n" if has_signal(hits, int(horizon)) else "no\n")
 
 
 def run_predict(args):
@@ -133,8 +163,9 @@ def run_predict(args):
         raise ValueError("usage: predict TRAIN TEST")
     k, train_xs, train_ys = load_train(args[0])
     test_xs = load_test(args[1], k)
-    signal = "yes" if has_signal(train_xs, train_ys) else "no"
-    sys.stdout.write(f"signal {signal}\n")
+    hits = held_out_hits(train_xs, train_ys)
+    signal = "yes" if has_signal(hits, 1) else "no"
+    sys.stdout.write(f"signal {signal}\nhits {hits}\n")
     full_tree = fit_tree(train_xs, train_ys, list(range(len(train_xs))))
     for row in test_xs:
         sys.stdout.write(f"{predict_one(full_tree, row)}\n")

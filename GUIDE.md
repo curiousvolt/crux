@@ -83,6 +83,17 @@ You only ever edit files in `solutions/`. Git ignores `solutions/` and `data/`, 
 
 A failed run counts as a **try** only if you changed your code since the last one. Running the same code twice, or a problem inside the tester itself, never counts. After 7 tries a hint opens. After 10 tries the solution for that stage opens.
 
+### Decision stages
+
+Some stages have no single right answer. Several designs pass, each one costs something else, and you choose. In these stages:
+
+1. **Work out the floor** before you write code: the least that any design could cost. The lesson leads you there.
+2. **Write down your prediction.** The first test run makes a file for you, `decisions/STAGE.md` in your code folder. Fill in Floor and Chosen, with a number in each. Until then nothing is run, and no try is counted.
+3. **Run the tests.** They show what your design costs, next to the limits and the floor.
+4. **Build a second design and measure it too.** One that misses a limit counts as well. Then fill in the rest of the file: what you rejected, why, and when you would change your mind.
+
+Crux checks that the numbers in your file are ones you measured. It does not judge which design you picked.
+
 Each stage ends with **Explain it back**: a few questions to answer in your own words, in the box beside the lesson. Your notes and answers are saved in your browser.
 
 ## Testing from a terminal
