@@ -1,4 +1,4 @@
-"""Stage 1: ring. A bounded FIFO, one thread only."""
+"""Stage 8: slow. What a subscriber loses when it reads too slowly."""
 import importlib.util
 import sys
 from pathlib import Path
@@ -45,9 +45,76 @@ static void expect_msg(const std::string& what, bus::Subscriber& s, const std::s
     h::expect(ok, what + ": try_receive(out)", "true, with a message of " + h::S(want.size()) + " bytes", "false (nothing to receive)");
     h::expect(got == want, what + ": the payload that try_receive(out) put into out (messages that are received must be complete)", shorten(want), shorten(got));
 }
-static void expect_none(const std::string& what, bus::Subscriber& s) {
-    std::string got = "(not touched)";
-    h::expect(!s.try_receive(got), what + ": try_receive(out) when nothing is left", "false", "true, with " + shorten(got));
+
+// Reads one subscriber and checks the rules that hold for every policy: messages come complete, in order, once.
+struct Reader {
+    bus::Subscriber& s;
+    std::string name;
+    std::size_t max_tail;
+    std::uint64_t got = 0, next = 0;  // messages received; the smallest number that may come now
+    std::string out{};
+    bool step() {
+        if (!s.try_receive(out)) return false;
+        const std::uint64_t i = idx_of(out);
+        if (out != idx_payload(i, max_tail)) h::fail(name + ": a message it received must be one that was published, complete and unchanged", "message number " + h::S(i) + " as it was published", shorten(out));
+        if (i < next) h::fail(name + ": messages must arrive in the order they were published, each at most once", "a message with a number of " + h::S(next) + " or more", "message number " + h::S(i));
+        next = i + 1;
+        ++got;
+        return true;
+    }
+    void drain() { while (step()) {} }
+    void settle(std::uint64_t published) {
+        h::expect_eq(name + ": once it has read everything that was left, messages received plus dropped() must be the messages published on its topic (" + h::S(got) + " received, dropped() is " + h::S(s.dropped()) + ")", published, got + s.dropped());
+    }
+};
+
+// Decision: what a slow subscriber loses. The feed sends 10,000 messages a second, so 1 message is 0.1 milliseconds.
+constexpr std::size_t kRing = 1 << 16;
+constexpr std::size_t kPayload = 56;
+static std::string feed(std::uint64_t i) {
+    std::string s(kPayload, (char)('a' + i % 26));
+    std::memcpy(&s[0], &i, 8);
+    return s;
+}
+static std::uint64_t take(bus::Subscriber& s, std::string& out, const std::string& what) {
+    h::expect(s.try_receive(out), what + ": try_receive(out) after messages were published", "true: something to read", "false");
+    const std::uint64_t i = idx_of(out);
+    if (out != feed(i)) h::fail(what + ": a message must arrive complete and unchanged", "message number " + h::S(i) + " as it was published", shorten(out));
+    return i;
+}
+// The subscriber does not read while n messages are published. Then it reads all that is left.
+static void pause(const std::string& name, std::uint64_t n) {
+    bus::Bus b(kRing);
+    auto s = b.subscribe("prices");
+    for (std::uint64_t i = 0; i < n; ++i) b.publish("prices", feed(i));
+    std::string out;
+    const std::string what = "a subscriber that did not read while " + h::S(n) + " messages were published";
+    const std::uint64_t first = take(s, out, what);
+    std::uint64_t got = 1;
+    while (s.try_receive(out)) ++got;
+    h::expect_eq(what + ": messages received plus dropped()", n, got + s.dropped());
+    h::cost(name + " lost", (long long)(n - got));
+    h::cost(name + " age", (long long)(n - 1 - first));
+}
+// The subscriber reads 4 messages in the time in which 5 are published.
+static void overload(std::uint64_t n) {
+    bus::Bus b(kRing);
+    auto s = b.subscribe("prices");
+    std::string out;
+    std::uint64_t next = 0, reads = 0, holes = 0, age = 0;
+    for (std::uint64_t i = 0; i < n; ++i) {
+        b.publish("prices", feed(i));
+        if (i % 5 == 4) continue;
+        const std::uint64_t got = take(s, out, "a subscriber that reads 4 messages in the time in which 5 are published");
+        if (i >= n / 5) {  // the ring is full by now
+            ++reads;
+            holes += got != next;
+            age += i - got;
+        }
+        next = got + 1;
+    }
+    h::cost("overload age", (double)age / (double)reads);
+    h::cost("overload holes", (long long)holes);
 }
 
 static void body(std::uint64_t seed) {
@@ -60,58 +127,64 @@ static void body(std::uint64_t seed) {
         auto slow = b.subscribe("t");
         auto fast = b.subscribe("t");
         h::expect_eq("dropped() of a new subscriber", (std::uint64_t)0, slow.dropped());
-        std::vector<std::string> accepted;
+        Reader late{slow, "the slow subscriber", 100}, quick{fast, "the fast subscriber", 100};
         for (int i = 0; i < 200; ++i) {
-            std::string p = idx_payload(i, 0) + std::string(92, (char)('a' + i % 26));
-            std::size_t r = b.publish("t", p);
-            h::expect(r == 1 || r == 2, "publish number " + h::S(i + 1) + " (100 bytes) with a slow subscriber that never reads and a fast one that reads at once: the number of subscribers reached", "1 or 2 (the fast one always, the slow one while it has room)", h::S(r));
-            if (r == 2) accepted.push_back(p);
+            const std::string p = idx_payload(i, 100);
+            const std::uint64_t before = slow.dropped();
+            const std::size_t r = b.publish("t", p);
+            h::expect(r == 1 || r == 2, "publish number " + h::S(i + 1) + " with a slow subscriber that never reads and a fast one that reads at once: the number of subscribers whose ring took the message", "1 or 2 (always the fast one, and the slow one if its ring took it)", h::S(r));
+            h::expect(r == 2 || slow.dropped() > before, "publish number " + h::S(i + 1) + " returned 1, so the slow subscriber did not get this message: its dropped()", "more than " + h::S(before), h::S(slow.dropped()));
             expect_msg("the fast subscriber, message number " + h::S(i + 1) + " (other subscribers being full must not matter)", fast, p);
         }
-        std::size_t k = accepted.size();
-        h::expect(k >= 4 && k <= 10, "how many of the 200 messages of 100 bytes fitted into the 1024 byte ring of a subscriber that never read", "between 4 and 10", h::S(k));
-        h::expect_eq("the fast subscriber's dropped() (it kept up, so nothing was skipped for it)", (std::uint64_t)0, fast.dropped());
-        h::expect_eq("the slow subscriber's dropped() after 200 messages of which " + h::S(k) + " were reached", (std::uint64_t)(200 - k), slow.dropped());
-        for (std::size_t i = 0; i < k; ++i) expect_msg("the slow subscriber reading the messages that did fit, number " + h::S(i + 1), slow, accepted[i]);
-        expect_none("the slow subscriber after the messages that did fit", slow);
-        h::expect_eq("the slow subscriber's dropped() after it read what it had (reading does not change it)", (std::uint64_t)(200 - k), slow.dropped());
-        std::string again = std::string(100, 'Z');
-        h::expect_eq("publish after the slow subscriber emptied its ring: both have room again", (std::size_t)2, b.publish("t", again));
-        expect_msg("the slow subscriber after it emptied its ring and another message came", slow, again);
-        expect_msg("the fast subscriber", fast, again);
+        h::expect_eq("the fast subscriber's dropped() (it kept up, so nothing was lost for it)", (std::uint64_t)0, fast.dropped());
+        h::expect(slow.dropped() > 150, "dropped() of a subscriber with a 1024 byte ring that never read any of 200 messages", "more than 150", h::S(slow.dropped()));
+        late.drain();
+        h::expect(late.got >= 1, "messages the slow subscriber can still read afterwards", "at least 1", "0");
+        late.settle(200);
+        const std::uint64_t lost = slow.dropped();
+        h::expect_eq("publish after the slow subscriber emptied its ring", (std::size_t)2, b.publish("t", idx_payload(200, 100)));
+        expect_msg("the slow subscriber after it emptied its ring and another message came", slow, idx_payload(200, 100));
+        expect_msg("the fast subscriber", fast, idx_payload(200, 100));
+        h::expect_eq("the slow subscriber's dropped(): a message that fits into an empty ring is not lost", lost, slow.dropped());
+        (void)quick;
     }
 
-    h::begin("random sizes, one subscriber reading only now and then: what it receives is exactly what it had room for, in order", 15);
+    h::begin("messages that can never be sent: too big for the ring, too big for the rules, or on a bad topic", 10);
+    {
+        Bus b(1024);
+        auto s = b.subscribe("t");
+        h::expect_eq("publish of a small message", (std::size_t)1, b.publish("t", idx_payload(0, 0)));
+        h::expect_eq("publish of a 5000 byte message on a Bus(1024): it can never fit", (std::size_t)0, b.publish("t", std::string(5000, 'x')));
+        h::expect(s.dropped() >= 1, "dropped() after a message that is bigger than the ring", "1 or more", h::S(s.dropped()));
+        const std::uint64_t lost = s.dropped();
+        b.publish("t", std::string(65537, 'x'));
+        b.publish("bad topic", "x");
+        b.publish("other", "x");
+        h::expect_eq("dropped() after a payload over 65536 bytes, an invalid topic and a topic it did not subscribe to (none of them is a message for this subscriber)", lost, s.dropped());
+    }
+
+    h::begin("random sizes, one subscriber reading only now and then: everything is either received or counted", 15);
     {
         Bus b(2048);
         auto slow = b.subscribe("t");
         auto fast = b.subscribe("t");
-        std::deque<std::string> accepted;
-        std::uint64_t total = 0, got_total = 0, rejected = 0;
-        for (int i = 0; i < 30000; ++i) {
-            std::string p = idx_payload(i, 300);
-            std::size_t r = b.publish("t", p);
-            ++total;
-            h::expect(r == 1 || r == 2, "publish number " + h::S(i + 1) + " (" + h::S(p.size()) + " bytes), slow subscriber reading every few messages: the number of subscribers reached", "1 or 2", h::S(r));
-            if (r == 2) accepted.push_back(p); else ++rejected;
+        Reader late{slow, "the slow subscriber", 300};
+        const std::uint64_t n = 30000;
+        for (std::uint64_t i = 0; i < n; ++i) {
+            const std::string p = idx_payload(i, 300);
+            b.publish("t", p);
             expect_msg("the fast subscriber, message number " + h::S(i + 1), fast, p);
             if (rng() % 9 == 0) {
-                while (!accepted.empty()) {
-                    expect_msg("the slow subscriber reading what was reached for it, around message number " + h::S(i + 1), slow, accepted.front());
-                    accepted.pop_front();
-                    ++got_total;
-                }
-                expect_none("the slow subscriber after it read everything that was reached for it", slow);
+                for (std::uint64_t k = rng() % 12; k > 0; --k) late.step();
+            }
+            if (rng() % 500 == 0) {
+                late.drain();
+                late.settle(i + 1);
             }
         }
-        while (!accepted.empty()) {
-            expect_msg("the slow subscriber reading the last messages that were reached for it", slow, accepted.front());
-            accepted.pop_front();
-            ++got_total;
-        }
-        h::expect(rejected > 0, "how many of 30000 publishes did not fit for the subscriber that read only now and then (the test is meant to fill its ring)", "some", "none");
-        h::expect_eq("the slow subscriber's dropped() (messages that did not fit)", rejected, slow.dropped());
-        h::expect_eq("messages received plus dropped for the slow subscriber", total, got_total + slow.dropped());
+        late.drain();
+        late.settle(n);
+        h::expect(slow.dropped() > 0, "dropped() of a subscriber that read only now and then (the test is meant to fill its ring)", "some", "0");
         h::expect_eq("the fast subscriber's dropped()", (std::uint64_t)0, fast.dropped());
     }
 
@@ -119,19 +192,11 @@ static void body(std::uint64_t seed) {
     {
         Bus b(256);
         auto stuck = b.subscribe("t");
-        std::uint64_t reached = 0;
         const std::uint64_t n = 1000000;
-        std::string payload(40, 'q');
-        for (std::uint64_t i = 0; i < n; ++i) reached += b.publish("t", payload);
-        h::expect(reached >= 1 && reached <= 7, "how many of 1000000 publishes of 40 bytes reached a subscriber with a 256 byte ring that never reads", "between 1 and 6", h::S(reached));
-        h::expect_eq("dropped() after 1000000 publishes of which " + h::S(reached) + " were reached", n - reached, stuck.dropped());
-        std::uint64_t got = 0;
-        std::string out;
-        while (stuck.try_receive(out)) {
-            h::expect(out == payload, "a payload that the stuck subscriber finally read", shorten(payload), shorten(out));
-            ++got;
-        }
-        h::expect_eq("messages the stuck subscriber could read afterwards", reached, got);
+        for (std::uint64_t i = 0; i < n; ++i) b.publish("t", idx_payload(i, 30));
+        Reader late{stuck, "the stuck subscriber", 30};
+        late.drain();
+        late.settle(n);
     }
 
     h::begin("a stuck subscriber does not hurt a busy one: 100000 messages, the fast subscriber on its own thread", 20);
@@ -154,68 +219,66 @@ static void body(std::uint64_t seed) {
             }
         });
         h::start_gate(gate, 2);
-        std::uint64_t stuck_got = 0;
         for (std::uint64_t i = 0; i < msgs; ++i) {
             h::Backoff bo;
             while (i - consumed.load(std::memory_order_acquire) >= 20) bo();
-            std::size_t r = b.publish("t", idx_payload(i, 100));
-            if (r < 1 || r > 2) h::fail("publish number " + h::S(i) + " with a subscriber that keeps up and one that never reads: the number reached", "1 or 2", h::S(r));
-            stuck_got += r - 1;
+            const std::size_t r = b.publish("t", idx_payload(i, 100));
+            if (r < 1 || r > 2) h::fail("publish number " + h::S(i) + " with a subscriber that keeps up and one that never reads: the number whose ring took it", "1 or 2", h::S(r));
         }
         reader.join();
         h::expect_eq("the fast subscriber's dropped()", (std::uint64_t)0, fast.dropped());
-        h::expect_eq("the stuck subscriber's dropped() plus the messages that reached it", msgs, stuck.dropped() + stuck_got);
-        h::expect(stuck_got >= 10, "how many messages reached the stuck subscriber's 16 KB ring before it filled up", "at least 10", h::S(stuck_got));
-        std::uint64_t seen = 0, last = 0;
-        std::string out;
-        while (stuck.try_receive(out)) {
-            std::uint64_t i = idx_of(out);
-            if (out != idx_payload(i, 100) || (seen && i <= last)) h::fail("a message read from the stuck subscriber afterwards (they must be complete and in order)", "an intact message with an index above " + h::S(last), shorten(out));
-            last = i;
-            ++seen;
-        }
-        h::expect_eq("messages read from the stuck subscriber afterwards", stuck_got, seen);
+        Reader late{stuck, "the stuck subscriber", 100};
+        late.drain();
+        late.settle(msgs);
     }
 
-    h::begin("a slow reader on its own thread: the publisher finishes at once and what the reader got is whole and in order", 15);
-    {
+    h::begin("a slow reader on its own thread, while the publisher never stops: what it gets is whole and in order", 25);
+    for (int round = 0; round < 3; ++round) {
         Bus b(512);
         auto slow = b.subscribe("t");
-        const std::uint64_t msgs = 20000;
+        const std::uint64_t msgs = 400000;
         std::atomic<bool> done{false};
-        std::atomic<std::uint64_t> received{0};
+        Reader late{slow, "a reader on its own thread, slower than the publisher", 60};
         std::thread reader([&] {
-            std::uint64_t last = 0;
-            bool first = true;
-            std::string out;
             for (;;) {
-                bool was_done = done.load(std::memory_order_acquire);
-                if (slow.try_receive(out)) {
-                    std::uint64_t i = idx_of(out);
-                    if (out != idx_payload(i, 60) || (!first && i <= last)) h::fail("the slow reader thread: a message it received (it must be complete and later than the one before)", "an intact message with an index above " + h::S(last), shorten(out) + " (index " + h::S(i) + ")");
-                    first = false;
-                    last = i;
-                    received.fetch_add(1);
-                    std::this_thread::sleep_for(std::chrono::microseconds(200));
+                const bool was_done = done.load(std::memory_order_acquire);
+                if (late.step()) {
+                    if (round == 0 && late.got % 64 == 0) std::this_thread::sleep_for(std::chrono::microseconds(200));
                 } else if (was_done) {
                     break;
                 }
             }
         });
-        std::uint64_t t0 = bus::now_ns();
-        std::uint64_t reached = 0;
-        for (std::uint64_t i = 0; i < msgs; ++i) reached += b.publish("t", idx_payload(i, 60));
-        std::uint64_t took_ms = (bus::now_ns() - t0) / 1000000;
+        for (std::uint64_t i = 0; i < msgs; ++i) b.publish("t", idx_payload(i, 60));
         done.store(true, std::memory_order_release);
         reader.join();
-        h::expect(took_ms < 1500, "time to publish 20000 messages while the only subscriber needs 200 microseconds per message (it would need 4 seconds) - publish must never wait", "under 1500 ms", h::S(took_ms) + " ms");
-        h::expect_eq("messages received plus dropped() for the slow reader", msgs, received.load() + slow.dropped());
-        h::expect_eq("messages reached (the return values of publish) against messages received", reached, received.load());
+        late.settle(msgs);
     }
+
+    h::begin("the costs: a short pause, a long pause, and a reader that is always too slow", 20);
+    pause("short", 1400);
+    pause("long", 20000);
+    overload(50000);
     h::end_check();
 }
 """
 
+# Decision: what to lose when a subscriber is too slow. Messages are also the clock: 10,000 are published a second.
+RING, PAYLOAD = 1 << 16, 56
+SHORT, LONG = 1400, 20000  # messages published while the subscriber does not read
+LOST_LIMIT = SHORT // 2    # the chart needs every second price of a short pause
+AGE_LIMIT = 2000           # a price on the screen may be 0.2 seconds old
+
 
 def run(ctx):
-    kit.run_harness(ctx, BODY, "the slow subscriber test program", "bus::Bus with subscribers that do not read", timeout=70)
+    infos = kit.run_harness(ctx, BODY, "the slow subscriber test program", "bus::Bus with subscribers that do not read",
+                            timeout=90)
+    cost = kit.costs(infos)
+    ctx.measure(f"lost in a short pause ({SHORT:,} published)", cost["short lost"], "messages", SHORT - RING // PAYLOAD,
+                LOST_LIMIT, think="The pause is a little longer than the ring. How many messages did your rule throw "
+                                  "away, and how many had to go?")
+    ctx.measure(f"age of the first message read after a long pause ({LONG:,} published)", cost["long age"], "messages",
+                None, AGE_LIMIT, think="Which messages are still in the ring when the subscriber comes back?")
+    ctx.measure("average age, reader at 4/5 of the speed", cost["overload age"], "messages", None, AGE_LIMIT,
+                think="How many messages lie in front of a new one, and how long does the reader need for them?")
+    ctx.measure("holes, reader at 4/5 of the speed", cost["overload holes"], "holes", 1, None)

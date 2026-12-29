@@ -27,14 +27,7 @@ Two cautions:
 - `std::string_view` is a pointer and a length, with no copy. It does not own the characters, so never keep one past the call it came in with.
 - If a `Bus` keeps its rings in a `std::vector` and the vector grows, the rings move, and the pointers given to subscribers point at nothing. Keep each ring at a fixed address, for example on the heap.
 
-Numbers from the author's machine: one publisher thread, one subscriber thread, ring of 1 MiB, 3 million messages, best of 3:
-
-| Payload (bytes) | 16 | 64 | 256 | 1024 | 4096 |
-|---|---|---|---|---|---|
-| Million messages per second | 15.8 | 13.3 | 10.3 | 6.9 | 3.2 |
-| Megabytes per second | 253 | 851 | 2,624 | 7,056 | 13,140 |
-
-Small messages are limited by the work done per message, big ones by copying. Yours will differ.
+Small messages are limited by the work done for each message, big ones by copying. When your bus works, time it with payloads of 16 and of 4,096 bytes, and compare both the messages and the megabytes per second.
 
 ## Your task
 

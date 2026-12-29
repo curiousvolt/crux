@@ -1,0 +1,5 @@
+{
+  "fails_stage": "backpressure",
+  "limit": true,
+  "why": "A fixed limit of 1 MiB for each client. Safe when many stop at once, but a single laptop that changes its access point is cut off."
+}

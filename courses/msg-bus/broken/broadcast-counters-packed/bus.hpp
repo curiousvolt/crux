@@ -139,34 +139,32 @@ public:
         std::uint64_t seen = 0;
         for (std::size_t i = bucket_of(min_); i < kBuckets; ++i) {
             seen += counts_[i];
-            if (seen >= rank) return std::clamp(bucket_high(i), min_, max_);
+            if (seen >= rank) return std::clamp(bucket_middle(i), min_, max_);
         }
         return max_;
     }
 
 private:
-    static constexpr unsigned kExactBits = 20;
-    static constexpr unsigned kSubBits = 8;
+    static constexpr unsigned kSubBits = 5;
     static constexpr unsigned kTopExponent = 40;
-    static constexpr std::size_t kExact = std::size_t{1} << kExactBits;
     static constexpr std::size_t kSub = std::size_t{1} << kSubBits;
-    static constexpr std::size_t kBuckets = kExact + (kTopExponent - kExactBits + 1) * kSub;
+    static constexpr std::size_t kBuckets = (kTopExponent - kSubBits + 2) * kSub;
 
     static std::size_t bucket_of(std::uint64_t v) {
-        if (v < kExact) return static_cast<std::size_t>(v);
+        if (v < kSub) return static_cast<std::size_t>(v);
         const unsigned e = std::bit_width(v) - 1;  // v is in [2^e, 2^(e+1))
         if (e > kTopExponent) return kBuckets - 1;
-        return kExact + (e - kExactBits) * kSub + ((v >> (e - kSubBits)) & (kSub - 1));
+        return (e - kSubBits + 1) * kSub + ((v >> (e - kSubBits)) & (kSub - 1));
     }
 
-    static std::uint64_t bucket_high(std::size_t i) {  // largest value that maps to bucket i
-        if (i < kExact) return i;
-        const unsigned e = kExactBits + static_cast<unsigned>((i - kExact) / kSub);
-        const std::uint64_t sub = (i - kExact) % kSub;
-        return ((kSub + sub + 1) << (e - kSubBits)) - 1;
+    static std::uint64_t bucket_middle(std::size_t i) {
+        if (i < kSub) return i;
+        const unsigned shift = static_cast<unsigned>(i / kSub) - 1;  // the bucket is 2^shift wide
+        const std::uint64_t low = (kSub + i % kSub) << shift;
+        return low + (std::uint64_t{1} << shift) / 2;
     }
 
-    std::vector<std::uint64_t> counts_ = std::vector<std::uint64_t>(kBuckets);  // fixed size, about 8 MB
+    std::vector<std::uint64_t> counts_ = std::vector<std::uint64_t>(kBuckets);
     std::uint64_t count_ = 0;
     std::uint64_t min_ = UINT64_MAX;
     std::uint64_t max_ = 0;

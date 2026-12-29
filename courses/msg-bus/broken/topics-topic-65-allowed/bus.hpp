@@ -1,5 +1,8 @@
 #pragma once
 // Base solution written by the test author from the contract only.
+#include <algorithm>
+#include <bit>
+#include <cmath>
 #include <atomic>
 #include <chrono>
 #include <cstddef>
@@ -94,55 +97,56 @@ inline std::uint64_t now_ns() {
 }
 
 class Histogram {
-    static constexpr int kExactBits = 20;   // values below 2^20 are exact
-    static constexpr int kSubBits = 7;      // 128 buckets per power of two: error below 0.8 percent
 public:
-    Histogram() : exact_(std::size_t(1) << kExactBits, 0), coarse_((64 - kExactBits) << kSubBits, 0) {}
     void record(std::uint64_t ns) {
-        if (count_ == 0 || ns < min_) min_ = ns;
-        if (ns > max_) max_ = ns;
+        ++counts_[bucket_of(ns)];
         ++count_;
-        if (ns < (std::uint64_t(1) << kExactBits)) {
-            ++exact_[ns];
-        } else {
-            int e = 63 - __builtin_clzll(ns);
-            std::uint64_t sub = (ns >> (e - kSubBits)) & ((1u << kSubBits) - 1);
-            ++coarse_[((e - kExactBits) << kSubBits) + sub];
-        }
+        min_ = std::min(min_, ns);
+        max_ = std::max(max_, ns);
     }
+
     std::uint64_t count() const { return count_; }
     std::uint64_t min() const { return count_ ? min_ : 0; }
-    std::uint64_t max() const { return count_ ? max_ : 0; }
+    std::uint64_t max() const { return max_; }
+
+    // Smallest recorded value v such that at least p percent of the values are <= v.
     std::uint64_t percentile(double p) const {
         if (count_ == 0) return 0;
-        if (p < 0) p = 0;
-        if (p > 100) p = 100;
-        double x = p * static_cast<double>(count_) / 100.0;
-        std::uint64_t rank = static_cast<std::uint64_t>(x);
-        if (static_cast<double>(rank) < x - 1e-9) ++rank;  // ceil with a little tolerance
-        if (rank < 1) rank = 1;
-        if (rank > count_) rank = count_;
+        p = std::clamp(p, 0.0, 100.0);
+        // The factor keeps 99.9% of 1000 values from rounding up to rank 1000.
+        const auto rank = std::max<std::uint64_t>(1, static_cast<std::uint64_t>(std::ceil(p * count_ / 100.0 * (1 - 1e-12))));
         std::uint64_t seen = 0;
-        for (std::size_t v = 0; v < exact_.size(); ++v) {
-            seen += exact_[v];
-            if (seen >= rank) return clamp(v);
-        }
-        for (std::size_t i = 0; i < coarse_.size(); ++i) {
-            seen += coarse_[i];
-            if (seen >= rank) {
-                std::uint64_t e = (i >> kSubBits) + kExactBits;
-                std::uint64_t sub = i & ((1u << kSubBits) - 1);
-                return clamp(((std::uint64_t(1) << kSubBits) + sub) << (e - kSubBits));
-            }
+        for (std::size_t i = bucket_of(min_); i < kBuckets; ++i) {
+            seen += counts_[i];
+            if (seen >= rank) return std::clamp(bucket_middle(i), min_, max_);
         }
         return max_;
     }
 
 private:
-    std::uint64_t clamp(std::uint64_t v) const { return v < min_ ? min_ : v > max_ ? max_ : v; }
-    std::vector<std::uint64_t> exact_;
-    std::vector<std::uint64_t> coarse_;
-    std::uint64_t count_ = 0, min_ = 0, max_ = 0;
+    static constexpr unsigned kSubBits = 5;
+    static constexpr unsigned kTopExponent = 40;
+    static constexpr std::size_t kSub = std::size_t{1} << kSubBits;
+    static constexpr std::size_t kBuckets = (kTopExponent - kSubBits + 2) * kSub;
+
+    static std::size_t bucket_of(std::uint64_t v) {
+        if (v < kSub) return static_cast<std::size_t>(v);
+        const unsigned e = std::bit_width(v) - 1;  // v is in [2^e, 2^(e+1))
+        if (e > kTopExponent) return kBuckets - 1;
+        return (e - kSubBits + 1) * kSub + ((v >> (e - kSubBits)) & (kSub - 1));
+    }
+
+    static std::uint64_t bucket_middle(std::size_t i) {
+        if (i < kSub) return i;
+        const unsigned shift = static_cast<unsigned>(i / kSub) - 1;  // the bucket is 2^shift wide
+        const std::uint64_t low = (kSub + i % kSub) << shift;
+        return low + (std::uint64_t{1} << shift) / 2;
+    }
+
+    std::vector<std::uint64_t> counts_ = std::vector<std::uint64_t>(kBuckets);
+    std::uint64_t count_ = 0;
+    std::uint64_t min_ = UINT64_MAX;
+    std::uint64_t max_ = 0;
 };
 
 // ---------------------------------------------------------------- stage 5: MpscQueue

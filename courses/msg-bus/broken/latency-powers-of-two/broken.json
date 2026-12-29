@@ -1,0 +1,5 @@
+{
+  "fails_stage": "latency",
+  "limit": true,
+  "why": "One counter for each power of two. The table is tiny, and an answer can be off by half."
+}

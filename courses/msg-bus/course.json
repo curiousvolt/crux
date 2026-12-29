@@ -135,7 +135,7 @@
       "n": 4,
       "id": "latency",
       "title": "Measure in nanoseconds",
-      "summary": "Count how long things take, and report percentiles.",
+      "summary": "Choose how a histogram stores its counts, between memory, precision and calls to the heap.",
       "lesson": "stages/04-latency.md",
       "test": "tests/s04.py",
       "command": "compiled by the test with bus.hpp",
@@ -166,10 +166,11 @@
           "where": "Section 5, Latency Performance Testing: how a latency table is read."
         }
       ],
-      "hint": "Work the ten values on paper. What rank does p99 get for 10 values, and what does a rank rounded down give? What should p0 return, and what should an empty histogram return? For a value near 1,234,567, how wide is one bucket compared with the value, and can your answer go above the largest recorded value? If the program crashes on start, ask where the big table lives.",
+      "hint": "How many different answers must your histogram be able to give, and how many of its counters stay at zero on a quiet topic? Where in a bucket is the answer that is least wrong for all of its values? When a value falls outside your table, what is in memory at that moment? If a rank is wrong, what does the rule give for p99 of ten values, and for p0?",
       "solution_files": [
         "bus.hpp"
-      ]
+      ],
+      "decision": true
     },
     {
       "n": 5,
@@ -286,7 +287,7 @@
       "n": 8,
       "id": "slow",
       "title": "Never wait for the slow",
-      "summary": "Drop for one slow reader and count it.",
+      "summary": "Choose what a slow reader loses: as few messages as possible, or as little time as possible.",
       "lesson": "stages/08-slow.md",
       "test": "tests/s08.py",
       "command": "compiled by the test with bus.hpp",
@@ -312,10 +313,11 @@
           "where": "Section Atomic Read-Modify-Write Operations."
         }
       ],
-      "hint": "Work it on paper: a Bus of 1024 bytes and 100-byte messages, where each message takes 104 bytes with its length. How many fit before the ring is full? What should dropped() be after the tenth publish? Before you write a single byte, what must you know about the whole message? Which counter does the publisher read to know the room, and which thread reads the drop counter?",
+      "hint": "When the reader comes back, which messages are still in the ring, and which would it want? How many messages does your rule throw away for one new one, and how often does that happen to a reader that is always a little too slow? If the publisher and the reader both want to move the reading position, how does each of them learn who was first?",
       "solution_files": [
         "bus.hpp"
-      ]
+      ],
+      "decision": true
     },
     {
       "n": 9,
@@ -357,7 +359,7 @@
       "n": 10,
       "id": "route",
       "title": "Route by topic",
-      "summary": "Deliver each message to its subscribers.",
+      "summary": "Send each message to its subscribers, and choose how it waits for fifty of them.",
       "lesson": "stages/10-route.md",
       "test": "tests/s10.py",
       "command": ".build/bus.exe serve PORT",
@@ -388,17 +390,18 @@
           "where": "Iterator invalidation: what changes while you loop and erase."
         }
       ],
-      "hint": "Run a small client that subscribes to a topic twice and publishes once. How many M frames arrive, and does the publisher get its own message? Check the M layout by hand: which bytes count toward the length, and where is the zero byte? If a client sees nothing, what happens to an outbox that was only partly sent? If the broker crashes after a client quits, is that client still in a topic list, and is anything removed while you loop over that list?",
+      "hint": "For one small message and one client, what do you store besides its bytes? Who frees a message that 50 clients share, and when? If 1,000 messages wait for one client, how many calls does your loop make, and what would have to lie next to each other to make fewer? If a client sees nothing, what happens to an outbox that was only partly sent?",
       "solution_files": [
         "main.cpp",
         "bus.hpp"
-      ]
+      ],
+      "decision": true
     },
     {
       "n": 11,
       "id": "backpressure",
       "title": "Slow clients",
-      "summary": "Never let one client hold up the others.",
+      "summary": "Choose who is cut off when too much is waiting, and when.",
       "lesson": "stages/11-backpressure.md",
       "test": "tests/s11.py",
       "command": ".build/bus.exe serve PORT",
@@ -429,12 +432,12 @@
           "where": "Step 1: shutdown with SD_SEND before closing."
         }
       ],
-      "hint": "Run the case by hand: connect a subscriber that never calls recv, then publish about 100 MB in 4 KB messages from another client, and watch whether a second, reading subscriber keeps receiving. Which call can still block? If memory grows, does your limit count only the new frame or all unsent bytes? If the stuck client never sees E, did you close too early, or cut a frame in half before adding E? If CPU sits at 100 percent while a client is stuck, which sockets are in the write set?",
+      "hint": "How much may one silent client use when nobody else is behind, and how much when everybody is? When the memory is used up, which client gives back the most, and does your code look at that one? If 60 outboxes point to the same message, how often do you count it? Can any call in your loop wait for one client?",
       "solution_files": [
         "main.cpp",
         "bus.hpp"
       ],
-      "timing": true
+      "decision": true
     },
     {
       "n": 12,

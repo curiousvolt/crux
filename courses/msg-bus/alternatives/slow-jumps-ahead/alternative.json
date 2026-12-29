@@ -1,0 +1,4 @@
+{
+  "stage": "slow",
+  "design": "A full ring throws away its older half at once, so a slow reader gets one big hole instead of many small ones."
+}

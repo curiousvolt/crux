@@ -1,4 +1,4 @@
 {
   "fails_stage": "backpressure",
-  "why": "Stops reading from everybody while any client has more than 64 KiB waiting, and never drops it"
+  "why": "Stops reading from everybody while any client has more than 2 MiB waiting, and never drops it"
 }
