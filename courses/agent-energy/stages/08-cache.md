@@ -31,7 +31,7 @@ In each design you also choose how many steps stay.
 
 The material is a token in a prompt. It costs `eP_new` or `eP_hit` to read, and `eKV` for each look back. Work with these rates: 0.042, 0.003 and 0.000017 joules.
 
-Every call must hold two things, whatever your design: the first prompt of 2,000 tokens, and the newest step of 950 tokens. Which of the two can be a hit? The model writes 150 tokens and looks back at the whole prompt for each one. Work out the joules for one step. That is the floor for energy.
+Every call must hold two things, whatever your design: the first prompt of 2,000 tokens, and the newest step of 950 tokens. Which of the two can be a hit? The model writes 150 tokens and looks back at the whole prompt for each one. Work out the joules for one step. That is the floor for energy. (The test adds the answer call at the end, so its floor is a little higher.)
 
 The floor for repeated searches is 0. Which design reaches it, and what does its call number 300 cost?
 
