@@ -293,7 +293,7 @@
       "n": 8,
       "id": "cache",
       "title": "Reuse what was read",
-      "summary": "See what a prompt cache saves.",
+      "summary": "Price what a prompt cache saves, then choose what an agent does with its old steps: carry them, or miss them later.",
       "lesson": "stages/08-cache.md",
       "test": "tests/s08.py",
       "command": "python main.py cache SHAPE",
@@ -309,9 +309,9 @@
           "where": "Read the section 'Prefill a cache (prefix caching)' to see a common prompt prefix computed once and reused for several different requests."
         },
         {
-          "title": "Kwon et al., PagedAttention (arXiv 2309.06180)",
-          "url": "https://arxiv.org/abs/2309.06180",
-          "where": "In the abstract, note that the KV cache can be shared within and across requests, the idea behind prompt caching."
+          "title": "Claude docs, Context editing",
+          "url": "https://platform.claude.com/docs/en/build-with-claude/context-editing",
+          "where": "Read 'Tool result clearing' and the note on prompt caching: old results are removed when a prompt passes a size, and what that does to the cached start."
         },
         {
           "title": "Wu et al., Prefill, Decode, and Context: A Measured Energy Law for Agentic LLM Serving (NeurIPS 2026 workshop listing)",
@@ -324,10 +324,11 @@
           "where": "Read the section 'Iterative generation' for how a chat keeps a cache so it does not reprocess the whole history each turn."
         }
       ],
-      "hint": "For each call, which part of its prompt was already read by the call before it? How would you keep track of the previous prompt from one call to the next, and what should it be for the first call? For energy, which rate goes with the new tokens and which with the hit tokens? Which prompt length does K use: new tokens only, or new plus hit?\n\nHand check: prompt 100, 2 steps, 10, 20, 5. Write the split calls by hand, using the hit as the previous prompt. Compare with your program.",
+      "hint": "Two calls in a row share the start of their text. What does your rule do to that start, and in how many calls out of a hundred? How many old steps does the average call carry, and how far back can the agent still see just after a clearing? For `cache-energy`: which rate goes with which tokens, and which prompt length does K use?",
       "solution_files": [
         "agent.py"
-      ]
+      ],
+      "decision": true
     },
     {
       "n": 9,
@@ -373,7 +374,7 @@
       "n": 10,
       "id": "batch",
       "title": "Share the GPU",
-      "summary": "See how serving many requests at once changes where energy goes.",
+      "summary": "See what a batch shares, then choose when a card starts the next one: with empty places, or with visitors who wait.",
       "lesson": "stages/10-batch.md",
       "test": "tests/s10.py",
       "command": "python main.py batch RATES TABLE B SPLIT_CALLS",
@@ -399,15 +400,17 @@
           "where": "Read the first two paragraphs: the model predicts one token at a time and a KV cache stores earlier work so it need not be recomputed."
         },
         {
-          "title": "Python tutorial, 15 Floating-Point Arithmetic: Issues and Limitations",
-          "url": "https://docs.python.org/3/tutorial/floatingpoint.html",
-          "where": "Read why 0.1 cannot be stored exactly in binary, which explains digits such as 14.959999999999999 in printed results."
+          "title": "NVIDIA Triton Inference Server, Batcher",
+          "url": "https://docs.nvidia.com/deeplearning/triton-inference-server/user-guide/docs/batcher.html",
+          "where": "Read about the maximum batch size and the delayed batching setting: how long a request may be held so that others can join it."
         }
       ],
-      "hint": "Which of the three parts should change when the batch grows, and which should stay the same? Find eC(1) and eC(B) in the table. Should the decode part go up or down when B grows? What do the shares divide by, and what should they be when the total is 0? What should the program do when B is not a key in the table?\n\nHand check with the sample table and B = 8: work out the new decode part by hand from the two table rows, then compare the total with your program.",
+      "hint": "How many requests are there when your batch starts, in the quiet hour and in the busy one? At which size of the table does it run, and how many places are empty? What is the longest time the first request in line can wait, and what ends that wait when nobody else comes? For `batch`: which of the three parts is shared?",
       "solution_files": [
-        "compare.py"
-      ]
+        "compare.py",
+        "serve.py"
+      ],
+      "decision": true
     },
     {
       "n": 11,
@@ -493,7 +496,7 @@
       "n": 13,
       "id": "choose",
       "title": "Choose a design",
-      "summary": "Drop the designs that lose on both counts, then pick the cheapest one that is good enough.",
+      "summary": "Pick the cheapest design that is good enough, and choose how long to test before you believe it.",
       "lesson": "stages/13-choose.md",
       "test": "tests/s13.py",
       "command": "python main.py choose TARGET RESULTS",
@@ -519,15 +522,16 @@
           "where": "Read 'Benefits of a multi-agent system': it says multi-agent systems burn through tokens fast and make economic sense only for high-value tasks, a reason to choose by target."
         },
         {
-          "title": "Python documentation, built-in functions",
-          "url": "https://docs.python.org/3/library/functions.html",
-          "where": "Look up sum(), max() with its key argument, sorted() and abs(), which cover most of the arithmetic in these stages."
+          "title": "Evan Miller, How Not To Run an A/B Test",
+          "url": "https://www.evanmiller.org/how-not-to-run-an-ab-test.html",
+          "where": "Read what happens to the error when you look at a test again and again, and the table that shows it for one to ten looks."
         }
       ],
-      "hint": "Think about when one design beats another, using the rule in the lesson. Which comparisons make two identical designs both survive? For the keep lines, which other designs must you compare each one against? For the pick, which designs reach the target, and how do you break a tie on joules? For the sure line, which end of the picked design's range should you check?\n\nHand check with the sample results: write down which designs beat which, then the pick for target 0.8, and what the low of that pick says. Compare with your program.",
+      "hint": "Imagine a design that is no better at all. How large a lead does it have by luck after 10, 40 or 160 tasks where the two differ, and how often does your rule look? When can you already say that an idea will not win? For `choose`: which comparisons let two equal designs both stay, and which end of the range does `sure` need?",
       "solution_files": [
         "choose.py"
-      ]
+      ],
+      "decision": true
     }
   ]
 }

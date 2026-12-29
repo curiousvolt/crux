@@ -72,7 +72,7 @@ Rules:
 
 Write the arithmetic as a **function** that takes the four numbers and returns the joules, and keep file reading and printing in a thin layer around it. Later stages reuse your earlier pieces, so every stage from now on should be a function you can call, not a block of code that only runs from the command line. A good habit is one file per topic. The starter's `main.py` already has a `measure` function waiting and a place to add commands.
 
-Your starter has a folder `data` with sample files for later stages: `coeffs.json` (stages 3, 4 and 6), `rates.json` (stages 8, 10 and 11), `batch.txt` (stages 10 and 11), `plan.json` (stage 11) and `results.txt` (stages 12 and 13). Do not edit them. The tests bring their own files, and these are there so you can try your commands on real-looking input.
+Your starter has a folder `data` with sample files for later stages: `coeffs.json` (stages 3, 4 and 6), `shape.json` (stages 7, 8 and 10), `rates.json` (stages 8, 10 and 11), `batch.txt` (stages 10 and 11), `service.json` (stage 10), `plan.json` (stage 11) and `results.txt` (stages 12 and 13). Do not edit them. The tests bring their own files, and these are there so you can try your commands on real-looking input.
 
 ## How it is tested
 
