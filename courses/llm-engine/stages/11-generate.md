@@ -1,6 +1,6 @@
 ## The situation
 
-A writer asks the model on their laptop to correct a file and gives it back changed in a few places. 800 tokens come out, and nearly all of them were in the prompt. The same writer also asks questions, and those answers are fresh text.
+A writer gives a file to the model on their laptop and asks for corrections. The model writes the whole file again with a few changes: 800 tokens, and nearly all of them were in the prompt. The same writer also asks questions, and those answers are fresh text.
 
 - **Memory.** One pass through the model reads all 639 MB of weights, about 30 milliseconds on the laptop of stage 14. One pass for each token keeps the memory busy for 24 seconds. The writer accepts 6. That is 200 passes for 800 tokens, or **25 for 100**.
 - **Battery.** Each token that is run costs about 600 million multiplications, needed or not. On fresh text the writer gives at most a fifth on top: **20 tokens for 100**. On a file they get something back for it, and give three times as much: **60**.
@@ -19,7 +19,7 @@ Where do guesses come from? From the text itself. If the last few tokens stood s
 
 How many tokens must match before you guess, and how many do you guess? These designs all work:
 
-- **A longer match, then a long guess.** Wait until a fixed number of tokens match, then guess as many as you may. Each guess is a serious one, and after every change in the file you wait again.
+- **A longer match, then a long guess.** Wait until a fixed number of tokens match, then guess as many as you may. You guess rarely, and after every change in the file you wait again.
 - **The guess grows with the match.** Start early with a few tokens, and guess more as the match gets longer.
 - **Learn from the last guess.** All right: guess more next time. Wrong: guess less. The rule finds out by itself what kind of text it is in, and pays for finding out.
 
@@ -33,7 +33,7 @@ One pass may carry 31 guesses. (The work arrays of 32 tokens take about 2 MB, wh
 
 The floor for wasted tokens is 0, and one design reaches it. Which one, and what does it pay?
 
-In the test, a place in about every 60 tokens of the file is changed. Predict for your rule: how many passes go by after a change before you guess again, and how many guessed tokens lie behind the next change?
+In the test, a place in about every 60 tokens of the file is changed. Predict for your rule: how many passes go by after a change before you guess again, and how many guessed tokens lie behind the next change? Write the floor and your prediction in the record before you run the tests.
 
 ## The limits
 
@@ -81,7 +81,7 @@ Let `logits`, `generate` and later `chat` use one `forward` function. If your `f
 
 **The guesses.** On small models with random weights, the ids with and without guesses must agree. Then your `Drafter` plays through texts that are fixed in advance: a Python file that comes back with changes, five times, and three texts in plain English.
 
-The test cannot see whether `generate` uses your `Drafter`. A real model also repeats itself more, or less, than these texts do.
+The test counts passes, and does not see that a pass with many tokens takes longer than a pass with one. It cannot see whether `generate` uses your `Drafter`. A real model also repeats itself more, or less, than these texts do.
 
 ## Measure it, then break it
 

@@ -21,7 +21,7 @@ What do you forget, and what do you do with the rest? These designs all work:
 
 - **Forget much at once, and read the rest again.** Cut down to about half of the window. It is a long wait, but then there is room for a long time.
 - **Forget little, and move the rows.** Drop the oldest turns that are in the way, rotate the other keys back, and go on at once.
-- **Forget much, and move the rows.** Fewer moves, and each move rounds the stored keys once more. The test does not measure that.
+- **Forget much, and move the rows.** They move less often. Each move rounds the stored keys once more, which the test does not measure.
 
 **Shortcuts that fail:** forgetting only what is in the way and reading the rest again, always keeping the newest 30 turns, and starting again with nothing.
 
@@ -29,9 +29,9 @@ What do you forget, and what do you do with the rest? These designs all work:
 
 The material is **tokens read**. Every new message must be read once, so the longest message is the least that any design can reach for the longest wait.
 
-For what is remembered there is an upper end instead. The window must hold the chat, the new message and room for the longest reply. The test uses messages of up to 30 tokens with replies of up to 64, and messages of up to 300 with replies of up to 512. Work out the most that can still be there in both chats.
+For what is remembered there is an upper end instead. The window must hold the chat, the new message and room for the longest reply. The test has one chat with messages of up to 30 tokens and room for replies of 64, and one with messages of up to 300 and room for 512. Work out the most that can still be there in both chats.
 
-Now take your rule and the chat with long messages. Predict how many tokens are read in the worst case, and how many are still there in the worst case. Remember that only whole turns can go.
+Now take your rule and the chat with long messages. Predict how many tokens are read in the worst case, and how many are still there in the worst case. Remember that only whole turns can go. Write this in the record before you run the tests.
 
 ## The limits
 
@@ -85,7 +85,7 @@ One of three short chats runs on the real model. Each `prefill` must count only 
 
 Then 24 messages go to a small model with random weights and a window of 400. It has one layer, so there a key depends only on its own token and position. Both ways to forget must then give the same answers as your `logits` for the text that stayed.
 
-For the costs, `make_room` plays two chats in a window of 4,096: 3,000 short turns and 300 long ones.
+For the costs, `make_room` plays two chats in a window of 4,096: 3,000 short turns and 300 long ones. What is still there counts without the new message.
 
 The test cannot see how good the answers are after a move, or whether you kept the first rows.
 

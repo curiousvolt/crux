@@ -134,7 +134,7 @@ class Llm:
         return Output(done.returncode, done.stdout, done.stderr, seconds)
 
 
-# ======================================================================== harness (stages 5 and 6)
+# ======================================================================== harness (stages 5, 8, 11 and 13)
 
 HARNESS_PRELUDE = r"""
 #include "llm.hpp"
@@ -154,10 +154,10 @@ static void out_floats(const float* v, int n) {
 """
 
 
-def run_harness(ctx, body, commands, uses, timeout=60):
+def run_harness(ctx, body, commands, uses, timeout=60, name="harness"):
     """Compile HARNESS_PRELUDE + body (which defines main) with the learner's llm.hpp and feed it `commands`
-    (text). Returns its output lines."""
-    folder = ctx.tmp / "harness"
+    (text). Returns its output lines. A test with two such programs gives each its own `name`."""
+    folder = ctx.tmp / name
     folder.mkdir(exist_ok=True)
     source = folder / "harness.cpp"
     source.write_text(HARNESS_PRELUDE + body, encoding="utf-8")

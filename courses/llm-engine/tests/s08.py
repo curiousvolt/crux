@@ -208,7 +208,7 @@ def cache_format(ctx):
     text = "".join(f"{ctx.rng.randrange(1, 1 << 40)} {t} {HEADS} {KV_HEADS} {HEAD_DIM} {big} {queries}\n"
                    for _, t, big, queries in loads)
     lines = kit.run_harness(ctx, "#include <algorithm>\n" + CACHE_BODY, text,
-                            "KvCache(n_kv_head, head_dim, positions), append, size and attention over a KvCache")
+                            "KvCache(n_kv_head, head_dim, positions), append, size and attention over a KvCache", name="cache")
     got = {}
     for (name, t, big, _), line in zip(loads, lines):
         held, size, error = line.split()

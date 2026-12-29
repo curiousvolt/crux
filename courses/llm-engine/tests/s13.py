@@ -138,10 +138,10 @@ def follow(chat, answers):
         kept.append(message + reply)
 
 
-def small_chat(ctx, llm):
-    """Right first: `chat --ctx` on a model with one layer. There a key depends on its own token and position alone, so
-    every design must answer as if only the text that was kept had ever been read."""
+def decide_room(ctx, llm):
     rng = ctx.rng
+    # Right first: `chat --ctx` on a model with one layer. There a key depends on its own token and position alone, so
+    # every design must answer as if only the text that was kept had ever been read.
     model = kit.tiny_model(ctx, 1)
     ids = lambda text: [int(x) for x in llm.run(["tokenize", model], stdin=text.encode()).text().split()]  # noqa: E731
     window, n = 400, 20
@@ -154,11 +154,13 @@ def small_chat(ctx, llm):
     replies = [[int(x) for x in line.split()] for line in out[1::3]]
     asked = [ids(turn_text(m, True)) for m in messages]
     end = ids("<|im_end|>\n")
-    turns = [(len(a), len(r) + len(end)) for a, r in zip(asked, replies)]
-    [answers] = play(ctx, [(window, n, turns)])
+    small = (window, n, [(len(a), len(r) + len(end)) for a, r in zip(asked, replies)])
+    chats = [(WINDOW, longest, [(rng.randint(*message), rng.randint(*reply)) for _ in range(count)])
+             for _, count, message, reply, longest in CHATS]
+    answers, *big_answers = play(ctx, [small] + chats)
     history = [a + r + end for a, r in zip(asked, replies)]
     first, compared = 0, 0
-    for k, ((forget, _), (kept, read, full, _)) in enumerate(zip(answers, follow((window, n, turns), answers))):
+    for k, ((forget, _), (kept, read, full, _)) in enumerate(zip(answers, follow(small, answers))):
         first += forget
         # the end of the last reply is read together with the new message, and is already part of `kept`
         want = read + (len(end) if kept and read == len(asked[k]) else 0)
@@ -181,14 +183,8 @@ def small_chat(ctx, llm):
                            " ".join(map(str, replies[k][:j + 1])))
     if compared < 100:
         raise RuntimeError(f"only {compared} tokens were compared after the window was full")
-
-
-def decide_room(ctx, llm):
-    small_chat(ctx, llm)
-    rng = ctx.rng
-    chats = [(WINDOW, n, [(rng.randint(*message), rng.randint(*reply)) for _ in range(count)])
-             for _, count, message, reply, n in CHATS]
-    for (name, *_), chat, answers in zip(CHATS, chats, play(ctx, chats)):
+    # Then the costs, in two long chats that only make_room plays.
+    for (name, *_), chat, answers in zip(CHATS, chats, big_answers):
         rows = list(follow(chat, answers))
         longest = max(m for m, _ in chat[2])
         full = rows[next(k for k, row in enumerate(rows) if row[2]):]  # from the first time that something was forgotten

@@ -9,7 +9,7 @@
 #include <thread>
 #include <vector>
 
-#ifdef __AVX2__
+#if defined(__x86_64__) || defined(_M_X64)
 #include <immintrin.h>
 #endif
 
