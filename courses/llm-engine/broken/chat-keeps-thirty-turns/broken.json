@@ -1,0 +1,5 @@
+{
+  "fails_stage": "chat",
+  "limit": true,
+  "why": "Keeps the newest 30 turns and reads them again. Right for short messages; with long ones 30 turns are more than the window, so it reads nearly all of it each time"
+}

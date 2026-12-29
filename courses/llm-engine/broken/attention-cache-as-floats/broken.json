@@ -1,0 +1,5 @@
+{
+  "fails_stage": "attention",
+  "limit": true,
+  "why": "Keeps every number as a 32-bit float: exact, and nearly twice the memory there is"
+}

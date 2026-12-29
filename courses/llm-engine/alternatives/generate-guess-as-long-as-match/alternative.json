@@ -1,0 +1,4 @@
+{
+  "stage": "generate",
+  "design": "Guesses twice as many tokens as the match is long, from 4 matching tokens on: fewer passes, and more tokens run for nothing."
+}

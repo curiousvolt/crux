@@ -1,0 +1,65 @@
+Some changes only make sense together. Moving 30 from one account to another is two writes: take 30 from A, add 30 to B. If the program stops between them, 30 has vanished. In this stage you add transactions: a way to group changes so that after any crash, all of them are there or none of them are.
+
+New commands are BEGIN, COMMIT and ROLLBACK. All earlier commands and all the safety from stages 1 to 4 stay as they are.
+
+A transaction is a group of changes that count as one. The word for the property you want is atomic: it cannot be split. Either the whole group happened, or none of it did. There is no state in between, even when the program is killed or the power fails halfway.
+
+The sequence of commands looks like this:
+
+Until COMMIT answers OK, the changes are only a plan. ROLLBACK throws the plan away. Here is a real session. The two accounts start at 100 and 0.
+
+Look at the details. Inside a transaction SET answers OK, and GET already sees the new value, 70, but that is only what the person inside the transaction sees. After ROLLBACK, the old value is back. A COMMIT with no open transaction is an error, and so is a second BEGIN while one is open.
+
+How do you make a commit atomic on disk? You already have the tool. In stage 3 you learned that a record is either whole and correct or it is dropped. So: write a whole transaction as one record. Keep the plan in memory while the transaction is open. At COMMIT, write one record that holds all the changes, with one checksum over all of it, then sync, then answer OK. If the program stops before the record is fully on the disk, the checksum fails at the next start and the whole record is dropped. If it is on the disk, all of it is. Here is the real log that session left behind, from a finished version (yours may look different):
+
+Each line is one record. A plain SET is a record with one change. The committed transaction is the third record, with two changes. The rolled-back transaction left nothing at all. In another real run, the program was killed while a transaction with SET balance_a 70 and SET balance_b 30 was still open. After the restart:
+
+The plan never reached the disk, so it is simply not there.
+
+The expensive part of a commit is the sync: your program stands still until the disk says that the data is safe. Time it on your own machine before you go on. Write a few bytes to a file and sync it, 1,000 times, and divide. That number, times the syncs in one commit, is the least a client waits.
+
+The floor is one sync, whether the transaction holds 3 changes or 30, because nothing may answer OK before the disk has it. One record reaches that floor. This is not a matter of taste: no other design is cheaper or safer here, so there is nothing to weigh. Knowing that is worth as much as knowing how to choose.
+
+SQLite pays more, because it keeps its data in place in one file instead of adding to a log. Before it changes that file, it saves the old content in a second file, the rollback journal. If the power fails, it puts the old content back. With full safety that takes two syncs of the journal and one of the database, and the commit happens at the moment the journal is deleted (SQLite: Atomic Commit). Its newer mode, WAL, adds to a log as you do.
+
+The log must still follow stage 3 and 4: checksums, a cut-off of the damaged tail, a sync before OK.
+
+The test commits transactions of different sizes and kills your program at different moments: in the middle of a transaction, right after COMMIT, and with the power cut act from stage 4 (files are cut back to their last synced size). It damages wal.log by cutting it or by changing a byte, as in stage 3, but only when COMPACT was not used. After each restart it checks that every transaction is fully there or fully gone, never partly. It also checks the ERR cases and that GET inside a transaction sees the transaction's own changes.
+
+It counts your syncs too. A commit of 3 changes and one of 30 may cost at most 3 syncs each. That leaves room for a journal, and none for a sync for every change.
+
+A controller in a factory keeps the latest reading of every sensor in your database. Updates never stop, and your log keeps every old version. Two parts of the machine set the limits.
+
+Throwing old versions away is called compaction: write a new file that holds one record for each live key, then put it in place of the log.
+
+That frees space, but it is not free. Every compaction writes all the live data again, also the part that did not change. Compact often, and the disk stays small while the flash wears out. Compact rarely, and it is the other way round.
+
+One detail matters for the disk. During a compaction the old log and the new file exist at the same time. The largest moment is not before the compaction but in the middle of it.
+
+When should your program compact, without being told? These rules all work:
+
+Then there is the number itself: a low one spends flash, a high one spends disk.
+
+Two materials, two floors:
+
+The test sends 600 SETs to 40 keys, then 3,200 SETs to 400 keys with tiny values. Find the size of one of your records (write ten and look at the file), and work out both floors for both runs. Then predict: if you compact when the log is 3 times the live data, how large is the disk at its largest moment, and how many bytes are written for each byte sent?
+
+Write the floors and your prediction in the record before you run the tests.
+
+The extra 8 KB lets you leave a small log alone. Stages 2 and 3 need that: a small log may only grow.
+
+Add the command COMPACT, and your own rule that runs the same code without being asked.
+
+Here is a real run. A log of 300 changes to 5 keys was 15,790 bytes long:
+
+Afterwards the folder held one file of 265 bytes with five records.
+
+The test runs COMPACT on many versions of 40 keys, checks the size and every value, and restarts the program. It stops your program at each disk step of COMPACT, with and without a power cut, and checks that nothing is lost. Then it sends the two long runs, adds up what your program wrote at each sync, and notes the largest size of the folder.
+
+One gap: after a rename, the new name is stored in the folder, and that could be lost in a real power cut. On Linux you sync the folder as well. Python cannot do that on Windows, so the test does not cover it.
+
+Run the tests. Under the result you see each cost, its limit, its floor, and how many times the floor you paid. Compare them with your prediction.
+
+Now change the rule, not only its number, and run again. The record needs the costs of two designs.
+
+One machine can catch fire. From here on, three copies of your database run on three machines and keep the same data. One of them, the leader, takes all the writes. When its machine dies, nobody can write until the other two have chosen a new one.

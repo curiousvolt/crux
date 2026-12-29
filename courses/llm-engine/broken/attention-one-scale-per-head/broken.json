@@ -1,0 +1,5 @@
+{
+  "fails_stage": "attention",
+  "limit": true,
+  "why": "One scale for the 128 numbers of a head. Fine for ordinary keys; one large number makes the steps too coarse for the other 127"
+}

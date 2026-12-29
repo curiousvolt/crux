@@ -1,0 +1,49 @@
+Your ring from stage 2 is correct. This stage asks whether it is also fast, compared with a queue that people really use. The yardstick is rigtorp::SPSCQueue, a widely used open source single-producer single-consumer queue. The test downloads it from GitHub, compiles it into the same program as yours and measures both on the same two cores, one after the other. To pass, your Ring<std::uint64_t, 1024>:
+
+You change only how bus.hpp is written. The members stay the same.
+
+Also, the test checks the layout directly: the class must be aligned to 128 bytes, so that the two published indices and each thread's private fields can each sit in a 128-byte block of their own.
+
+There are two numbers here, and they measure different things. Throughput asks how many items per second get through when the producer never stops. Latency asks how long one item takes to reach the other thread. A queue can be good at one and poor at the other.
+
+On the author's Ryzen 7 7840HS laptop, with each thread pinned to its own core, the variants below were measured. Every one passes stage 2. The numbers are yours divided by rigtorp's, so 1.00 means as good as rigtorp's.
+
+Three things to notice. The default seq_cst order costs a lot: on x86 a seq_cst store makes the core finish every earlier write before it goes on. Yielding when the ring is empty looks fast on throughput, because it batches items, but each yield is a call into Windows, and the round trip almost doubles. Where each field sits in memory decides the round trip.
+
+Your numbers will differ. They depend on the machine and on what else is running. That is why the test compares with rigtorp's queue on your machine, in the same run, instead of using fixed numbers.
+
+Make Ring fast, with the same members and rules as stage 2:
+
+The standard also offers std::hardware_destructive_interference_size. With g++ it gives a warning in a header, so write the number directly.
+
+The test downloads SPSCQueue.h from a fixed commit of rigtorp/SPSCQueue on GitHub, checks its SHA-256 hash and keeps it in ~/.crux/vendor, so it needs the internet only once. It compiles one program with your bus.hpp and rigtorp's header:
+
+It first checks the layout: the class alignment must be at least 128 bytes. Then it pins the two threads to two separate physical cores, warms up, and runs 5 pairs. In each pair it measures rigtorp's queue and yours on the same cores, one right after the other (who goes first alternates): 10 million items for speed, then 100,000 round trips for latency, timed with the CPU's cycle counter. It divides yours by rigtorp's within each pair and judges the median of the 5 ratios, so a slow moment of the machine hits both halves of a pair and cancels out. The message shows both queues' numbers and both ratios.
+
+rigtorp's SPSCQueue, which this stage measures against, uses the same ideas: acquire and release, cached copies of the other index, and padding that keeps the threads' fields apart. The LMAX Disruptor paper (section 2.4, Cache Lines) explains why false sharing, two threads writing one line, hurts performance. The cppreference page on hardware_destructive_interference_size gives an example where the padded version runs about six times faster. The trade-off is memory: padding wastes space, and the cached copies must be kept carefully so they are only a hint, never a promise. Some systems also pin threads to cores, as the test does, because a thread that moves between cores loses its cache.
+
+What is a cache line, and why does a write on one core slow a read on another core? Why is a stale cached head safe for the producer? Why does the producer keep a private copy of its own index when tail_ already holds it? Why did yielding help throughput but hurt the round trip?
+
+A bus can have high throughput and still make some messages wait. To see that, you need to measure time for single events. This stage builds the tool for it: a clock function now_ns() and a class Histogram that records many time measurements and reports percentiles.
+
+Both go in bus.hpp, in namespace bus.
+
+Say you time 10 messages, in nanoseconds (billionths of a second): 100, 200, 200, 300, 300, 300, 400, 500, 900, 40000. The average is 4,320. That number describes none of them. Nine messages took 900 or less, and one was a rare slow one. In low-latency work the rare slow one often matters most, so averages are the wrong summary. Report percentiles.
+
+The p-th percentile is the smallest recorded value v such that at least p percent of all values are less than or equal to v. For the ten values above:
+
+The rank is ceil(p / 100 * count), but at least 1. Sort the values and take the one at that rank.
+
+The clock is coarser than you may think. On the author's machine it moved in steps of 100 ns: a small program read it in a loop until it had seen 2000 changes, and 1940 steps were exactly 100 ns. One call to now_ns() costs about 50 ns. So a time of 200 ns means "between 100 and 300". Time many operations and divide, or accept the steps. Your machine may differ.
+
+In namespace bus:
+
+The test compiles a program that includes your bus.hpp:
+
+It records known values, such as the ten above, small and large, in different orders and in large numbers, and compares your percentiles with the exact ones. It records 40 million values and checks that memory does not grow. It also uses now_ns(), so it checks that the clock never goes backward and counts real nanoseconds.
+
+Record the ten values from "The problem" and work out p50, p90 and p99 on paper using the rank rule. Then record 1,234,567 and check that your answer is within 1 percent and not above the recorded maximum. Failures in the test show the values recorded, the p asked and both answers.
+
+HdrHistogram, which this stage is modelled on, counts values into buckets so that memory is fixed and the precision is chosen up front. Load-testing tools often report latency percentiles from a histogram like this rather than from averages, for the reason above. The known trap is coordinated omission: a load generator that waits for each reply before it sends the next request leaves out the time that its slow requests should have waited, so the histogram looks better than users saw. HdrHistogram documents a correction for it. The trade-off of any histogram is precision against memory, and the course picks 1 percent.
+
+Why is the average a bad way to describe the slow messages? Why does a histogram use the same memory for a billion samples as for ten? What does a result of 200 ns mean on a clock that moves in steps of 100 ns? If a load tool waits for each reply before it sends the next request, which slow periods could its histogram leave out, and why?

@@ -4,3 +4,4 @@
 #include "tokenizer.hpp"
 #include "kernels.hpp"
 #include "model.hpp"
+#include "generate.hpp"

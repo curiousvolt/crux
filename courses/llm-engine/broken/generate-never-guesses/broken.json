@@ -1,0 +1,5 @@
+{
+  "fails_stage": "generate",
+  "limit": true,
+  "why": "Never guesses, so every token is a pass of its own over all the weights"
+}
